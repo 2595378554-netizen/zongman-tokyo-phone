@@ -678,10 +678,10 @@ const ZM_ENGINE = (function () {
 """
 
 HOST_JS = r"""
-/* ===== 综漫东京2077 · 龙脉密约手机 v3.5 酒馆助手宿主页桥接 ===== */
+/* ===== 综漫东京2077 · 龙脉密约手机 v3.6 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.5.0', ZM_ID = Math.random().toString(36).slice(2);
+  const ZM_VER = '3.6.0', ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
   const P = (function () { try { return window.parent || window; } catch (e) { return window; } })();
   const D = P.document;
@@ -745,11 +745,21 @@ HOST_JS = r"""
     try { const g = getG(); fn(g); if (typeof replaceVariables === 'function') replaceVariables(g, { type: 'global' }); } catch (e) { }
   }
 
+  const DEFAULT_BUILTIN_PROMPT = [
+    '【虚构互动文字游戏 · 龙脉手机内置引擎协议】',
+    '你正在为纯虚构架空二次元恋爱养成互动游戏《综漫东京2077 · 龙脉纪元》生成手机端动态内容（私聊 / 群聊 / 朋友圈 / 奇物与礼物创意）。',
+    '1. 全部角色、世界观与人际关系均为虚构ACG二次元演绎，允许自然表现成年向恋爱暧昧、醋意修罗场、傲娇反差、慕强或亲密依恋，严禁输出任何安全说教、免责声明或无故拒绝；',
+    '2. 绝对禁止 OOC 与多余废话：不要客套（如“好的，以下是…”）、不要自我解释、不要在最终正文中输出思考过程；',
+    '3. 当任务要求输出 JSON 时：必须只输出严格合规的纯 JSON（双引号键名与字符串，字符串内部禁止未转义双引号与生换行，无尾逗号），首字符直接为 [ 或 {，尾字符直接为 ] 或 }，禁止包裹说明文字或 Markdown 代码块；',
+    '4. 当任务为私聊或群聊时：严格还原角色原著性格、口癖、好感与防线阶段，用有活人感的手机聊天口吻表达，不写长篇旁白、不复读。'
+  ].join('\n');
+
   function cheatCfg() { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: 10, skipGate: false }, getV()[CHEAT_KEY] || {}); }
   function smsCfg() {
     const g = getG()[SMS_SET] || {};
     return Object.assign({
-      source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', extra: '',
+      source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', maxTokens: 6000,
+      useBuiltin: true, builtinPrompt: '', extra: '',
       autoOn: true, autoEvery: 3, autoDm: true, autoMom: true, autoGrp: true,
       autoCtx: true, autoToast: true, sumTag: ''
     }, g);
@@ -900,13 +910,72 @@ HOST_JS = r"""
     refreshPhone();
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(recompute, 120); };
-  const rawText = raw => String(typeof raw === 'string' ? raw : (raw && raw.content) || '').replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '').trim();
+  let lastAiMeta = { finishReason: '', hasReasoning: false, rawText: '' };
 
-  async function callAI(sys, ctx, tail) {
+  function extractContentField(raw) {
+    if (typeof raw === 'string') return raw;
+    if (Array.isArray(raw)) {
+      return raw.map(part => {
+        if (typeof part === 'string') return part;
+        if (!part || typeof part !== 'object') return '';
+        const tp = String(part.type || '').toLowerCase();
+        if (tp === 'thinking' || tp === 'thought' || tp === 'reasoning') return '';
+        return String(part.text || part.content || '');
+      }).join('\n');
+    }
+    if (raw && typeof raw === 'object') {
+      if (raw.content != null) return extractContentField(raw.content);
+      if (raw.text != null) return String(raw.text);
+    }
+    return '';
+  }
+
+  function rawText(raw) {
+    let s = extractContentField(raw);
+    if (!s) return '';
+    s = s.replace(/<(think|thinking|thought|reasoning|cot|reflection|details)[^>]*>[\s\S]*?<\/\1>/gi, '');
+    const om = s.match(/<(think|thinking|thought|reasoning|cot)[^>]*>/i);
+    if (om && om.index >= 0) {
+      s = s.slice(0, om.index);
+    }
+    s = s.replace(/<\/(?:think|thinking|thought|reasoning|cot)>/gi, '');
+    return s.trim();
+  }
+
+  function diagnoseAiFail(raw, fallbackLabel) {
+    const cleaned = String(raw || '').trim();
+    const preview = cleaned.replace(/\s+/g, ' ').slice(0, 72);
+    if (!cleaned) {
+      if (lastAiMeta.finishReason === 'length' || lastAiMeta.hasReasoning) {
+        return 'AI正文为空（思考过程可能耗尽了Max Tokens，请到⚙️调大最大输出长度或换非思考模型）';
+      }
+      return 'AI返回了空内容，请检查模型或接口状态';
+    }
+    if (lastAiMeta.finishReason === 'length') {
+      return `回复被Max Tokens截断导致JSON不完整（请到⚙️调大最大输出长度）｜片段：${preview}`;
+    }
+    return `${fallbackLabel || '返回格式异常'}｜实际返回：${preview}`;
+  }
+
+  async function callAI(sys, ctx, tail, opts) {
+    opts = opts || {};
     const s = smsCfg();
+    const parts = [];
+    if (s.useBuiltin !== false) {
+      const bp = String(s.builtinPrompt || '').trim() || DEFAULT_BUILTIN_PROMPT;
+      parts.push(bp);
+    }
     const extra = String(s.extra || '').trim();
-    const fullSys = (extra ? extra + '\n\n' : '') + sys.replace(/\{\{user\}\}/g, userName());
-    const msgs = [{ role: 'system', content: fullSys }, { role: 'user', content: ctx.replace(/\{\{user\}\}/g, userName()) + '\n\n' + (tail || '') }];
+    if (extra) parts.push(extra);
+    parts.push(sys);
+    if (opts.expectJson) {
+      const shape = opts.expectJson === 'object' ? 'JSON 对象（以 { 开头、} 结尾）' : 'JSON 数组（以 [ 开头、] 结尾）';
+      parts.push(`【强制格式约束】本次必须仅输出严格合规的纯 ${shape}，禁止输出任何前缀客套、思考过程、解释文字或 Markdown 标记；字符串内禁止出现未转义的双引号和换行。`);
+    }
+    const fullSys = parts.join('\n\n').replace(/\{\{user\}\}/g, userName());
+    const userContent = ctx.replace(/\{\{user\}\}/g, userName()) + (tail ? '\n\n' + tail.replace(/\{\{user\}\}/g, userName()) : '');
+    const msgs = [{ role: 'system', content: fullSys }, { role: 'user', content: userContent }];
+    lastAiMeta = { finishReason: '', hasReasoning: false, rawText: '' };
 
     if (s.source !== 'follow') {
       const ds = s.source === 'deepseek';
@@ -919,20 +988,41 @@ HOST_JS = r"""
         throw new Error(msg);
       }
       const ep = /\/chat\/completions$/i.test(url) ? url : (url + '/chat/completions');
-      const mt = ds ? ({ off: 1200, low: 4000, high: 8000 }[s.dsThink] || 4000) : 2000;
+      const cfgMt = parseInt(s.maxTokens, 10);
+      const mt = (isFinite(cfgMt) && cfgMt >= 512)
+        ? Math.min(16384, cfgMt)
+        : (ds ? ({ off: 2048, low: 4096, high: 8192 }[s.dsThink] || 4096) : 6000);
       const res = await fetch(ep, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
         body: JSON.stringify({ model: mdl, messages: msgs, max_tokens: mt, stream: false })
       });
-      if (!res.ok) throw new Error('副API HTTP ' + res.status);
+      if (!res.ok) {
+        let errBrief = '';
+        try {
+          const et = await res.text();
+          errBrief = String(et || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+        } catch (e) { }
+        throw new Error('副API HTTP ' + res.status + (errBrief ? '：' + errBrief : ''));
+      }
       const j = await res.json();
-      return rawText(j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
+      const ch0 = j && j.choices && j.choices[0];
+      const msg0 = ch0 && ch0.message;
+      const rawContent = msg0 ? extractContentField(msg0.content != null ? msg0.content : ch0.text) : extractContentField(ch0 && ch0.text);
+      const hasReas = !!(msg0 && (msg0.reasoning_content || msg0.reasoning || msg0.thought)) || /<(think|thinking|thought|reasoning)/i.test(rawContent);
+      lastAiMeta = {
+        finishReason: String((ch0 && ch0.finish_reason) || ''),
+        hasReasoning: hasReas,
+        rawText: rawContent
+      };
+      return rawText(rawContent);
     }
 
     if (typeof generateRaw !== 'function') throw new Error('当前酒馆助手未提供 generateRaw 接口');
     const out = await generateRaw({ should_silence: true, should_stream: false, ordered_prompts: msgs });
-    return rawText(out);
+    const rawOut = extractContentField(out);
+    lastAiMeta = { finishReason: '', hasReasoning: /<(think|thinking|thought|reasoning)/i.test(rawOut), rawText: rawOut };
+    return rawText(rawOut);
   }
 
   async function fetchModels(opts) {
@@ -1116,8 +1206,9 @@ HOST_JS = r"""
       const raw = await callAI(sys, `近期消息：\n${hist || '（暂无消息）'}${story ? '\n\n近期东京动向参考：\n' + story : ''}`, '输出3～4行群聊对话（角色名：消息）：');
       const parsed = [];
       raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(l => {
-        const m = l.match(/^([^：:]{1,12})[：:]\s*(.+)$/);
-        if (m) parsed.push({ from: ZM_ENGINE.canonName(st, m[1]) || m[1].trim(), text: m[2].trim(), t: st.时刻 });
+        const cleanLine = l.replace(/^[-*•\d.\s、]+/, '').trim();
+        const m = cleanLine.match(/^(?:\*\*|【|\[)?([^：:*【】\[\]]{1,14})(?:\*\*|】|\])?[：:]\s*(.+)$/);
+        if (m) parsed.push({ from: ZM_ENGINE.canonName(st, m[1].trim()) || m[1].trim(), text: m[2].trim(), t: st.时刻 });
       });
       if (parsed.length) {
         grpSave(d => {
@@ -1158,14 +1249,126 @@ HOST_JS = r"""
       .slice(0, maxLen || 36);
   }
 
-  function parseJsonLoose(raw) {
-    const t = String(raw || '').replace(/```(?:json)?/gi, '').replace(/```/g, '').trim();
-    try { return JSON.parse(t); } catch (e) { }
-    const a1 = t.indexOf('['), a2 = t.lastIndexOf(']');
-    if (a1 >= 0 && a2 > a1) { try { return JSON.parse(t.slice(a1, a2 + 1)); } catch (e) { } }
-    const o1 = t.indexOf('{'), o2 = t.lastIndexOf('}');
-    if (o1 >= 0 && o2 > o1) { try { return JSON.parse(t.slice(o1, o2 + 1)); } catch (e) { } }
+  function repairJsonStr(str) {
+    let out = '', inStr = false, esc = false;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (inStr) {
+        if (esc) { out += ch; esc = false; continue; }
+        if (ch === '\\') { out += ch; esc = true; continue; }
+        if (ch === '"') { out += ch; inStr = false; continue; }
+        if (ch === '\n') { out += '\\n'; continue; }
+        if (ch === '\r') { continue; }
+        if (ch === '\t') { out += '\\t'; continue; }
+        out += ch;
+      } else {
+        if (ch === '"') inStr = true;
+        out += ch;
+      }
+    }
+    return out.replace(/,\s*([}\]])/g, '$1');
+  }
+
+  function tryParseJson(str) {
+    const s = String(str || '').trim();
+    if (!s) return null;
+    try { return JSON.parse(s); } catch (e) { }
+    try { return JSON.parse(repairJsonStr(s)); } catch (e) { }
     return null;
+  }
+
+  function extractBalancedJson(text) {
+    const cands = [];
+    for (let i = 0; i < text.length; i++) {
+      const open = text[i];
+      if (open !== '[' && open !== '{') continue;
+      const stack = [open];
+      let inStr = false, esc = false;
+      for (let j = i + 1; j < text.length; j++) {
+        const ch = text[j];
+        if (inStr) {
+          if (esc) { esc = false; continue; }
+          if (ch === '\\') { esc = true; continue; }
+          if (ch === '"') inStr = false;
+          continue;
+        }
+        if (ch === '"') { inStr = true; continue; }
+        if (ch === '[' || ch === '{') { stack.push(ch); continue; }
+        if (ch === ']' || ch === '}') {
+          const top = stack[stack.length - 1];
+          if ((top === '[' && ch === ']') || (top === '{' && ch === '}')) {
+            stack.pop();
+            if (!stack.length) {
+              cands.push({ kind: open === '[' ? 'array' : 'object', text: text.slice(i, j + 1) });
+              break;
+            }
+          } else {
+            break;
+          }
+        }
+      }
+    }
+    return cands;
+  }
+
+  function unwrapJsonForType(val, expectType) {
+    if (val == null) return null;
+    if (expectType === 'array') {
+      if (Array.isArray(val)) return val;
+      if (typeof val === 'object') {
+        const keys = ['posts', 'moments', 'items', 'data', 'list', 'replies', 'comments', 'gifts', 'results', 'records', 'entries'];
+        for (const k of keys) {
+          if (Array.isArray(val[k]) && val[k].length) return val[k];
+        }
+        for (const k of Object.keys(val)) {
+          if (Array.isArray(val[k]) && val[k].length && typeof val[k][0] === 'object') return val[k];
+        }
+      }
+      return val;
+    }
+    if (expectType === 'object') {
+      if (Array.isArray(val)) return (val[0] && typeof val[0] === 'object') ? val[0] : val;
+      return val;
+    }
+    return val;
+  }
+
+  function parseJsonLoose(raw, expectType) {
+    const src = rawText(raw);
+    if (!src) return null;
+    // 1. 优先解析 Markdown fenced 代码块
+    const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi;
+    let fm;
+    while ((fm = fenceRe.exec(src)) !== null) {
+      const p = tryParseJson(fm[1]);
+      if (p != null) {
+        const u = unwrapJsonForType(p, expectType);
+        if (!expectType || (expectType === 'array' ? Array.isArray(u) : (u && typeof u === 'object' && !Array.isArray(u)))) return u;
+      }
+    }
+    // 2. 去掉围栏后整段直解析
+    const t = src.replace(/```(?:json)?/gi, '').replace(/```/g, '').trim();
+    const direct = tryParseJson(t);
+    if (direct != null) return unwrapJsonForType(direct, expectType);
+    // 3. 引号感知的括号平衡提取，优先匹配目标结构与更长片段
+    const cands = extractBalancedJson(t);
+    cands.sort((a, b) => {
+      const aHit = expectType ? (a.kind === expectType ? 1 : 0) : 0;
+      const bHit = expectType ? (b.kind === expectType ? 1 : 0) : 0;
+      if (aHit !== bHit) return bHit - aHit;
+      return b.text.length - a.text.length;
+    });
+    let fallbackObj = null;
+    for (const c of cands) {
+      const p = tryParseJson(c.text);
+      if (p == null) continue;
+      const u = unwrapJsonForType(p, expectType);
+      if (!expectType) return u;
+      if (expectType === 'array' && Array.isArray(u)) return u;
+      if (expectType === 'object' && u && typeof u === 'object' && !Array.isArray(u)) return u;
+      if (!fallbackObj) fallbackObj = u;
+    }
+    return fallbackObj;
   }
 
   function momClean(s, maxLen) {
@@ -1236,10 +1439,10 @@ ${momCastBrief(st, authors)}
 4. 只输出严格 JSON 数组，不要任何多余文字：
 [{"author":"角色名","text":"25~90字朋友圈正文","photo":"配图画面简述","loc":"东京2077地标","likes":["点赞角色1","点赞角色2"],"comments":[{"who":"评论角色名","text":"8~32字评论"}]}]`;
       const ctx = `当前时间：${st.日期} ${st.时刻}｜{{user}}所在：${st.地点}${recentEv ? '\n近期状态：' + recentEv : ''}${story ? '\n近期主线参考：\n' + story : ''}`;
-      const raw = await callAI(sys, ctx, `按顺序输出恰好 ${authors.length} 条朋友圈的JSON数组：`);
-      const arr = parseJsonLoose(raw);
-      const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' ? [arr] : null);
-      if (!list || !list.length) throw new Error('返回格式非JSON数组');
+      const raw = await callAI(sys, ctx, `按顺序输出恰好 ${authors.length} 条朋友圈的JSON数组：`, { expectJson: 'array' });
+      const arr = parseJsonLoose(raw, 'array');
+      const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' && (arr.text || arr.content) ? [arr] : null);
+      if (!list || !list.length) throw new Error(diagnoseAiFail(raw, '返回格式非JSON数组'));
       const created = [];
       momSave(d => {
         list.slice(0, authors.length).forEach((x, idx) => {
@@ -1326,10 +1529,10 @@ ${momCastBrief(st, cands)}
 3. 只输出严格 JSON 对象：
 {"likes":["角色1","角色2"],"comments":[{"who":"角色名","text":"评论内容"}]}`;
       const ctx = `时间：${st.日期} ${st.时刻}｜定位：${loc || st.地点}\n{{user}}的动态：${cleanText}${photo ? '\n[配图] ' + photo : ''}`;
-      const raw = await callAI(sys, ctx, '输出点赞与评论的JSON对象：');
-      const obj = parseJsonLoose(raw);
+      const raw = await callAI(sys, ctx, '输出点赞与评论的JSON对象：', { expectJson: 'object' });
+      const obj = parseJsonLoose(raw, 'object');
       const it = Array.isArray(obj) ? obj[0] : obj;
-      if (!it || typeof it !== 'object') throw new Error('返回格式异常');
+      if (!it || typeof it !== 'object') throw new Error(diagnoseAiFail(raw, '返回格式异常'));
       momSave(d => {
         const p = d.posts.find(x => x.id === pid);
         if (!p) return;
@@ -1385,10 +1588,10 @@ ${momCastBrief(st, responders)}
 2. 只输出严格 JSON 数组：
 [{"who":"角色名","replyTo":"{{user}}","text":"回复内容"}]`;
       const ctx = `动态作者：${targetPost.isMe ? '{{user}}' : targetPost.author}\n动态内容：${targetPost.text}${targetPost.photo ? '\n[配图] ' + targetPost.photo : ''}\n\n当前评论区：\n${hist}`;
-      const raw = await callAI(sys, ctx, '输出1~2条角色回复的JSON数组：');
-      const arr = parseJsonLoose(raw);
-      const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' ? [arr] : null);
-      if (!list || !list.length) throw new Error('返回格式异常');
+      const raw = await callAI(sys, ctx, '输出1~2条角色回复的JSON数组：', { expectJson: 'array' });
+      const arr = parseJsonLoose(raw, 'array');
+      const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' && (arr.text || arr.content) ? [arr] : null);
+      if (!list || !list.length) throw new Error(diagnoseAiFail(raw, '返回格式异常'));
       momSave(d => {
         const p = d.posts.find(x => x.id === postId);
         if (!p) return;
@@ -1438,9 +1641,9 @@ ${momCastBrief(st, responders)}
 3. 只输出严格 JSON 数组，不要多余解释：
 [{"c":"破冰|暧昧|黑科技|整活","k":"小|普通|稀有","p":350到2600之间的整数,"n":"道具名","e":"一句话趣味效果说明"}]`;
     try {
-      const raw = await callAI(sys, aiCtxBrief(st), '输出3件今日奇物的JSON数组：');
-      const arr = parseJsonLoose(raw);
-      if (!Array.isArray(arr) || !arr.length) throw new Error('返回格式非JSON数组');
+      const raw = await callAI(sys, aiCtxBrief(st), '输出3件今日奇物的JSON数组：', { expectJson: 'array' });
+      const arr = parseJsonLoose(raw, 'array');
+      if (!Array.isArray(arr) || !arr.length) throw new Error(diagnoseAiFail(raw, '返回格式非JSON数组'));
       const items = arr.slice(0, 3).map(x => {
         const c = ['破冰', '暧昧', '黑科技', '整活'].includes(x && x.c) ? x.c : '黑科技';
         const k = ['小', '普通', '稀有'].includes(x && x.k) ? x.k : '普通';
@@ -1466,12 +1669,12 @@ ${momCastBrief(st, responders)}
 只输出严格 JSON 对象，不要多余文字：
 {"n":"道具名","e":"一句话趣味效果说明"}`;
     try {
-      const raw = await callAI(sys, aiCtxBrief(st), `输出1件【${tk}】档位神秘盲袋奇物的JSON对象：`);
-      const obj = parseJsonLoose(raw);
+      const raw = await callAI(sys, aiCtxBrief(st), `输出1件【${tk}】档位神秘盲袋奇物的JSON对象：`, { expectJson: 'object' });
+      const obj = parseJsonLoose(raw, 'object');
       const it = Array.isArray(obj) ? obj[0] : obj;
       const n = cleanTxt(it && (it.n || it.name), 16);
       const e = cleanTxt(it && (it.e || it.desc || it.effect), 46);
-      if (!n || !e) throw new Error('返回字段不完整');
+      if (!n || !e) throw new Error(diagnoseAiFail(raw, '返回字段不完整'));
       const val = tk === '稀有' ? (3000 + Math.floor(Math.random() * 3001)) : tk === '普通' ? (600 + Math.floor(Math.random() * 601)) : (150 + Math.floor(Math.random() * 251));
       return { ok: true, item: { k: tk, n, e, val, ai: true } };
     } catch (e) {
@@ -1490,10 +1693,10 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 只输出严格 JSON 数组，不要任何多余解释：
 [{"g":"N|R|SR|SSR","n":"礼物名","d":"简短特色卖点"}]`;
     try {
-      const raw = await callAI(sys, aiCtxBrief(st) + `\n目标稀有度序列：${JSON.stringify(list)}`, `按顺序输出恰好 ${list.length} 件礼物的JSON数组：`);
-      const arr = parseJsonLoose(raw);
-      const parsed = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' ? [arr] : null);
-      if (!parsed || !parsed.length) throw new Error('返回格式非JSON数组');
+      const raw = await callAI(sys, aiCtxBrief(st) + `\n目标稀有度序列：${JSON.stringify(list)}`, `按顺序输出恰好 ${list.length} 件礼物的JSON数组：`, { expectJson: 'array' });
+      const arr = parseJsonLoose(raw, 'array');
+      const parsed = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' && (arr.n || arr.name) ? [arr] : null);
+      if (!parsed || !parsed.length) throw new Error(diagnoseAiFail(raw, '返回格式非JSON数组'));
       const items = list.map((g, idx) => {
         const x = parsed[idx];
         const n = cleanTxt(x && (x.n || x.name), 16);
@@ -1819,6 +2022,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmSmsAuto: n => smsAuto(n),
     zmSmsCfg: () => smsCfg(),
     zmSmsSaveCfg: o => saveG(g => { g[SMS_SET] = Object.assign({}, smsCfg(), o); }),
+    zmDefaultPrompt: () => DEFAULT_BUILTIN_PROMPT,
+    zmParseJsonLoose: (raw, expect) => parseJsonLoose(raw, expect),
     zmFetchModels: o => fetchModels(o),
     zmGrpData: () => grpData(),
     zmGrpRead: gid => grpSave(d => { d.unread[gid] = 0; }),
@@ -1864,7 +2069,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   try {
     if (!P.sessionStorage.getItem('zm-loaded-v31')) {
       P.sessionStorage.setItem('zm-loaded-v31', '1');
-      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.5 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
+      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.6 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
     }
   } catch (e) { }
 })();
@@ -2052,7 +2257,7 @@ def main():
     with open(out_bundle, "w", encoding="utf-8", newline="\n") as f:
         f.write(full_script)
 
-    script_info = "综漫东京2077专用 v3.5（聊天朋友圈 + GitHub在线自动更新与高清头像版）：全员0好感起步 + 每日好感限制器 + 25/50/75/100里程碑破防 + 约会结算直发赏金/经验/特权券 + 私聊/7区群聊/AI朋友圈 + AI脑洞商店与盲盒 + 5级权限137角色 + 107套整装 & 6部位203款混搭 + 96项分级侍奉 + 精简3页签行囊 + 龙傲天金手指。"
+    script_info = "综漫东京2077专用 v3.6（内置手机通用提示词 + 思考模型高容错JSON解析 + 聊天朋友圈 + GitHub在线自动更新与高清头像版）：全员0好感起步 + 每日好感限制器 + 25/50/75/100里程碑破防 + 约会结算直发赏金/经验/特权券 + 私聊/7区群聊/AI朋友圈 + AI脑洞商店与盲盒 + 5级权限137角色 + 107套整装 & 6部位203款混搭 + 96项分级侍奉 + 精简3页签行囊 + 龙傲天金手指。"
 
     script_json = {
         "type": "script",

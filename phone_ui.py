@@ -91,7 +91,7 @@ PHONE_UI_JS = r"""
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
     mapArea: 'academy', sgTab: 'slot', sgBet: 200, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], bj: null,
-    achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false
+    achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false
   };
 
   /* ===== 辅助读取/保存扩展数据 ===== */
@@ -1995,6 +1995,10 @@ PHONE_UI_JS = r"""
 
   function smsSetView() {
     const cfg = window.zmSmsCfg();
+    const useBuiltin = cfg.useBuiltin !== false;
+    const defPrompt = (typeof window.zmDefaultPrompt === 'function' ? window.zmDefaultPrompt() : '') || '';
+    const curBuiltin = String(cfg.builtinPrompt || '').trim() || defPrompt;
+    const curMt = (+cfg.maxTokens >= 512) ? +cfg.maxTokens : 6000;
     const autoOn = cfg.autoOn !== false;
     const every = +cfg.autoEvery || 3;
     const autoDm = cfg.autoDm !== false;
@@ -2019,8 +2023,25 @@ PHONE_UI_JS = r"""
           <option value="">—— 已拉取 ${UI.fetchedModels.length} 个模型，点此选择 ——</option>
           ${UI.fetchedModels.map(m => `<option value="${esc(m)}" ${cfg.model === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
         </select>` : ''}
+        <div class="sec" style="margin:6px 0 8px"><label>最大输出长度（Max Tokens · 思考模型建议 ≥ 6000 防截断）</label>
+          <div class="chips">${[2048, 4096, 6000, 8192].map(n => `<button class="chip ${curMt === n ? 'on' : ''}" type="button" data-mt="${n}">${n}${n === 6000 ? '（推荐）' : ''}</button>`).join('')}</div>
+        </div>
       </div>
-      <textarea id="cfgExt" rows="2" placeholder="附加提示词（可选）" style="margin-bottom:8px">${esc(cfg.extra)}</textarea>
+      <div class="sdrow" style="margin:6px 0">
+        <div><b>🛡️ 内置手机通用提示词</b><small>${useBuiltin ? '已开启 · 防无谓拒答 / 防OOC / 强制纯JSON协议' : '已关闭 · 仅发送各频道任务指令'}</small></div>
+        <div style="display:flex;gap:4px">
+          <button class="chip" id="cfgBpToggleEdit" type="button">${UI.editBuiltin ? '收起' : '查看/编辑'}</button>
+          <button class="chip ${useBuiltin ? 'on' : ''}" id="cfgUseBp" type="button">${useBuiltin ? '已开启' : '开启'}</button>
+        </div>
+      </div>
+      ${UI.editBuiltin ? `<div style="margin-bottom:8px">
+        <textarea id="cfgBpText" rows="6" placeholder="内置系统提示词（留空则自动使用默认内置协议）" style="margin-bottom:4px;font-size:12px">${esc(curBuiltin)}</textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="mu" style="font-size:11px">对私聊 / 群聊 / 朋友圈 / 商店与盲盒统一生效</span>
+          <button class="linkbtn" id="cfgBpReset" type="button" style="font-size:11px">↺ 恢复默认内置提示词</button>
+        </div>
+      </div>` : ''}
+      <textarea id="cfgExt" rows="2" placeholder="附加提示词（可选，追加在内置提示词之后）" style="margin-bottom:8px">${esc(cfg.extra)}</textarea>
       <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button>
     </div>
     <div class="gsec"><h4>🔔 小手机后台自动活跃（默认开启 · 方案A单抽省流）</h4>
@@ -2085,8 +2106,41 @@ PHONE_UI_JS = r"""
       }
       render();
     };
+    $v.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => {
+      const mt = +b.dataset.mt || 6000;
+      window.zmSmsSaveCfg({ maxTokens: mt });
+      toast(`✅ 已将最大输出长度设为 ${mt}`);
+      render();
+    });
+    const bpEditBtn = document.getElementById('cfgBpToggleEdit');
+    if (bpEditBtn) bpEditBtn.onclick = () => { UI.editBuiltin = !UI.editBuiltin; render(); };
+    const bpUseBtn = document.getElementById('cfgUseBp');
+    if (bpUseBtn) bpUseBtn.onclick = () => {
+      window.zmSmsSaveCfg({ useBuiltin: !useBuiltin });
+      toast(!useBuiltin ? '🛡️ 已开启内置手机通用提示词' : '已关闭内置手机通用提示词');
+      render();
+    };
+    const bpResetBtn = document.getElementById('cfgBpReset');
+    if (bpResetBtn) bpResetBtn.onclick = () => {
+      window.zmSmsSaveCfg({ builtinPrompt: '' });
+      toast('↺ 已恢复默认内置提示词');
+      render();
+    };
     document.getElementById('cfgSave').onclick = () => {
-      window.zmSmsSaveCfg({ source: document.getElementById('cfgSrc').value, apiUrl: document.getElementById('cfgUrl').value.trim(), apiKey: document.getElementById('cfgKey').value.trim(), model: document.getElementById('cfgMdl').value.trim(), extra: document.getElementById('cfgExt').value.trim(), sumTag: (document.getElementById('cfgSumTag').value || '').trim() });
+      const patch = {
+        source: document.getElementById('cfgSrc').value,
+        apiUrl: document.getElementById('cfgUrl').value.trim(),
+        apiKey: document.getElementById('cfgKey').value.trim(),
+        model: document.getElementById('cfgMdl').value.trim(),
+        extra: document.getElementById('cfgExt').value.trim(),
+        sumTag: (document.getElementById('cfgSumTag').value || '').trim()
+      };
+      const bpEl = document.getElementById('cfgBpText');
+      if (bpEl) {
+        const bpVal = bpEl.value.trim();
+        patch.builtinPrompt = (bpVal === defPrompt.trim()) ? '' : bpVal;
+      }
+      window.zmSmsSaveCfg(patch);
       toast('✅ 接口设置已保存');
     };
     document.getElementById('autoOnBtn').onclick = () => { window.zmSmsSaveCfg({ autoOn: !autoOn }); render(); toast(!autoOn ? '🔔 已开启后台自动活跃' : '已暂停后台自动活跃'); };
