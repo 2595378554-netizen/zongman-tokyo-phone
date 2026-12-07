@@ -18,6 +18,15 @@
    ```
 3. 推送到 GitHub 后，所有已匹配角色会自动在预约墙、下单页、聊天私聊/群聊/朋友圈与档案中显示头像，未匹配的角色自动保持彩色首字头像。
 
+## 开发与本地测试流程（不污染线上玩家）
+在线版壳脚本固定拉取本仓库 `@main` 分支的 `dist/tokyo_phone.bundle.js`。开发新功能或新小游戏时请按以下节奏推进，确保线上玩家始终使用稳定版：
+
+1. **本地开发与自动化校验**：修改模块化源码（`tokyo_data.py` / `phone_css.py` / `phone_ui.py` / `phone_regex.py` / `build_tokyo_phone.py`）后运行 `python build_tokyo_phone.py` 构建，此时**暂不推送 `origin/main`**。
+2. **本地实机测试（零线上影响）**：
+   - 在 SillyTavern 中临时关闭在线版脚本，改用本地刚构建生成的离线版 JSON（`dist/酒馆助手脚本-综漫东京·龙脉手机-离线版.json`）实机体验排版、动效、账本与独立 API 联动；
+   - 若需在手机/平板等跨设备端在线联调，可切出独立 `dev` 分支推送测试，并临时将个人测试壳脚本中的 `@main` 改为 `@dev`。
+3. **验收后正式发布**：确认测试无误后，再合并/推送到 `origin/main` 并刷新 jsDelivr 缓存（`https://purge.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/dist/tokyo_phone.bundle.js`），在线玩家下次刷新页面即可自动获取新版。
+
 ## 仓库目录
 - `tokyo_data.py` / `phone_css.py` / `phone_ui.py` / `phone_regex.py` / `build_tokyo_phone.py`：模块化源码与构建脚本
 - `regex/`：6 条 SillyTavern 专用正则脚本（状态隐藏、旧状态裁剪、约会结算卡、隐藏任务卡、里程碑突破卡、盲盒抽取封存）
