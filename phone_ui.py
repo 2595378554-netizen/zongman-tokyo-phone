@@ -91,7 +91,7 @@ PHONE_UI_JS = r"""
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
     mapArea: 'academy', sgTab: 'slot', sgBet: 200, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], bj: null,
-    achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false
+    achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false, grpAtOpen: false, grpDraft: ''
   };
 
   /* ===== 辅助读取/保存扩展数据 ===== */
@@ -1238,16 +1238,80 @@ PHONE_UI_JS = r"""
     const g = E.GROUPS_DEF.find(x => x.id === UI.grpWith);
     if (!g) { UI.view = 'sms'; return render(); }
     const list = (window.zmGrpData().msgs[g.id] || []);
+    const fmtAt = s => esc(s).replace(/([@＠][^\s@＠，,。！？!?:：；;、()（）]{1,14})/g, '<span class="at-tag">$1</span>');
     const msgs = list.map(m => m.from === 'me'
-      ? `<div class="smrow me"><div class="bb me tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div>`
-      : `<div class="gm">${avHtml(m.from)}<div><div class="gn">${esc(m.from)}</div><div class="bb her">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div></div>`
-    ).join('') || `<div class="empty">点击右上角「✨ 刷群聊」看看 ${esc(g.name)} 大家正在聊什么！</div>`;
+      ? `<div class="smrow me"><div class="bb me tail">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div></div>`
+      : `<div class="gm"><span class="g-av-hit" data-gdm="${esc(m.from)}" title="点击私聊 ${esc(m.from)}">${avHtml(m.from)}</span><div><div class="gn"><span class="gn-nm" data-gdm="${esc(m.from)}" title="点击私聊">${esc(m.from)}</span><button class="gn-at" type="button" data-gat="${esc(m.from)}" title="在群里 @ 她">@</button></div><div class="bb her">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div></div></div>`
+    ).join('') || `<div class="empty">点击右上角「✨ 刷群聊」看看 ${esc(g.name)} 大家正在聊什么！<br><small>小提示：点头像可直达私聊，点 @ 可在群里点名她回话</small></div>`;
+    const sortedMems = g.members.slice().sort((a, b) => {
+      const ca = st.角色[a] || {}, cb = st.角色[b] || {};
+      if (!!cb.已认识 !== !!ca.已认识) return cb.已认识 ? 1 : -1;
+      return (cb.好感 || 0) - (ca.好感 || 0);
+    });
+    const atTray = UI.grpAtOpen ? `<div class="at-tray">
+      <div class="at-tray-h"><span>选择要 @ 的群成员（被 @ 者本轮必回话）</span><button class="linkbtn" id="gAtClose" type="button" style="margin:0;padding:0 4px;font-size:11px">收起</button></div>
+      <div class="chips">${sortedMems.map(nm => {
+        const c = st.角色[nm] || {};
+        return `<button class="chip" type="button" data-gat="${esc(nm)}">@${esc(nm)}${c.已认识 ? ` ♥${c.好感}` : ''}</button>`;
+      }).join('')}</div>
+    </div>` : '';
     const body = `<div class="msgs" id="gBox">${msgs}</div>
-      <div class="sendrow"><input id="gInp" placeholder="在地方频道发言…"><button class="btn main sm" id="gSend">发送</button></div>`;
-    page(esc(g.name), `${g.members.length} 名地区角色在线`, body, { smsBody: true, back: () => { UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: '<button class="btn main sm" id="gGen">✨ 刷群聊</button>' });
+      ${atTray}
+      <div class="sendrow">
+        <button class="btn sub sm ${UI.grpAtOpen ? 'on' : ''}" id="gAtBtn" type="button" title="@ 群成员">@</button>
+        <input id="gInp" value="${esc(UI.grpDraft || '')}" placeholder="在地方频道发言（点 @ 可点名成员）…">
+        <button class="btn main sm" id="gSend">发送</button>
+      </div>`;
+    page(esc(g.name), `${g.members.length} 名成员 · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpDraft = ''; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: '<button class="btn main sm" id="gGen">✨ 刷群聊</button>' });
     const gb = document.getElementById('gBox'); if (gb) gb.scrollTop = gb.scrollHeight;
+    const gInp = document.getElementById('gInp');
+    const insertAt = nm => {
+      const cur = (gInp && gInp.value) || UI.grpDraft || '';
+      const cleaned = cur.replace(/[@＠]$/, '');
+      const sep = cleaned && !/\s$/.test(cleaned) ? ' ' : '';
+      const next = `${cleaned}${sep}@${nm} `;
+      UI.grpDraft = next;
+      UI.grpAtOpen = false;
+      render();
+      const inp2 = document.getElementById('gInp');
+      if (inp2) { inp2.focus(); inp2.setSelectionRange(inp2.value.length, inp2.value.length); }
+    };
+    if (gInp) {
+      gInp.oninput = e => {
+        UI.grpDraft = e.target.value;
+        if (/[@＠]$/.test(e.target.value) && !UI.grpAtOpen) {
+          UI.grpAtOpen = true;
+          render();
+          const inp2 = document.getElementById('gInp');
+          if (inp2) { inp2.focus(); inp2.setSelectionRange(inp2.value.length, inp2.value.length); }
+        }
+      };
+      gInp.onkeydown = e => { if (e.key === 'Enter') document.getElementById('gSend').click(); };
+    }
+    const atBtn = document.getElementById('gAtBtn');
+    if (atBtn) atBtn.onclick = () => { UI.grpDraft = (gInp && gInp.value) || ''; UI.grpAtOpen = !UI.grpAtOpen; render(); };
+    const atClose = document.getElementById('gAtClose');
+    if (atClose) atClose.onclick = () => { UI.grpDraft = (gInp && gInp.value) || ''; UI.grpAtOpen = false; render(); };
+    $v.querySelectorAll('[data-gat]').forEach(b => b.onclick = () => insertAt(b.dataset.gat));
+    $v.querySelectorAll('[data-gdm]').forEach(el => el.onclick = () => {
+      const nm = el.dataset.gdm;
+      if (!nm) return;
+      UI.grpAtOpen = false;
+      UI.grpDraft = '';
+      UI.chatWith = nm;
+      window.zmSmsRead(nm);
+      UI.view = 'chat';
+      render();
+    });
     document.getElementById('gGen').onclick = async () => { toast('📡 群成员打字中…'); const r = await window.zmGrpGen(g.id); if (!r.ok) toast(r.err || '刷新失败'); };
-    document.getElementById('gSend').onclick = async () => { const i = document.getElementById('gInp'), v = (i.value || '').trim(); if (!v) return; i.value = ''; toast('📡 群成员接话中…'); await window.zmGrpGen(g.id, v); };
+    document.getElementById('gSend').onclick = async () => {
+      const i = document.getElementById('gInp'), v = (i.value || '').trim();
+      if (!v) return;
+      i.value = ''; UI.grpDraft = ''; UI.grpAtOpen = false;
+      toast('📡 群成员接话中…');
+      const r = await window.zmGrpGen(g.id, v);
+      if (r && !r.ok) toast('⚠️ ' + (r.err || '发送失败'));
+    };
   }
 
   /* ==================== 5. 👥 她们 & 人物详细档案 ==================== */
@@ -2103,7 +2167,7 @@ PHONE_UI_JS = r"""
       <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button>
     </div>
     <div class="gsec"><h4>🔗 小手机 ↔ 正文深度耦合设置</h4>
-      <div class="note" style="margin:0 0 8px">私聊/群聊/朋友圈实时<b>全量读取</b>世界书背景与涉事角色设定 + 近 3 层总结与最新 1 楼正文；同时将私聊好感、醋意、答应的邀约日程与朋友圈/群聊记忆回传正文！</div>
+      <div class="note" style="margin:0 0 8px">私聊/群聊（最多4位出场角色）/朋友圈实时读取「媚华国际 + 社会全景」背景与涉事角色<b>全量世界书人设</b> + 近 3 层总结与最新 1 楼正文；同时将私聊好感、醋意、答应的邀约日程与朋友圈/群聊记忆回传正文！</div>
       <div class="sec" style="margin-top:4px"><label>私聊每日好感上限（每角色每天 · 仍遵守 25/50/75/100 破防卡点）</label>
         <div class="chips">${[[0, '关闭(0)'], [3, '+3（推荐）'], [5, '+5'], [-1, '不限']].map(([n, lb]) => `<button class="chip ${smsFavCap === n ? 'on' : ''}" type="button" data-sfc="${n}">${lb}</button>`).join('')}</div>
       </div>

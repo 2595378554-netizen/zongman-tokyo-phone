@@ -681,7 +681,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.7.1', ZM_ID = Math.random().toString(36).slice(2);
+  const ZM_VER = '3.7.2', ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
   const P = (function () { try { return window.parent || window; } catch (e) { return window; } })();
   const D = P.document;
@@ -931,10 +931,11 @@ HOST_JS = r"""
   }
   function wbWorldBg(entries) {
     if (!entries || !entries.length) return '';
+    // 方案A：仅注入对手机日常/社交最有价值的「媚华国际」与「社会全景」，过滤历史编年/选角长篇规范等无关背景
     const bgs = entries.filter(e => {
       const nm = String(e.name || e.comment || '');
-      if (!nm || /龙脉手机|状态更新|角色模板|zm_status_text/.test(nm + String(e.content || '').slice(0, 120))) return false;
-      return /^\[bg\]/i.test(nm) || /时代设定|历史背景|社会全景|媚华国际|世界观/.test(nm);
+      if (!nm || /龙脉手机|状态更新|角色模板|zm_status_text|历史背景|综漫要求|时代设定/.test(nm)) return false;
+      return /媚华国际|社会全景/.test(nm);
     });
     if (!bgs.length) return '';
     return bgs.map(e => `【${String(e.name || e.comment || '世界观').replace(/^\[bg\]/i, '')}】\n${wbCleanContent(e.content)}`).join('\n\n');
@@ -1555,6 +1556,28 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
     }
   }
 
+  function extractGrpMentions(st, g, text) {
+    const src = String(text || '');
+    if (!src || !src.includes('@') && !src.includes('＠')) return [];
+    const hit = [];
+    const members = Array.isArray(g && g.members) ? g.members : [];
+    // 1. 直接匹配 @群成员全名（按长度降序避免前缀误匹配）
+    const byLen = members.slice().sort((a, b) => b.length - a.length);
+    for (const nm of byLen) {
+      if ((src.includes('@' + nm) || src.includes('＠' + nm)) && !hit.includes(nm)) hit.push(nm);
+    }
+    // 2. 匹配 @别名 / @简称
+    const re = /[@＠]([^\s@＠，,。！？!?:：；;、()（）]{1,14})/g;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const raw = m[1].trim();
+      if (!raw || /^(?:所有人|全体|大家)$/.test(raw)) continue;
+      const canon = ZM_ENGINE.canonName(st, raw);
+      if (canon && members.includes(canon) && !hit.includes(canon)) hit.push(canon);
+    }
+    return hit;
+  }
+
   async function grpGenerate(gid, userPost, opts) {
     opts = opts || {};
     const g = ZM_ENGINE.GROUPS_DEF.find(x => x.id === gid);
@@ -1563,22 +1586,31 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
     if (userPost) { grpSave(d => { (d.msgs[gid] = d.msgs[gid] || []).push({ from: 'me', text: userPost, t: st.时刻 }); d.unread[gid] = 0; }); refreshPhone(); }
     try {
       const hist = (grpData().msgs[gid] || []).slice(-12).map(m => `${m.from === 'me' ? '{{user}}' : m.from}: ${m.text}`).join('\n');
-      const knownMem = g.members.filter(n => st.角色[n] && st.角色[n].已认识);
-      const restMem = g.members.filter(n => !(st.角色[n] && st.角色[n].已认识)).sort(() => Math.random() - 0.5);
-      const pool = knownMem.concat(restMem).slice(0, 8);
+      const mentioned = extractGrpMentions(st, g, userPost);
+      const pool = [];
+      mentioned.forEach(n => { if (pool.length < 4 && !pool.includes(n)) pool.push(n); });
+      const knownMem = g.members.filter(n => !pool.includes(n) && st.角色[n] && st.角色[n].已认识).sort(() => Math.random() - 0.5);
+      const restMem = g.members.filter(n => !pool.includes(n) && !(st.角色[n] && st.角色[n].已认识)).sort(() => Math.random() - 0.5);
+      knownMem.concat(restMem).forEach(n => { if (pool.length < 4 && !pool.includes(n)) pool.push(n); });
       const wb = await loadWorldbookEntries();
       const wbBg = wbWorldBg(wb);
       const memInfo = pool.map(n => {
         const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {};
         const lore = wbCharLore(wb, n);
-        return `### ${n}（${c.阶位 || def.tier || ''}｜好感${c.好感 ?? 0}｜防线${c.阶段 || '①'}｜${def.voice || ''}）${lore ? `\n${lore}` : ''}`;
+        const tag = mentioned.includes(n) ? '【被{{user}}直接@点名】' : '';
+        return `### ${n}${tag}（${c.阶位 || def.tier || ''}｜好感${c.好感 ?? 0}｜防线${c.阶段 || '①'}｜${def.voice || ''}）${lore ? `\n${lore}` : ''}`;
       }).join('\n\n');
       const story = recentStoryCtx();
       const snap = buildStorySnapshot(st);
-      const sys = `你正在模拟「综漫东京2077 · 龙脉纪元」地方加密群聊「${g.name}」（${g.desc}）。${wbBg ? `\n【世界观参考】\n${wbBg}\n` : ''}
-活跃成员：
+      const atRule = mentioned.length
+        ? `\n特别注意：{{user}}刚刚在群里 @ 了【${mentioned.join('、')}】，被 @ 的角色必须第一时间亲自接话回应{{user}}！`
+        : '';
+      const sys = `你正在模拟「综漫东京2077 · 龙脉纪元」地方加密群聊「${g.name}」（${g.desc}）。${wbBg ? `\n【世界观背景】\n${wbBg}\n` : ''}
+本轮出场发言的 ${pool.length} 位核心角色（仅限这几位发言）：
 ${memInfo}
-请生成 3～4 条不同角色之间的接龙群聊（每条严格一行：角色名：消息内容，不要用项目符号或粗体）；若{{user}}发了言，大家立刻按各自身份与好感热情或敬畏地接话；若近期主线剧情有相关动向或传闻也可自然八卦。`;
+要求：
+1. 生成 3～4 条角色接龙群聊（每条严格一行：角色名：消息内容，不要用项目符号或粗体，严禁编造列表之外的原创路人）；
+2. 若{{user}}发了言，大家立刻按各自身份、性格、好感与防线自然接话；若近期主线剧情有相关动向也可顺口八卦；${atRule}`;
       const raw = await callAI(sys, `【当前状态】\n${snap}\n\n【近期群聊消息】\n${hist || '（暂无消息）'}${story ? '\n\n【近期正文剧情参考】\n' + story : ''}`, '输出3～4行群聊对话（角色名：消息）：');
       const parsed = [];
       raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(l => {
@@ -2464,7 +2496,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   try {
     if (!P.sessionStorage.getItem('zm-loaded-v31')) {
       P.sessionStorage.setItem('zm-loaded-v31', '1');
-      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.7.1 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
+      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.7.2 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
     }
   } catch (e) { }
 })();
