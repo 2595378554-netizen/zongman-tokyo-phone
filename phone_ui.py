@@ -1150,23 +1150,63 @@ PHONE_UI_JS = r"""
 
   function chatThreadView(st) {
     const n = UI.chatWith, c = st.角色[n] || {}, sms = window.zmSmsData(), list = sms.threads[n] || [], pend = sms.pending === n;
+    const fInfo = typeof window.zmSmsFavInfo === 'function' ? window.zmSmsFavInfo(n) : { cap: 3, used: 0, remain: 3 };
+    const renderFx = fx => {
+      if (!fx) return '';
+      const chips = [];
+      if (fx.fav > 0) chips.push(`<span>♥ 好感+${fx.fav}</span>`);
+      else if (fx.fav < 0) chips.push(`<span class="neg">💔 好感${fx.fav}</span>`);
+      if (fx.jea > 0) chips.push(`<span class="neg">💢 醋意+${fx.jea}</span>`);
+      else if (fx.jea < 0) chips.push(`<span>💞 醋意${fx.jea}</span>`);
+      if (fx.gated) chips.push(`<span class="warn">🔒 触发${fx.gated}破防卡点·请回正文突破</span>`);
+      else if (fx.capped) chips.push(`<span class="warn">🔒 今日私聊好感已达上限</span>`);
+      return chips.length ? `<div class="sms-fx">${chips.join('')}</div>` : '';
+    };
+    const renderInv = (m) => {
+      const inv = m && m.invite;
+      if (!inv) return '';
+      let foot = '';
+      if (inv.status === 'pending') {
+        foot = `<div class="ops"><button class="btn main sm" data-invacc="${m.seq}">✅ 答应入日程</button><button class="btn sub sm" data-invdec="${m.seq}">🙅 改天再约</button></div>`;
+      } else if (inv.status === 'accepted') {
+        foot = `<div class="inv-st">✅ 已写入密约日程表并同步正文</div><div class="ops"><button class="btn main sm" data-invgo="${m.seq}">🚀 立刻赴约进正文</button></div>`;
+      } else {
+        foot = `<div class="inv-st dim">🙅 已委婉改期</div>`;
+      }
+      return `<div class="inv-wrap"><div class="inv"><div class="inv-h">📅 ${esc(n)} 的见面邀约</div><div class="inv-m">🕒 ${esc(inv.day)} ${esc(inv.slot)} ｜ 📍 ${esc(inv.place)}<br>✨ ${esc(inv.what)}</div>${foot}</div></div>`;
+    };
     const msgs = list.map(m => {
       if (m.from === 'me') return `<div class="smrow me"><div class="bb me tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div>`;
-      return `<div class="smrow her">${avHtml(n)}<div class="bb her tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div>`;
+      return `<div class="smrow her">${avHtml(n)}<div style="min-width:0;max-width:82%"><div class="bb her tail" style="max-width:none">${esc(m.text)}<small>${esc(m.t || '')}</small></div>${renderFx(m.fx)}</div></div>${renderInv(m)}`;
     }).join('') || `<div class="empty">已接通 ${esc(n)} 的龙脉加密频段</div>`;
 
+    const capTag = fInfo.cap === 0 ? '' : (fInfo.cap < 0 ? ' · 私聊好感不限' : ` · 今日私聊♥${fInfo.used}/${fInfo.cap}`);
     const body = `<div class="msgs" id="msgBox">${msgs}${pend ? `<div class="typing">${esc(n)} 正在输入……</div>` : ''}</div>
-      <div style="padding:6px 12px;display:flex;gap:6px;border-top:1px dashed rgba(255,150,180,.25)">
-        <button class="btn sub sm" id="cRed">🧧 发¥500红包</button>
-        <button class="btn sub sm" id="cBook">💘 点她约会</button>
+      <div style="padding:6px 10px;display:flex;gap:5px;flex-wrap:wrap;border-top:1px dashed rgba(255,150,180,.25)">
+        <button class="btn sub sm" id="cRed">🧧 红包</button>
+        <button class="btn sub sm" id="cAskDate">📅 约她见面</button>
+        <button class="btn sub sm" id="cBook">💘 点单</button>
         <button class="btn sub sm" id="cHer">✨ 让她发一条</button>
         <button class="btn sub sm" id="cProf">档案</button>
       </div>
       <div class="sendrow"><input id="cInp" placeholder="输入加密私信…"><button class="btn main sm" id="cSend" ${pend ? 'disabled' : ''}>发送</button></div>`;
-    page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}`, body, { smsBody: true, back: () => { UI.view = 'sms'; UI.nav = 'sms'; render(); } });
+    page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}${capTag}`, body, { smsBody: true, back: () => { UI.view = 'sms'; UI.nav = 'sms'; render(); } });
     const mb = document.getElementById('msgBox'); if (mb) mb.scrollTop = mb.scrollHeight;
-    document.getElementById('cSend').onclick = () => { const i = document.getElementById('cInp'), v = (i.value || '').trim(); if (!v) return; i.value = ''; window.zmSmsReply(n, v); };
+    document.getElementById('cSend').onclick = async () => {
+      const i = document.getElementById('cInp'), v = (i.value || '').trim();
+      if (!v) return;
+      i.value = '';
+      const r = await window.zmSmsReply(n, v);
+      if (r && !r.ok) toast('⚠️ ' + (r.err || '发送失败'));
+      else if (r && r.invite) toast(`📅 ${n} 向你发出了见面邀约！`);
+    };
     document.getElementById('cInp').onkeydown = e => { if (e.key === 'Enter') document.getElementById('cSend').click(); };
+    document.getElementById('cAskDate').onclick = () => {
+      const i = document.getElementById('cInp');
+      if (!i) return;
+      i.value = `${n}，今天晚点或明天有空吗？想约你出来一起逛逛。`;
+      i.focus();
+    };
     document.getElementById('cHer').onclick = async () => { const r = await window.zmSmsAuto(n); if (!r.ok) toast(r.err || '生成失败'); };
     document.getElementById('cProf').onclick = () => { UI.girl = n; UI.view = 'girl'; render(); };
     document.getElementById('cRed').onclick = () => {
@@ -1178,6 +1218,20 @@ PHONE_UI_JS = r"""
       if (!lvOk(st, c.需求等级 || 1)) return toast(`🔒 需 Lv${c.需求等级} 才能预约 ${n}`);
       resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render();
     };
+    $v.querySelectorAll('[data-invacc]').forEach(b => b.onclick = () => {
+      const r = window.zmSmsAcceptInvite(n, +b.dataset.invacc);
+      if (r && r.ok) toast(`📅 已答应 ${n} 的邀约并写入日程表与正文！`);
+      else toast('⚠️ ' + ((r && r.err) || '处理失败'));
+      render();
+    });
+    $v.querySelectorAll('[data-invdec]').forEach(b => b.onclick = () => {
+      const r = window.zmSmsDeclineInvite(n, +b.dataset.invdec);
+      if (r && r.ok) toast(`🙅 已委婉改期`);
+      render();
+    });
+    $v.querySelectorAll('[data-invgo]').forEach(b => b.onclick = () => {
+      window.zmSmsGoInvite(n, +b.dataset.invgo);
+    });
   }
 
   function grpThreadView(st) {
@@ -1999,6 +2053,9 @@ PHONE_UI_JS = r"""
     const defPrompt = (typeof window.zmDefaultPrompt === 'function' ? window.zmDefaultPrompt() : '') || '';
     const curBuiltin = String(cfg.builtinPrompt || '').trim() || defPrompt;
     const curMt = (+cfg.maxTokens > 0) ? +cfg.maxTokens : 0;
+    const smsFavCap = typeof cfg.smsFavCap === 'number' ? cfg.smsFavCap : 3;
+    const useWbLore = cfg.useWbLore !== false;
+    const syncSocial = cfg.syncSocial !== false;
     const autoOn = cfg.autoOn !== false;
     const every = +cfg.autoEvery || 3;
     const autoDm = cfg.autoDm !== false;
@@ -2044,6 +2101,19 @@ PHONE_UI_JS = r"""
       </div>` : ''}
       <textarea id="cfgExt" rows="2" placeholder="附加提示词（可选，追加在内置提示词之后）" style="margin-bottom:8px">${esc(cfg.extra)}</textarea>
       <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button>
+    </div>
+    <div class="gsec"><h4>🔗 小手机 ↔ 正文深度耦合设置</h4>
+      <div class="note" style="margin:0 0 8px">让私聊/群聊/朋友圈实时读取世界书角色设定与近期正文，同时把私聊好感、醋意、答应的邀约日程与朋友圈/群聊记忆同步回正文！</div>
+      <div class="sec" style="margin-top:4px"><label>私聊每日好感上限（每角色每天 · 仍遵守 25/50/75/100 破防卡点）</label>
+        <div class="chips">${[[0, '关闭(0)'], [3, '+3（推荐）'], [5, '+5'], [-1, '不限']].map(([n, lb]) => `<button class="chip ${smsFavCap === n ? 'on' : ''}" type="button" data-sfc="${n}">${lb}</button>`).join('')}</div>
+      </div>
+      <div class="sec" style="margin-top:6px"><label>双向记忆与设定同步</label>
+        <div class="chips">
+          <button class="chip ${useWbLore ? 'on' : ''}" type="button" data-atog="useWbLore">📚 读取世界书人设</button>
+          <button class="chip ${autoCtx ? 'on' : ''}" type="button" data-atog="autoCtx">📖 同步近期正文</button>
+          <button class="chip ${syncSocial ? 'on' : ''}" type="button" data-atog="syncSocial">🔄 朋友圈/群聊回传正文</button>
+        </div>
+      </div>
     </div>
     <div class="gsec"><h4>🔔 小手机后台自动活跃（默认开启 · 方案A单抽省流）</h4>
       <div class="note" style="margin:0 0 8px">每推进指定 AI 楼层，自动发起 <b>1 次</b>后台请求，从已开启的频道中智能随机挑 1 项活跃（已结识角色主动私信 / 朋友圈新动态 / 城区群聊八卦），并显示红点与轻提示。</div>
@@ -2149,6 +2219,12 @@ PHONE_UI_JS = r"""
       window.zmSmsSaveCfg(patch);
       toast('✅ 接口设置已保存');
     };
+    $v.querySelectorAll('[data-sfc]').forEach(b => b.onclick = () => {
+      const n = +b.dataset.sfc;
+      window.zmSmsSaveCfg({ smsFavCap: n });
+      toast(n === 0 ? '已关闭私聊自动好感变动' : (n < 0 ? '已设为私聊好感不限（仍受破防卡点保护）' : `已设为每角色每日私聊好感上限 +${n}`));
+      render();
+    });
     document.getElementById('autoOnBtn').onclick = () => { window.zmSmsSaveCfg({ autoOn: !autoOn }); render(); toast(!autoOn ? '🔔 已开启后台自动活跃' : '已暂停后台自动活跃'); };
     $v.querySelectorAll('[data-aev]').forEach(b => b.onclick = () => { window.zmSmsSaveCfg({ autoEvery: +b.dataset.aev }); render(); toast(`已设为每 ${b.dataset.aev} 楼触发`); });
     $v.querySelectorAll('[data-atog]').forEach(b => b.onclick = () => { const k = b.dataset.atog; window.zmSmsSaveCfg({ [k]: !(cfg[k] !== false) }); render(); });

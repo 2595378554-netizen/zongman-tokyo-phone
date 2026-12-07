@@ -678,10 +678,10 @@ const ZM_ENGINE = (function () {
 """
 
 HOST_JS = r"""
-/* ===== 综漫东京2077 · 龙脉密约手机 v3.6 酒馆助手宿主页桥接 ===== */
+/* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.6.1', ZM_ID = Math.random().toString(36).slice(2);
+  const ZM_VER = '3.7.0', ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
   const P = (function () { try { return window.parent || window; } catch (e) { return window; } })();
   const D = P.document;
@@ -760,6 +760,7 @@ HOST_JS = r"""
     return Object.assign({
       source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', maxTokens: 0,
       useBuiltin: true, builtinPrompt: '', extra: '',
+      smsFavCap: 3, useWbLore: true, syncSocial: true,
       autoOn: true, autoEvery: 3, autoDm: true, autoMom: true, autoGrp: true,
       autoCtx: true, autoToast: true, sumTag: ''
     }, g);
@@ -831,13 +832,168 @@ HOST_JS = r"""
     lastSig = ''; recompute();
   }
 
-  function smsSummary() {
+  function phoneSyncSummary() {
+    const out = [];
     const d = smsData(); const all = [];
     Object.keys(d.threads).forEach(n => (d.threads[n] || []).forEach(m => all.push({ n, m })));
     all.sort((a, b) => (a.m.seq || 0) - (b.m.seq || 0));
-    const last = all.slice(-5);
-    if (!last.length) return '';
-    return '· 最近手机密讯：' + last.map(x => `${x.m.from === 'me' ? '{{user}}→' + x.n : x.n + '→{{user}}'}「${x.m.text}」`).join('；');
+    const last = all.slice(-6);
+    if (last.length) {
+      out.push('· 最近手机密讯：' + last.map(x => {
+        const inv = x.m.invite;
+        const invTag = inv ? (inv.status === 'accepted' ? `［已答应约会:${inv.day} ${inv.slot}·${inv.place}］` : inv.status === 'pending' ? `［发出约会邀请:${inv.day} ${inv.slot}·${inv.place}］` : '') : '';
+        return `${x.m.from === 'me' ? '{{user}}→' + x.n : x.n + '→{{user}}'}「${String(x.m.text || '').slice(0, 60)}」${invTag}`;
+      }).join('；'));
+    }
+    if (smsCfg().syncSocial !== false) {
+      const posts = (momData().posts || []);
+      const picked = [];
+      posts.forEach(p => {
+        if (picked.length >= 2) return;
+        const hasMyCmt = (p.comments || []).some(c => c.isMe);
+        if (p.isMe || hasMyCmt) picked.push(p);
+      });
+      if (!picked.length && posts.length) picked.push(posts[0]);
+      if (picked.length) {
+        const mStr = picked.map(p => {
+          const who = p.isMe ? '{{user}}' : p.author;
+          const tailCmts = (p.comments || []).slice(-2).map(c => `${c.isMe ? '{{user}}' : c.who}评「${String(c.text || '').slice(0, 26)}」`).join('、');
+          return `${who}发「${String(p.text || '').slice(0, 44)}」${tailCmts ? `（${tailCmts}）` : ''}`;
+        }).join('；');
+        out.push(`· 近期朋友圈记忆（仅作剧情呼应，严禁因朋友圈直接加减好感）：${mStr}`);
+      }
+      const gm = grpData().msgs || {};
+      let latestG = null;
+      (ZM_ENGINE.GROUPS_DEF || []).forEach(g => {
+        const arr = gm[g.id];
+        if (Array.isArray(arr) && arr.length) {
+          if (!latestG || arr.length > latestG.arr.length) latestG = { g, arr };
+        }
+      });
+      if (latestG) {
+        const gStr = latestG.arr.slice(-2).map(m => `${m.from === 'me' ? '{{user}}' : m.from}「${String(m.text || '').slice(0, 34)}」`).join(' / ');
+        out.push(`· 近期城区群聊「${latestG.g.name}」：${gStr}`);
+      }
+    }
+    return out.join('\n');
+  }
+
+  let wbCache = { ts: 0, entries: [] };
+  function wbEntryEnabled(e) {
+    if (!e || typeof e !== 'object') return false;
+    if (typeof e.enabled === 'boolean') return e.enabled;
+    if (typeof e.disable === 'boolean') return !e.disable;
+    return true;
+  }
+  function wbEntryKeys(e) {
+    const out = [];
+    const push = x => { if (typeof x === 'string' && x.trim()) out.push(x.trim()); };
+    push(e.name); push(e.comment);
+    const ks = (e.strategy && e.strategy.keys) || e.keys || e.key;
+    if (Array.isArray(ks)) ks.forEach(push);
+    else if (typeof ks === 'string') ks.split(/[,，]/).forEach(push);
+    return out;
+  }
+  async function loadWorldbookEntries() {
+    if (smsCfg().useWbLore === false) return [];
+    const now = Date.now();
+    if (wbCache.entries.length && now - wbCache.ts < 30000) return wbCache.entries;
+    if (typeof getWorldbook !== 'function') return [];
+    try {
+      const names = [];
+      if (typeof getCharWorldbookNames === 'function') {
+        const cn = await getCharWorldbookNames('current');
+        if (cn) { if (cn.primary) names.push(cn.primary); if (Array.isArray(cn.additional)) names.push(...cn.additional); }
+      }
+      if (typeof getGlobalWorldbookNames === 'function') {
+        const gn = await getGlobalWorldbookNames();
+        if (Array.isArray(gn)) names.push(...gn);
+      }
+      const uniq = Array.from(new Set(names.filter(Boolean)));
+      const all = [];
+      for (const nm of uniq) {
+        try {
+          const es = await getWorldbook(nm);
+          if (Array.isArray(es)) es.forEach(e => { if (wbEntryEnabled(e) && e && e.content) all.push(e); });
+        } catch (e) { }
+      }
+      wbCache = { ts: now, entries: all };
+      return all;
+    } catch (e) { return []; }
+  }
+  function wbCleanContent(s, maxLen) {
+    return String(s || '')
+      .replace(/\x3c!--[\s\S]*?--\x3e/g, '')
+      .replace(/\r/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+      .slice(0, maxLen || 1600);
+  }
+  function wbWorldBg(entries, maxChars) {
+    if (!entries || !entries.length) return '';
+    const lim = maxChars || 900;
+    const bgs = entries.filter(e => {
+      const nm = String(e.name || e.comment || '');
+      if (!nm || /龙脉手机|状态更新|角色模板|zm_status_text/.test(nm + String(e.content || '').slice(0, 120))) return false;
+      return /^\[bg\]/i.test(nm) || /时代设定|历史背景|社会全景|媚华国际|世界观/.test(nm);
+    });
+    if (!bgs.length) return '';
+    const per = Math.max(180, Math.floor(lim / Math.min(bgs.length, 4)));
+    return bgs.slice(0, 4).map(e => `【${String(e.name || e.comment || '世界观').replace(/^\[bg\]/i, '')}】\n${wbCleanContent(e.content, per)}`).join('\n').slice(0, lim);
+  }
+  function wbCharCandidates(name) {
+    const set = new Set();
+    const add = x => { const t = String(x || '').trim(); if (t) set.add(t); };
+    add(name);
+    const shortNm = String(name || '').split(/[·・\s(（]/)[0];
+    if (shortNm && shortNm.length >= 2) add(shortNm);
+    const am = ZM_ENGINE.NAME_ALIAS || {};
+    Object.keys(am).forEach(k => { if (am[k] === name) add(k); });
+    return Array.from(set);
+  }
+  function wbCharLore(entries, name, maxChars) {
+    if (!entries || !entries.length || !name) return '';
+    const cands = wbCharCandidates(name);
+    const isMeta = e => {
+      const nm = String(e.name || e.comment || '');
+      return /^\[bg\]/i.test(nm) || /龙脉手机|角色模板|状态更新/.test(nm);
+    };
+    let hit = entries.find(e => !isMeta(e) && wbEntryKeys(e).some(k => cands.includes(k)));
+    if (!hit) {
+      hit = entries.find(e => {
+        if (isMeta(e)) return false;
+        const nm = String(e.name || e.comment || '').trim();
+        return nm && cands.some(c => c.length >= 2 && (nm === c || nm.includes(c)));
+      });
+    }
+    return hit ? wbCleanContent(hit.content, maxChars || 1800) : '';
+  }
+
+  function buildStorySnapshot(st, focusName) {
+    const lines = [
+      `当前时间：${st.日期} ${st.时刻}${st.天气 ? '｜天气：' + st.天气 : ''}`,
+      `{{user}}状态：${st.称号}（Lv${st.等级}）｜所在：${st.地点}｜钱包：${st.钱包 === '∞' ? '∞' : '¥' + st.钱包}`
+    ];
+    if (st.订单) {
+      lines.push(`进行中约会：${(st.订单.对象 || []).join('、')}｜地点：${st.订单.地点 || '未定'}｜剩余${st.订单.剩余 || 0}h`);
+    }
+    const due = (st.日程 || []).filter(x => !x.done);
+    if (due.length) {
+      lines.push('待赴日程：' + due.slice(0, 4).map(x => `${x.who}（${x.day} ${x.slot}｜${x.place || '待定'}｜${x.what}）`).join('；'));
+    }
+    const topKnown = Object.keys(st.角色 || {})
+      .filter(n => st.角色[n].已认识 && n !== focusName)
+      .sort((a, b) => (st.角色[b].好感 || 0) - (st.角色[a].好感 || 0))
+      .slice(0, 5)
+      .map(n => `${n}(好感${st.角色[n].好感}${st.角色[n].醋意 ? '·醋意' + st.角色[n].醋意 : ''})`);
+    if (topKnown.length) lines.push('{{user}}近期密切往来角色：' + topKnown.join('、'));
+    if ((st.最近 || []).length) lines.push('近期状态变动：' + st.最近.slice(-5).join('；'));
+    if (focusName && st.角色 && st.角色[focusName]) {
+      const c = st.角色[focusName];
+      const pg = ZM_ENGINE.pendingGate(st, focusName);
+      lines.push(`${focusName}当前状态：所在${c.位置}｜关系「${c.关系}」｜阶位「${c.阶位}」｜好感 ${c.好感}/100｜防线 ${c.阶段}｜醋意 ${c.醋意 || 0}/5${c.学伴 ? '｜专属学伴' : ''}${c.签证 ? '｜持有签证' : ''}${pg ? `｜🔒卡在${pg.at}突破节点(需正文触发突破剧情)` : ''}`);
+    }
+    return lines.join('\n');
   }
 
   async function syncPromptInject(text) {
@@ -897,7 +1053,7 @@ HOST_JS = r"""
     applyCheats(full, ch); applyCheats(forPrompt, ch);
 
     let text = ZM_ENGINE.toText(forPrompt);
-    const sm = smsSummary();
+    const sm = phoneSyncSummary();
     if (sm) text += '\n' + sm;
     text = text.replace(/\{\{user\}\}/g, userName());
 
@@ -1074,6 +1230,94 @@ HOST_JS = r"""
     return { ok: false, err: lastErr };
   }
 
+  function smsFavDayInfo(st, name) {
+    const dk = ZM_ENGINE.dayKey(st.日期) || 'day0';
+    const v = getV();
+    const rec = v.zm_sms_fav_day && v.zm_sms_fav_day.day === dk ? v.zm_sms_fav_day : { day: dk, used: {} };
+    const capCfg = smsCfg().smsFavCap;
+    const cap = typeof capCfg === 'number' ? capCfg : 3;
+    const used = +(rec.used && rec.used[name]) || 0;
+    const remain = cap < 0 ? 99 : Math.max(0, cap - used);
+    return { dk, cap, used, remain };
+  }
+
+  function applySmsOutcome(name, favRaw, jeaRaw, opts) {
+    opts = opts || {};
+    const st = curState();
+    const c = st.角色[name] || {};
+    const info = smsFavDayInfo(st, name);
+    let fav = parseInt(favRaw, 10);
+    if (!isFinite(fav)) fav = 0;
+    fav = Math.max(-2, Math.min(2, fav));
+    let jea = parseInt(jeaRaw, 10);
+    if (!isFinite(jea)) jea = 0;
+    jea = Math.max(-1, Math.min(1, jea));
+
+    let appliedFav = 0, capped = false, gated = 0;
+    if (info.cap === 0) {
+      fav = 0;
+    } else if (fav > 0) {
+      const pg = ZM_ENGINE.pendingGate(st, name);
+      if (pg) {
+        gated = pg.at;
+      } else if (info.cap > 0 && info.remain <= 0) {
+        capped = true;
+      } else {
+        appliedFav = info.cap > 0 ? Math.min(fav, info.remain) : fav;
+        if (info.cap > 0 && appliedFav < fav) capped = true;
+      }
+    } else if (fav < 0) {
+      appliedFav = fav;
+    }
+
+    const toks = [];
+    if (appliedFav !== 0) toks.push(`好感${appliedFav > 0 ? '+' + appliedFav : appliedFav}`);
+    if (jea !== 0) toks.push(`醋意${jea > 0 ? '+' + jea : jea}`);
+    if (!c.已认识 && !toks.length && !opts.skipMeet) toks.push('关系=初识');
+
+    if (toks.length) {
+      if (appliedFav > 0) {
+        saveV(v0 => {
+          const rec = (v0.zm_sms_fav_day && v0.zm_sms_fav_day.day === info.dk) ? v0.zm_sms_fav_day : { day: info.dk, used: {} };
+          rec.used = rec.used || {};
+          rec.used[name] = (+rec.used[name] || 0) + appliedFav;
+          v0.zm_sms_fav_day = rec;
+        });
+      }
+      ledgerPush([`${name}：${toks.join('｜')}`]);
+    }
+    return { fav: appliedFav, jea, capped, gated };
+  }
+
+  function sanitizeSmsInvite(st, rawInv) {
+    if (!rawInv || typeof rawInv !== 'object') return null;
+    const place = cleanTxt(rawInv.place || rawInv.loc || '', 26);
+    const what = cleanTxt(rawInv.what || rawInv.event || rawInv.activity || '', 34);
+    if (!place && !what) return null;
+    const day = cleanTxt(rawInv.day || rawInv.date || '', 16) || st.日期 || '今天';
+    const slot = cleanTxt(rawInv.slot || rawInv.time || '', 12) || '稍后';
+    return { day, slot, place: place || '东京约定地点', what: what || '私下见面约会', status: 'pending' };
+  }
+
+  function parseSmsPayload(st, raw) {
+    const cleaned = rawText(raw);
+    if (!cleaned) return null;
+    const obj = parseJsonLoose(cleaned, 'object');
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+      const txt = String(obj.reply || obj.text || obj.msg || obj.content || '').trim();
+      if (txt) {
+        return {
+          text: txt,
+          fav: obj.fav != null ? obj.fav : (obj.affection != null ? obj.affection : 0),
+          jea: obj.jea != null ? obj.jea : (obj.jealousy != null ? obj.jealousy : 0),
+          invite: sanitizeSmsInvite(st, obj.invite || obj.date || obj.schedule)
+        };
+      }
+    }
+    // 零失败降级：若模型直接输出普通聊天文本，无损当作纯私聊回复
+    return { text: cleaned, fav: 0, jea: 0, invite: null };
+  }
+
   async function smsReply(name, text) {
     const st = curState(), c = st.角色[name] || {};
     const def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '按角色原设回复' };
@@ -1082,20 +1326,105 @@ HOST_JS = r"""
     refreshPhone();
     try {
       const d = smsData();
-      const th = (d.threads[name] || []).slice(-10).map(m => `${m.from === 'me' ? '{{user}}' : name}: ${m.text}`).join('\n');
-      const sys = `你正在扮演「综漫东京2077」里的 ${name}（《${def.series}》，身份：${def.role}，媚华阶位：${c.阶位}）。
-性格与口癖：${def.voice}
-当前与{{user}}（纯血天朝真龙序列精英）关系：${c.关系}，好感度 ${c.好感}/100，防线阶段 ${c.阶段}（①洁身自好 ②心弦微澜 ③倾心依恋 ④彻底认主）。
-请用手机聊天口吻回复1～3句，贴合语境与人设，不写长篇旁白。`;
-      const ctx = `当前时间：${st.日期} ${st.时刻}\n${name}所在：${c.位置}\n{{user}}所在：${st.地点}\n\n近期聊天：\n${th || '（刚开启对话）'}`;
-      const reply = await callAI(sys, ctx, `以 ${name} 的口吻回复最新消息：`);
-      if (!reply) throw new Error('空回复');
-      smsSave(d2 => { (d2.threads[name] = d2.threads[name] || []).push({ from: 'her', text: reply, t: `${st.日期} ${st.时刻}`, seq: ++d2.seq }); d2.pending = ''; d2.unread[name] = 0; });
-      later(); return { ok: true };
+      const th = (d.threads[name] || []).slice(-16).map(m => `${m.from === 'me' ? '{{user}}' : name}: ${m.text}`).join('\n');
+      const wb = await loadWorldbookEntries();
+      const wbBg = wbWorldBg(wb, 800);
+      const wbChar = wbCharLore(wb, name, 1800);
+      const story = recentStoryCtx(1400, 5);
+      const snap = buildStorySnapshot(st, name);
+      const favInfo = smsFavDayInfo(st, name);
+      const favRule = favInfo.cap === 0
+        ? '当前玩家已关闭私聊好感变动，fav 必须填 0。'
+        : `好感变动 fav 必须极度克制（普通闲聊 0；很开心/撩到位 +1；极度戳心 +2；敷衍/踩雷 -1~-2；若角色处于防线①或刚初识勿轻易白给）。`;
+      const sys = `你正在扮演「综漫东京2077 · 龙脉纪元」里的 ${name}（《${def.series}》，身份：${def.role}，媚华阶位：${c.阶位}）。
+【角色性格与口癖摘要】
+${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）】\n${wbChar}` : ''}${wbBg ? `\n\n【世界观背景参考】\n${wbBg}` : ''}
+
+【私聊互动与正文联动规则】
+1. 用贴合人设的手机聊天口吻回复 1～3 句，自然接住【近期正文剧情】和聊天上下文，不写长篇小说旁白；
+2. ${favRule}
+3. 醋意变动 jea（仅 -1 / 0 / +1）：若{{user}}炫耀别的女人、放鸽子或引起吃醋可 +1，安抚到位可 -1，否则 0；
+4. 主动邀约/应约卡片 invite：仅当{{user}}明确提出见面邀约且你答应了，或者你们聊到兴头上/高好感下你真心想主动约{{user}}出来见面时，才填写对象 {"day":"今天/明天/具体日期","slot":"时段","place":"东京具体地点","what":"做什么(6~24字)"}；平时普通聊天请填 null；
+5. 只输出严格 JSON 对象，不要多余解释：
+{"reply":"1~3句手机回复正文","fav":0,"jea":0,"invite":null}`;
+      const ctx = `【当前状态与日程】\n${snap}${story ? '\n\n【近期正文剧情上下文】\n' + story : ''}\n\n【近期手机私聊记录】\n${th || '（刚开启对话）'}`;
+      const raw = await callAI(sys, ctx, `以 ${name} 的口吻输出包含回复与情绪/邀约判定的 JSON 对象：`, { expectJson: 'object' });
+      const parsed = parseSmsPayload(st, raw);
+      if (!parsed || !parsed.text) throw new Error(diagnoseAiFail(raw, '空回复'));
+      const fx = applySmsOutcome(name, parsed.fav, parsed.jea);
+      const hasFx = !!(fx.fav || fx.jea || fx.capped || fx.gated);
+      let msgSeq = 0;
+      smsSave(d2 => {
+        msgSeq = ++d2.seq;
+        const entry = { from: 'her', text: parsed.text, t: `${st.日期} ${st.时刻}`, seq: msgSeq };
+        if (hasFx) entry.fx = fx;
+        if (parsed.invite) entry.invite = parsed.invite;
+        (d2.threads[name] = d2.threads[name] || []).push(entry);
+        d2.pending = '';
+        d2.unread[name] = 0;
+      });
+      later();
+      return { ok: true, text: parsed.text, fx, invite: parsed.invite, seq: msgSeq };
     } catch (e) {
       smsSave(d2 => { d2.pending = ''; d2.failed = name; }); refreshPhone();
       return { ok: false, err: (e && e.message) || String(e) };
     }
+  }
+
+  function smsAcceptInvite(name, seq) {
+    const st = curState();
+    let inv = null;
+    smsSave(d => {
+      const list = d.threads[name] || [];
+      const m = list.find(x => x.seq === seq && x.invite);
+      if (!m || m.invite.status !== 'pending') return;
+      m.invite.status = 'accepted';
+      inv = Object.assign({}, m.invite);
+    });
+    if (!inv) return { ok: false, err: '该邀约已处理或不存在' };
+    ledgerPush([`日程+：${name}｜${inv.day}｜${inv.slot}｜${inv.place}｜${inv.what}`]);
+    const fx = applySmsOutcome(name, 1, 0, { skipMeet: true });
+    smsSave(d => {
+      (d.threads[name] = d.threads[name] || []).push({
+        from: 'me',
+        text: `✅ 已答应赴约：${inv.day} ${inv.slot} · ${inv.place}（${inv.what}）`,
+        t: `${st.日期} ${st.时刻}`,
+        seq: ++d.seq
+      });
+    });
+    later();
+    return { ok: true, invite: inv, fx };
+  }
+
+  function smsDeclineInvite(name, seq) {
+    const st = curState();
+    let inv = null;
+    smsSave(d => {
+      const list = d.threads[name] || [];
+      const m = list.find(x => x.seq === seq && x.invite);
+      if (!m || m.invite.status !== 'pending') return;
+      m.invite.status = 'declined';
+      inv = Object.assign({}, m.invite);
+      list.push({
+        from: 'me',
+        text: `🙅 这次时间有点紧，我们改天再约吧。`,
+        t: `${st.日期} ${st.时刻}`,
+        seq: ++d.seq
+      });
+    });
+    if (!inv) return { ok: false, err: '该邀约已处理或不存在' };
+    later();
+    return { ok: true };
+  }
+
+  function smsGoInvite(name, seq) {
+    const list = (smsData().threads[name] || []);
+    const m = list.find(x => x.seq === seq && x.invite);
+    if (!m || !m.invite) return { ok: false, err: '未找到邀约' };
+    const inv = m.invite;
+    ledgerPush([`赴约：${name}`]);
+    sendToChat(`【日程·赴约】我按约前往${inv.place || '约定地点'}去见${name}（${inv.what}）。`, false);
+    return { ok: true };
   }
 
   function stripStoryNoise(raw) {
@@ -1127,35 +1456,40 @@ HOST_JS = r"""
     return '';
   }
 
-  function recentStoryCtx(maxChars) {
+  function recentStoryCtx(maxChars, maxFloors) {
     const cfg = smsCfg();
     if (cfg.autoCtx === false) return '';
     const msgs = readMsgs();
     if (!msgs.length) return '';
-    const lim = maxChars || 480;
+    const lim = maxChars || 1000;
+    const floors = maxFloors || 5;
     const customTags = String(cfg.sumTag || '').split(/[,，、;\s]+/).map(x => x.trim()).filter(Boolean);
     const builtInTags = ['summary', '小总结', '本轮总结', '剧情摘要', '剧情总结', '事件总结', '总结', '摘要', '纪要', '回忆', '记忆', 'recap', 'memory', 'digest'];
     const tagList = customTags.concat(builtInTags);
     const aiMsgs = msgs.filter(m => m.role === 'assistant');
-    const lastAi = aiMsgs.slice(-2);
+    const lastAi = aiMsgs.slice(-3);
     const sumParts = [];
     for (const m of lastAi) {
       const hit = extractTagBlock(m.message, tagList);
       if (hit) sumParts.push(hit);
     }
     if (sumParts.length) {
-      return sumParts.join(' / ').slice(-lim);
+      const latestRaw = aiMsgs.length ? stripStoryNoise(aiMsgs[aiMsgs.length - 1].message).slice(-380) : '';
+      const combined = sumParts.join(' / ') + (latestRaw && !sumParts[sumParts.length - 1].includes(latestRaw.slice(0, 24)) ? '\n【最新一楼片段】' + latestRaw : '');
+      return combined.length > lim ? combined.slice(-lim) : combined;
     }
-    // 通用兜底：无论预设是否带总结标签，直接剥离思维链/状态栏/HTML后截取近1~2楼正文
-    const tail = msgs.slice(-4);
+    // 通用兜底：无论预设是否带总结标签，直接剥离思维链/状态栏/HTML后截取近 N 楼干净正文
+    const tail = msgs.slice(-(floors * 2));
     const pieces = [];
+    const perUser = Math.min(200, Math.floor(lim * 0.2));
+    const perAi = Math.min(480, Math.floor(lim * 0.45));
     for (const m of tail) {
       const txt = stripStoryNoise(m.message);
       if (!txt) continue;
-      if (m.role === 'user') pieces.push('{{user}}：' + txt.slice(-120));
-      else if (m.role === 'assistant') pieces.push('剧情：' + txt.slice(-320));
+      if (m.role === 'user') pieces.push('{{user}}：' + txt.slice(-perUser));
+      else if (m.role === 'assistant') pieces.push('剧情：' + txt.slice(-perAi));
     }
-    const merged = pieces.slice(-3).join('\n');
+    const merged = pieces.slice(-floors).join('\n');
     return merged.length > lim ? merged.slice(-lim) : merged;
   }
 
@@ -1176,16 +1510,38 @@ HOST_JS = r"""
     const c = st.角色[name] || {}, def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '自然贴合性格' };
     smsSave(d => { d.pending = name; d.failed = ''; }); refreshPhone();
     try {
-      const story = recentStoryCtx(420);
-      const sys = `你是「综漫东京2077」里的 ${name}（《${def.series}》，${def.role}，阶位：${c.阶位}）。性格口癖：${def.voice}。与{{user}}关系：${c.关系}，好感${c.好感}/100，防线${c.阶段}。请主动给{{user}}发1～2句手机私信；若近期主线剧情与你或你所在城区有关可自然顺带提起，无关则聊你的日常或找理由联系{{user}}。`;
-      const ctx = `当前时间：${st.日期} ${st.时刻}，${name}所在：${c.位置}，{{user}}所在：${st.地点}。${story ? '\n近期主线参考：\n' + story : ''}`;
-      const msg = await callAI(sys, ctx, `写出 ${name} 主动发的私信：`);
-      if (!msg) throw new Error('空回复');
-      smsSave(d2 => { (d2.threads[name] = d2.threads[name] || []).push({ from: 'her', text: msg, t: `${st.日期} ${st.时刻}`, seq: ++d2.seq }); d2.pending = ''; d2.unread[name] = (d2.unread[name] || 0) + 1; });
+      const wb = await loadWorldbookEntries();
+      const wbBg = wbWorldBg(wb, 700);
+      const wbChar = wbCharLore(wb, name, 1500);
+      const story = recentStoryCtx(1200, 4);
+      const snap = buildStorySnapshot(st, name);
+      const th = (smsData().threads[name] || []).slice(-6).map(m => `${m.from === 'me' ? '{{user}}' : name}: ${m.text}`).join('\n');
+      const canAutoInvite = (c.好感 || 0) >= 15 || c.阶段 !== '①';
+      const sys = `你是「综漫东京2077 · 龙脉纪元」里的 ${name}（《${def.series}》，${def.role}，阶位：${c.阶位}）。
+性格口癖：${def.voice}${wbChar ? `\n\n【世界书完整角色设定】\n${wbChar}` : ''}${wbBg ? `\n\n【世界观参考】\n${wbBg}` : ''}
+
+要求：
+1. 主动给{{user}}发 1～2 句手机私信；若近期正文剧情与你、你所在城区或你关心的事有关，自然顺带提起；无关则聊你的日常、找理由联系或试探{{user}}；
+2. ${canAutoInvite ? '若气氛/好感合适且你想主动约{{user}}出来见面，可在 invite 填 {"day":"今天/明天","slot":"时段","place":"东京具体地点","what":"做什么"}，否则填 null；' : '当前好感尚浅，invite 请填 null；'}
+3. 只输出严格 JSON 对象（fav 与 jea 主动私信默认填 0）：
+{"reply":"1~2句主动私信内容","fav":0,"jea":0,"invite":null}`;
+      const ctx = `【当前状态与日程】\n${snap}${story ? '\n\n【近期正文剧情】\n' + story : ''}${th ? '\n\n【近期聊天】\n' + th : ''}`;
+      const raw = await callAI(sys, ctx, `写出 ${name} 主动发的私信 JSON 对象：`, { expectJson: 'object' });
+      const parsed = parseSmsPayload(st, raw);
+      if (!parsed || !parsed.text) throw new Error(diagnoseAiFail(raw, '空回复'));
+      let msgSeq = 0;
+      smsSave(d2 => {
+        msgSeq = ++d2.seq;
+        const entry = { from: 'her', text: parsed.text, t: `${st.日期} ${st.时刻}`, seq: msgSeq };
+        if (parsed.invite) entry.invite = parsed.invite;
+        (d2.threads[name] = d2.threads[name] || []).push(entry);
+        d2.pending = '';
+        d2.unread[name] = (d2.unread[name] || 0) + 1;
+      });
       if (!opts.silentToast && smsCfg().autoToast !== false) {
-        try { if (typeof toastr !== 'undefined') toastr.info(msg.slice(0, 48), `💬 ${name} 发来密讯`); } catch (e) { }
+        try { if (typeof toastr !== 'undefined') toastr.info(parsed.text.slice(0, 48), `💬 ${name} 发来密讯`); } catch (e) { }
       }
-      later(); return { ok: true, who: name, text: msg };
+      later(); return { ok: true, who: name, text: parsed.text, invite: parsed.invite, seq: msgSeq };
     } catch (e) {
       smsSave(d2 => { d2.pending = ''; d2.failed = name; }); refreshPhone();
       return { ok: false, err: (e && e.message) || String(e) };
@@ -1199,12 +1555,24 @@ HOST_JS = r"""
     const st = curState();
     if (userPost) { grpSave(d => { (d.msgs[gid] = d.msgs[gid] || []).push({ from: 'me', text: userPost, t: st.时刻 }); d.unread[gid] = 0; }); refreshPhone(); }
     try {
-      const hist = (grpData().msgs[gid] || []).slice(-8).map(m => `${m.from === 'me' ? '{{user}}' : m.from}: ${m.text}`).join('\n');
-      const pool = g.members.slice().sort(() => Math.random() - 0.5).slice(0, 12);
-      const memInfo = pool.map(n => { const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {}; return `${n}（${c.阶位 || def.tier || ''}｜好感${c.好感 ?? 0}｜${def.voice || ''}）`; }).join('\n');
-      const story = recentStoryCtx(380);
-      const sys = `你正在模拟「综漫东京2077」地方加密群聊「${g.name}」（${g.desc}）。活跃成员：\n${memInfo}\n请生成3～4条不同角色之间的接龙群聊（每条严格一行：角色名：消息内容）；若{{user}}发了言，大家立刻热情或敬畏地接话；若近期主线有相关传闻也可顺口八卦。`;
-      const raw = await callAI(sys, `近期消息：\n${hist || '（暂无消息）'}${story ? '\n\n近期东京动向参考：\n' + story : ''}`, '输出3～4行群聊对话（角色名：消息）：');
+      const hist = (grpData().msgs[gid] || []).slice(-10).map(m => `${m.from === 'me' ? '{{user}}' : m.from}: ${m.text}`).join('\n');
+      const knownMem = g.members.filter(n => st.角色[n] && st.角色[n].已认识);
+      const restMem = g.members.filter(n => !(st.角色[n] && st.角色[n].已认识)).sort(() => Math.random() - 0.5);
+      const pool = knownMem.concat(restMem).slice(0, 12);
+      const wb = await loadWorldbookEntries();
+      const wbBg = wbWorldBg(wb, 600);
+      const memInfo = pool.map((n, idx) => {
+        const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {};
+        const lore = idx < 6 ? wbCharLore(wb, n, 220) : '';
+        return `${n}（${c.阶位 || def.tier || ''}｜好感${c.好感 ?? 0}｜防线${c.阶段 || '①'}｜${def.voice || ''}）${lore ? `\n  补充设定：${lore.replace(/\n+/g, ' ')}` : ''}`;
+      }).join('\n');
+      const story = recentStoryCtx(1000, 4);
+      const snap = buildStorySnapshot(st);
+      const sys = `你正在模拟「综漫东京2077 · 龙脉纪元」地方加密群聊「${g.name}」（${g.desc}）。${wbBg ? `\n【世界观参考】\n${wbBg}\n` : ''}
+活跃成员：
+${memInfo}
+请生成 3～4 条不同角色之间的接龙群聊（每条严格一行：角色名：消息内容，不要用项目符号或粗体）；若{{user}}发了言，大家立刻按各自身份与好感热情或敬畏地接话；若近期主线剧情有相关动向或传闻也可自然八卦。`;
+      const raw = await callAI(sys, `【当前状态】\n${snap}\n\n【近期群聊消息】\n${hist || '（暂无消息）'}${story ? '\n\n【近期正文剧情参考】\n' + story : ''}`, '输出3～4行群聊对话（角色名：消息）：');
       const parsed = [];
       raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(l => {
         const cleanLine = l.replace(/^[-*•\d.\s、]+/, '').trim();
@@ -1222,7 +1590,7 @@ HOST_JS = r"""
           const preview = `${parsed[0].from}：${parsed[0].text}`.slice(0, 44);
           try { if (typeof toastr !== 'undefined') toastr.info(preview, `📡 ${g.name}`); } catch (e) { }
         }
-        refreshPhone();
+        later();
       }
       return { ok: true, count: parsed.length, gid, name: g.name };
     } catch (e) { return { ok: false, err: (e && e.message) || String(e) }; }
@@ -1404,11 +1772,12 @@ HOST_JS = r"""
     }
     return chosen;
   }
-  function momCastBrief(st, names) {
+  function momCastBrief(st, names, wbEntries, maxPerChar) {
     return names.map(n => {
       const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {};
       const rel = c.已认识 ? `已结识·${c.关系}·好感${c.好感}/100·防线${c.阶段}${c.醋意 ? '·醋意' + c.醋意 : ''}` : '尚未与{{user}}正式结识';
-      return `- ${n}（《${def.series || '综漫'}》｜${def.role || ''}｜阶位:${c.阶位 || ''}｜位置:${c.位置 || '东京'}｜${rel}｜口癖:${def.voice || '自然贴合原设'}）`;
+      const lore = wbEntries ? wbCharLore(wbEntries, n, maxPerChar || 280) : '';
+      return `- ${n}（《${def.series || '综漫'}》｜${def.role || ''}｜阶位:${c.阶位 || ''}｜位置:${c.位置 || '东京'}｜${rel}｜口癖:${def.voice || '自然贴合原设'}）${lore ? `\n  详细设定：${lore.replace(/\n+/g, ' ')}` : ''}`;
     }).join('\n');
   }
   function momCanonWho(st, raw) {
@@ -1427,11 +1796,13 @@ HOST_JS = r"""
     if (!authors.length) return { ok: false, err: '暂无可发动态的角色' };
     momBusy.refresh = true; refreshPhone();
     try {
-      const recentEv = (st.最近 || []).slice(-5).join('；');
-      const story = recentStoryCtx(420);
-      const sys = `你是「综漫东京2077 · 龙脉纪元」手机朋友圈动态引擎。请为下方指定的 ${authors.length} 位角色各生成 1 条生动贴人设的朋友圈动态。
+      const wb = await loadWorldbookEntries();
+      const wbBg = wbWorldBg(wb, 600);
+      const story = recentStoryCtx(1000, 4);
+      const snap = buildStorySnapshot(st);
+      const sys = `你是「综漫东京2077 · 龙脉纪元」手机朋友圈动态引擎。请为下方指定的 ${authors.length} 位角色各生成 1 条生动贴人设的朋友圈动态。${wbBg ? `\n【世界观参考】\n${wbBg}\n` : ''}
 指定发动态的角色：
-${momCastBrief(st, authors)}
+${momCastBrief(st, authors, wb, 320)}
 
 要求：
 1. 每条动态严格对应上面 1 位角色，口吻高度还原原著性格与 2077 综漫东京世界观（浮空神州、天枢联合学园、星汉不夜城、鸣神大社、赛博霓虹、星海慕强与龙脉生态等）；
@@ -1439,7 +1810,7 @@ ${momCastBrief(st, authors)}
 3. 每条配 1 句有画面感的配图文字描述（photo，10~28字）、定位（loc）、2~5位围观点赞的综漫角色（likes）、1~2条同作品或同城区熟人的趣味互评（comments）；
 4. 只输出严格 JSON 数组，不要任何多余文字：
 [{"author":"角色名","text":"25~90字朋友圈正文","photo":"配图画面简述","loc":"东京2077地标","likes":["点赞角色1","点赞角色2"],"comments":[{"who":"评论角色名","text":"8~32字评论"}]}]`;
-      const ctx = `当前时间：${st.日期} ${st.时刻}｜{{user}}所在：${st.地点}${recentEv ? '\n近期状态：' + recentEv : ''}${story ? '\n近期主线参考：\n' + story : ''}`;
+      const ctx = `【当前状态】\n${snap}${story ? '\n\n【近期正文剧情参考】\n' + story : ''}`;
       const raw = await callAI(sys, ctx, `按顺序输出恰好 ${authors.length} 条朋友圈的JSON数组：`, { expectJson: 'array' });
       const arr = parseJsonLoose(raw, 'array');
       const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' && (arr.text || arr.content) ? [arr] : null);
@@ -1486,6 +1857,7 @@ ${momCastBrief(st, authors)}
         const whoList = created.map(x => x.author).join('、');
         try { if (typeof toastr !== 'undefined') toastr.info(`${whoList} 发布了新动态`, '🌸 朋友圈更新'); } catch (e) { }
       }
+      later();
       return { ok: true, count: created.length };
     } catch (e) {
       return { ok: false, err: (e && e.message) || String(e) };
@@ -1521,15 +1893,18 @@ ${momCastBrief(st, authors)}
       if (cands.length < 6) {
         momShuffle(all.filter(n => !cands.includes(n))).slice(0, 6 - cands.length).forEach(n => cands.push(n));
       }
+      const wb = await loadWorldbookEntries();
+      const story = recentStoryCtx(900, 3);
+      const snap = buildStorySnapshot(st);
       const sys = `你是「综漫东京2077」朋友圈互动引擎。{{user}}（纯血天朝真龙序列精英）刚发了一条朋友圈动态，请从下列候选角色里选出 2~5 人点赞、2~4 人留言互动：
-${momCastBrief(st, cands)}
+${momCastBrief(st, cands, wb, 220)}
 
 要求：
 1. 已结识且高好感/有醋意者，留言可更亲昵、撒娇或暗暗争风吃醋；未结识者以刷到纯血天朝贵公子的敬畏、好奇或矜持口吻评论；
-2. 评论自然口语化（8~40字），贴合各角色原著性格；
+2. 评论自然口语化（8~40字），贴合各角色原著性格与近期剧情；
 3. 只输出严格 JSON 对象：
 {"likes":["角色1","角色2"],"comments":[{"who":"角色名","text":"评论内容"}]}`;
-      const ctx = `时间：${st.日期} ${st.时刻}｜定位：${loc || st.地点}\n{{user}}的动态：${cleanText}${photo ? '\n[配图] ' + photo : ''}`;
+      const ctx = `【当前状态】\n${snap}${story ? '\n\n【近期正文剧情】\n' + story : ''}\n\n定位：${loc || st.地点}\n{{user}}的动态：${cleanText}${photo ? '\n[配图] ' + photo : ''}`;
       const raw = await callAI(sys, ctx, '输出点赞与评论的JSON对象：', { expectJson: 'object' });
       const obj = parseJsonLoose(raw, 'object');
       const it = Array.isArray(obj) ? obj[0] : obj;
@@ -1547,6 +1922,7 @@ ${momCastBrief(st, cands)}
           if (who && who !== '__ME__' && ct) p.comments.push({ who, isMe: false, text: ct, replyTo: '' });
         });
       });
+      later();
       return { ok: true, id: pid };
     } catch (e) {
       return { ok: false, id: pid, err: (e && e.message) || String(e) };
@@ -1579,16 +1955,18 @@ ${momCastBrief(st, cands)}
       if (!responders.length) {
         momPickAuthors(st, 'mix', 2).forEach(n => responders.push(n));
       }
+      const wb = await loadWorldbookEntries();
+      const story = recentStoryCtx(900, 3);
       const hist = (targetPost.comments || []).slice(-8).map(c => `${c.isMe ? '{{user}}' : c.who}${c.replyTo ? ' 回复 ' + (c.replyTo === '__ME__' ? '{{user}}' : c.replyTo) : ''}：${c.text}`).join('\n');
       const sys = `你是「综漫东京2077」朋友圈回复引擎。{{user}}刚在一条朋友圈下留言评论，请让角色自然回复（${targetPost.isMe ? '1~2条角色接话' : `必须由发动态的 ${targetPost.author} 亲自回复，可额外附0~1条熟人插话`}）。
 相关角色设定：
-${momCastBrief(st, responders)}
+${momCastBrief(st, responders, wb, 260)}
 
 要求：
 1. 回复贴合人设与当前好感/防线/关系，口语自然（8~45字）；
 2. 只输出严格 JSON 数组：
 [{"who":"角色名","replyTo":"{{user}}","text":"回复内容"}]`;
-      const ctx = `动态作者：${targetPost.isMe ? '{{user}}' : targetPost.author}\n动态内容：${targetPost.text}${targetPost.photo ? '\n[配图] ' + targetPost.photo : ''}\n\n当前评论区：\n${hist}`;
+      const ctx = `${story ? '【近期正文剧情】\n' + story + '\n\n' : ''}动态作者：${targetPost.isMe ? '{{user}}' : targetPost.author}\n动态内容：${targetPost.text}${targetPost.photo ? '\n[配图] ' + targetPost.photo : ''}\n\n当前评论区：\n${hist}`;
       const raw = await callAI(sys, ctx, '输出1~2条角色回复的JSON数组：', { expectJson: 'array' });
       const arr = parseJsonLoose(raw, 'array');
       const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' && (arr.text || arr.content) ? [arr] : null);
@@ -1605,6 +1983,7 @@ ${momCastBrief(st, responders)}
           if (who && ct) p.comments.push({ who, isMe: false, text: ct, replyTo: rto });
         });
       });
+      later();
       return { ok: true };
     } catch (e) {
       return { ok: false, err: (e && e.message) || String(e) };
@@ -2021,6 +2400,12 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmSmsRead: n => smsSave(d => { d.unread[n] = 0; }),
     zmSmsReply: (n, t) => smsReply(n, t),
     zmSmsAuto: n => smsAuto(n),
+    zmSmsAcceptInvite: (n, seq) => smsAcceptInvite(n, seq),
+    zmSmsDeclineInvite: (n, seq) => smsDeclineInvite(n, seq),
+    zmSmsGoInvite: (n, seq) => smsGoInvite(n, seq),
+    zmSmsFavInfo: n => smsFavDayInfo(curState(), n),
+    zmPhoneSyncSummary: () => phoneSyncSummary(),
+    zmWbPreview: async n => { const es = await loadWorldbookEntries(); return { count: es.length, bg: wbWorldBg(es, 800), char: n ? wbCharLore(es, n, 1800) : '' }; },
     zmSmsCfg: () => smsCfg(),
     zmSmsSaveCfg: o => saveG(g => { g[SMS_SET] = Object.assign({}, smsCfg(), o); }),
     zmDefaultPrompt: () => DEFAULT_BUILTIN_PROMPT,
@@ -2070,7 +2455,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   try {
     if (!P.sessionStorage.getItem('zm-loaded-v31')) {
       P.sessionStorage.setItem('zm-loaded-v31', '1');
-      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.6.1 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
+      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.7 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
     }
   } catch (e) { }
 })();
@@ -2258,7 +2643,7 @@ def main():
     with open(out_bundle, "w", encoding="utf-8", newline="\n") as f:
         f.write(full_script)
 
-    script_info = "综漫东京2077专用 v3.6（内置手机通用提示词 + 思考模型高容错JSON解析 + 聊天朋友圈 + GitHub在线自动更新与高清头像版）：全员0好感起步 + 每日好感限制器 + 25/50/75/100里程碑破防 + 约会结算直发赏金/经验/特权券 + 私聊/7区群聊/AI朋友圈 + AI脑洞商店与盲盒 + 5级权限137角色 + 107套整装 & 6部位203款混搭 + 96项分级侍奉 + 精简3页签行囊 + 龙傲天金手指。"
+    script_info = "综漫东京2077专用 v3.7（手机↔正文深度双向耦合：动态读世界书人设/正文上下文 + 私聊好感醋意联动与主动邀约入日程卡片 + 朋友圈/群聊记忆同步 + 内置通用提示词与思考模型高容错解析）。"
 
     script_json = {
         "type": "script",
