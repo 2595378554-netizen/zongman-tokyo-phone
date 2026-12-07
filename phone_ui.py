@@ -475,8 +475,8 @@ PHONE_UI_JS = r"""
     const attCnt = Object.keys(st.角色).filter(n => st.角色[n].伴读).length;
     const filts = [
       ['ok', '✨ 当前可约'], ['all', '全部 (137)'], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
-      ['二阶·银印', '二阶银印'], ['三阶·金印', '三阶金印'], ['四阶', '四阶主母'], ['超然', '超然神明'],
-      ['纯血天朝', '📜 天朝拜帖'], ['att', `📚 专属伴读 (${attCnt})`]
+      ['二阶·银印', '二阶银印'], ['三阶·金印', '三阶金印'], ['四阶', '四阶主母'],
+      ['纯血天朝', '📜 纯血天朝'], ['att', `📚 专属伴读 (${attCnt})`]
     ];
     const allNames = Object.keys(st.角色);
     const okCount = allNames.filter(n => lvOk(st, st.角色[n].需求等级 || 1)).length;
