@@ -2103,7 +2103,7 @@ PHONE_UI_JS = r"""
       <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button>
     </div>
     <div class="gsec"><h4>🔗 小手机 ↔ 正文深度耦合设置</h4>
-      <div class="note" style="margin:0 0 8px">让私聊/群聊/朋友圈实时读取世界书角色设定与近期正文，同时把私聊好感、醋意、答应的邀约日程与朋友圈/群聊记忆同步回正文！</div>
+      <div class="note" style="margin:0 0 8px">私聊/群聊/朋友圈实时<b>全量读取</b>世界书背景与涉事角色设定 + 近 3 层总结与最新 1 楼正文；同时将私聊好感、醋意、答应的邀约日程与朋友圈/群聊记忆回传正文！</div>
       <div class="sec" style="margin-top:4px"><label>私聊每日好感上限（每角色每天 · 仍遵守 25/50/75/100 破防卡点）</label>
         <div class="chips">${[[0, '关闭(0)'], [3, '+3（推荐）'], [5, '+5'], [-1, '不限']].map(([n, lb]) => `<button class="chip ${smsFavCap === n ? 'on' : ''}" type="button" data-sfc="${n}">${lb}</button>`).join('')}</div>
       </div>
