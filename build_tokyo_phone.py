@@ -1,0 +1,1880 @@
+# -*- coding: utf-8 -*-
+"""生成 综漫东京2050·龙脉密约手机 v3（完整移植原版高质感前端UI + 6部位180款混搭 + 55+侍奉玩法 + 盲盒/资产/拍卖/娱乐城/7区群聊）"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import tokyo_data as td
+import phone_css as pcss
+import phone_ui as pui
+
+GITHUB_REPO = "2595378554-netizen/zongman-tokyo-phone"
+GITHUB_BRANCH = "main"
+AVATAR_BASES = [
+    f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
+    f"https://fastly.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
+    f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}/avatars/",
+]
+
+CHARS_COMPACT = [
+    [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]]
+    for c in td.CHARS_RAW
+]
+
+ENGINE_JS = r"""
+/* ===== 综漫东京2050 · 龙脉密约手机引擎 v3（5级权限/6部位混搭/55+侍奉/盲盒/资产/拍卖/娱乐城） ===== */
+const ZM_ENGINE = (function () {
+  const CHARS_DEF = __CHARS_JSON__;
+  const NAME_ALIAS = __ALIAS_JSON__;
+  const MAP_DEF = __MAP_JSON__;
+  const SHOP_DEF = __SHOP_JSON__;
+  const GROUPS_DEF = __GROUPS_JSON__;
+  const CALL_NAMES = __CALL_NAMES_JSON__;
+  const MENU_ACTS_GROUPS = __MENU_ACTS_JSON__;
+  const MENU_OUTFITS_GROUPS = __MENU_OUTFITS_JSON__;
+  const MIX_PARTS = __MIX_PARTS_JSON__;
+  const MIX_IC = __MIX_IC_JSON__;
+  const MIX_DEF_TEXT = __MIX_TEXT_JSON__;
+  const COMMON_PLACES = __COMMON_PLACES_JSON__;
+  const PREM_VENUES = __PREM_VENUES_JSON__;
+  const PREM_ADDS = __PREM_ADDS_JSON__;
+  const COUPONS_DEF = __COUPONS_DEF_JSON__;
+  const SHOP_COUPON_POOL = __SHOP_COUPON_POOL_JSON__;
+  const GIFT_POOL = __GIFT_POOL_JSON__;
+  const ODD_LOCAL = __ODD_LOCAL_JSON__;
+  const BAG_LOCAL = __BAG_LOCAL_JSON__;
+  const CARS_DEF = __CARS_DEF_JSON__;
+  const MIRROR_SPOTS = __MIRROR_SPOTS_JSON__;
+  const HOUSES_DEF = __HOUSES_DEF_JSON__;
+  const ACHIEVEMENTS_DEF = __ACHIEVEMENTS_JSON__;
+  const RANDOM_POOL = __RANDOM_POOL_JSON__;
+  const AVATAR_BASES = __AVATAR_BASES_JSON__;
+  const AVATAR_MAP = __AVATAR_MAP_JSON__;
+
+  const START_WALLET = 15000;
+  const LV_XP = [0, 80, 220, 450, 800];
+  const LV_NAME = ['龙脉初醒', '银印之主', '金印御使', '紫金枢密', '九天真龙'];
+  const LV_DESC = [
+    '可约：未入会 & 一阶·灰印 ｜ 侍奉：亲密接触＋擦边动手 ｜ 服装：日常与约会装',
+    '解锁：二阶·银印 + 定制专属称呼 ｜ 侍奉：明确性行为＋轻度玩法 ｜ 服装：轻度擦边与透肉丝袜',
+    '解锁：三阶·金印 + 💎15处高级包场 + 盲盒订单 ｜ 侍奉：插入＋自定义＋无套控制 ｜ 服装：制服擦边与真空内衣',
+    '解锁：四阶主母/大祭司 & 超然神明 + 双人同场 ｜ 侍奉：调教外出＋强制主导 ｜ 服装：暴露礼服与情趣装',
+    '解锁：纯血天朝高层私人拜帖 + 多人同场（最多5人）｜ 侍奉：完全服从＋专属极限 ｜ 服装：重度暴露＋婚纱霞帔＋自定'
+  ];
+  const XP_RATE = { S: 50, A: 30, B: 18, C: 8 };
+  const SETTLE_CASH = { S: 3000, A: 1800, B: 1000, C: 500 };
+  const SETTLE_S_CP = ['指名半价券', '免费密约券', '服装券', '龙脉隐匿令'];
+  const SETTLE_A_CP = ['延长券', '免费餐券', '礼物券', '盲盒单抽券'];
+  const STAGES = { '1': '①', '2': '②', '3': '③', '4': '④' };
+  const STAGE_ORDER = ['①', '②', '③', '④'];
+  const STAGE_LABEL = { '①': '洁身自好', '②': '心弦微澜', '③': '倾心依恋', '④': '彻底认主' };
+  const GATES = [25, 50, 75, 100];
+  const GATE_INFO = [
+    { at: 25, idx: 0, from: '①', to: '②', title: '心弦微澜', desc: '首次心动破防（①→②）', prompt: '她原本对你有戒心与距离感。请严格贴合她的原设身份、媚华阶位、性格口癖与当下情境，构思一段只属于两人的私密互动或小意外，让她第一次对你产生越界的心动却仍试图嘴硬否认。' },
+    { at: 50, idx: 1, from: '②', to: '③', title: '倾心依恋', desc: '建立专属秘密（②→③）', prompt: '她内心早已因你动摇。请严格贴合她的原设立场与周边人际，构思一段她在熟人/原所属势力眼皮底下为你破例、暗中偏袒或偷偷赴约的专属剧情，彻底建立只属于你们两人的秘密。' },
+    { at: 75, idx: 2, from: '③', to: '④', title: '彻底认主', desc: '交出主导权（③→④）', prompt: '情感拉锯已达顶点。请严格贴合她的骄傲与软肋，构思一段她在原有尊严/旧有羁绊与你之间主动低头臣服、彻底交出主导权并袒露心底最深秘密的决定性突破剧情。' },
+    { at: 100, idx: 3, from: '④', to: '④', title: '终极誓约', desc: '满好感终极纪念（100）', prompt: '好感度已达满分100！请为她构思一段极具仪式感与宿命感的终极满好感专属誓约剧情，呼应她的原设羁绊与一路走来的心动瞬间，写出彻底交心交身的圆满张力。' }
+  ];
+  const TIERS = ['未入会', '一阶·灰印', '二阶·银印', '三阶·金印', '四阶·枢密大祭司', '四阶·护国主母', '超然未入会', '纯血天朝'];
+
+  const T = s => String(s == null ? '' : s).trim();
+  const baseName = s => T(String(s).replace(/[（(].*$/, ''));
+  const normSign = s => (s === '－' || s === '−' ? '-' : s === '＋' ? '+' : s === '＝' ? '=' : s);
+  const toNum = s => parseInt(String(s).replace(/[,，\s]/g, ''), 10);
+  const dayKey = d => T(String(d || '').replace(/[（(].*$/, ''));
+  const dnOf = s => { const m = String(s || '').match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/); if (!m) return null; return (+m[1]) * 31 + (+m[2]); };
+
+  const CHAR_MAP = {};
+  CHARS_DEF.forEach(x => {
+    CHAR_MAP[x[0]] = {
+      name: x[0], loc: x[1], tier: x[2], series: x[3], role: x[4],
+      fav0: x[5], known0: !!x[6], color: x[7], voice: x[8], reqLv: x[9], rate: x[10]
+    };
+  });
+
+  function levelOf(xp) {
+    let lv = 1;
+    for (let i = 0; i < LV_XP.length; i++) if ((+xp || 0) >= LV_XP[i]) lv = i + 1;
+    return lv;
+  }
+
+  function canonName(st, raw) {
+    let n = baseName(raw).replace(/^[+＋@＠]/, '');
+    if (!n || /^(无|暂无|没有|大家|众人|路人|陌生人)$/.test(n)) return '';
+    if (NAME_ALIAS[n]) return NAME_ALIAS[n];
+    if (CHAR_MAP[n]) return n;
+    const C = (st && st.角色) || {};
+    if (C[n]) return n;
+    const keys = Object.keys(CHAR_MAP);
+    const suf = keys.filter(k => (k.length >= 2 && n.endsWith(k)) || (n.length >= 2 && k.endsWith(n)));
+    if (suf.length === 1) return suf[0];
+    return n;
+  }
+
+  function initial(opts) {
+    const 角色 = {};
+    CHARS_DEF.forEach(x => {
+      角色[x[0]] = {
+        关系: x[4], 好感: 0, 阶段: '①', 突破: 0, 阶位: x[2], 位置: x[1],
+        已认识: !!x[6], 伴读: false, 签证: x[2] === '纯血天朝',
+        醋意: 0, 约会次数: 0, 需求等级: x[9], 时薪: x[10]
+      };
+    });
+    const cap = (opts && typeof opts.favCap === 'number') ? opts.favCap : 10;
+    return {
+      日期: '2050年4月12日（周二）',
+      时刻: '下午 15:30',
+      地点: '月桂冠学院·天朝国际部',
+      钱包: START_WALLET,
+      收支: [{ d: START_WALLET, why: '天朝户籍初始生活津贴' }],
+      经验: 0,
+      等级: 1,
+      称号: LV_NAME[0],
+      下一级: LV_XP[1],
+      刚升级: 0,
+      好感上限: cap,
+      无视卡点: !!(opts && opts.skipGate),
+      每日好感: {},
+      订单: null,
+      优惠券: ['免费密约券', '服装券'],
+      同行: [],
+      伴读: [],
+      背包: ['风情街糖炒栗子（N）', '静冈温室顶级蜜瓜（R）'],
+      奇物: [],
+      剧情物品: [],
+      自定义不动产: [],
+      日程: [],
+      S结算次数: 0,
+      撞见记录: [],
+      悬赏: [
+        { id: 'q1', title: '巡视月桂冠学院伴读名录', reward: 1500, xp: 20, desc: '前往研讨会或学生会室核查伴读候补名单。', done: false },
+        { id: 'q2', title: '夜访风情街·丽都大剧院', reward: 3000, xp: 25, desc: '了解华夏风情街夜场演艺或约一位一阶/未入会少女同行。', done: false }
+      ],
+      情报: [
+        '【龙脉简报】近地轨道「浮空神州」本周向东京特对局下发新一轮高纯度以太源石配额。',
+        '【暗网动态】媚华国际「龙脉密约」终端 v3.4 已上线：商店奇物/盲袋与心动盲盒支持 AI 脑洞口胡出货，约会结算直发赏金与特权券！'
+      ],
+      最近: [],
+      角色
+    };
+  }
+
+  function ensureChar(st, n) {
+    if (!st.角色[n]) {
+      const d = CHAR_MAP[n];
+      st.角色[n] = d ? {
+        关系: d.role, 好感: 0, 阶段: '①', 突破: 0, 阶位: d.tier,
+        位置: d.loc, 已认识: d.known0, 伴读: false, 签证: d.tier === '纯血天朝',
+        醋意: 0, 约会次数: 0, 需求等级: d.reqLv, 时薪: d.rate
+      } : {
+        关系: '初识', 好感: 0, 阶段: '①', 突破: 0, 阶位: '未入会',
+        位置: st.地点 || '东京', 已认识: true, 伴读: false, 签证: false,
+        醋意: 0, 约会次数: 0, 需求等级: 1, 时薪: 200
+      };
+    }
+    return st.角色[n];
+  }
+
+  function gateCapOf(st, c) {
+    if (st && st.无视卡点) return 100;
+    const b = (c && c.突破) || 0;
+    return b >= 4 ? 100 : GATES[b];
+  }
+
+  function pendingGate(st, n) {
+    const c = st && st.角色 && st.角色[n];
+    if (!c) return null;
+    const b = c.突破 || 0;
+    if (b >= 4) return null;
+    const g = GATE_INFO[b];
+    return c.好感 >= g.at ? g : null;
+  }
+
+  function doBreakthrough(st, rawName, log) {
+    const n = canonName(st, rawName);
+    if (!n) return false;
+    const c = ensureChar(st, n);
+    c.已认识 = true;
+    const b = c.突破 || 0;
+    if (b >= 4) return false;
+    const g = GATE_INFO[b];
+    if (c.好感 < g.at && !st.无视卡点) return false;
+    c.突破 = b + 1;
+    if (STAGE_ORDER.indexOf(g.to) > STAGE_ORDER.indexOf(c.阶段)) c.阶段 = g.to;
+    gainXP(st, 25, log, `${n}·${g.at}里程碑突破`);
+    log.push(`💞 ${n} 完成「${g.at}·${g.title}」里程碑突破！${g.at < 100 ? '防线→' + c.阶段 + '，解锁上限→' + GATES[c.突破] : '达成100终极誓约！'}`);
+    return true;
+  }
+
+  function splitList(v) {
+    v = T(v);
+    if (!v || /^(无|暂无|没有|空)$/.test(v)) return [];
+    const out = []; let d = 0, c = '';
+    for (const ch of v) {
+      if ('（('.includes(ch)) d++;
+      if ('）)'.includes(ch)) d = Math.max(0, d - 1);
+      if (!d && '、，,'.includes(ch)) { if (T(c)) out.push(T(c)); c = ''; } else c += ch;
+    }
+    if (T(c)) out.push(T(c));
+    return out;
+  }
+
+  function gainXP(st, amt, log, why) {
+    if (!amt || amt <= 0) return;
+    const oldLv = st.等级;
+    st.经验 = (+st.经验 || 0) + amt;
+    st.等级 = levelOf(st.经验);
+    st.称号 = LV_NAME[st.等级 - 1] || LV_NAME[4];
+    st.下一级 = LV_XP[st.等级] || 0;
+    if (st.等级 > oldLv) {
+      st.刚升级 = st.等级;
+      log.push(`👑 龙脉权限晋升！Lv${oldLv} → Lv${st.等级}（${st.称号}）`);
+    } else if (why) {
+      log.push(`✨ 经验 +${amt}（${why}）`);
+    }
+  }
+
+  function addMoney(st, delta, log, why) {
+    if (!delta || st.钱包 === '∞') return;
+    const old = +st.钱包 || 0;
+    st.钱包 = Math.max(0, old + delta);
+    if (st.钱包 !== old) {
+      st.收支.push({ d: delta, why: why || (delta > 0 ? '收入' : '支出') });
+      if (st.收支.length > 60) st.收支 = st.收支.slice(-60);
+      if (log) log.push(`💰 ${delta > 0 ? '+' : ''}¥${delta.toLocaleString()}${why ? '（' + why + '）' : ''}`);
+    }
+  }
+
+  function removeItem(list, item) {
+    const b = baseName(item);
+    let i = list.indexOf(item);
+    if (i < 0) i = list.findIndex(x => baseName(x) === b || x.includes(b));
+    if (i >= 0) { list.splice(i, 1); return true; }
+    return false;
+  }
+
+  function applyFavDelta(st, n, c, rawDelta, exempt, log) {
+    const old = c.好感 || 0;
+    if (!rawDelta) return;
+    if (rawDelta < 0) {
+      c.好感 = Math.max(0, old + rawDelta);
+      if (c.好感 !== old) log.push(`${n} 好感 ${old}→${c.好感}`);
+      return;
+    }
+    let delta = rawDelta;
+    let hitDaily = false;
+    if (!exempt && st.好感上限 > 0) {
+      const used = st.每日好感[n] || 0;
+      const rem = Math.max(0, st.好感上限 - used);
+      if (delta > rem) { delta = rem; hitDaily = true; }
+      st.每日好感[n] = used + delta;
+    }
+    const gCap = gateCapOf(st, c);
+    const next = Math.min(gCap, old + delta);
+    const hitGate = !st.无视卡点 && (c.突破 || 0) < 3 && (old + delta >= gCap) && next === gCap;
+    c.好感 = Math.max(0, Math.min(100, next));
+    if (c.好感 !== old) {
+      log.push(`${n} 好感 ${old}→${c.好感}${hitGate ? `（💌达${gCap}瓶颈，待触发突破）` : hitDaily ? `（🔒今日达+${st.好感上限}上限）` : ''}`);
+    } else if (hitGate) {
+      log.push(`💌 ${n} 好感卡在 ${gCap} 瓶颈，请触发突破剧情`);
+    } else if (hitDaily) {
+      log.push(`🔒 ${n} 今日好感已达上限(+${st.好感上限})`);
+    }
+  }
+
+  function applyChar(st, rawName, val, log) {
+    const n = canonName(st, rawName);
+    if (!n || n.length > 14) return;
+    if (!st.角色[n] && !/好感|阶段|关系|阶位|位置|认识|伴读|签证|醋意|危险/.test(String(val))) return;
+    const c = ensureChar(st, n);
+    c.已认识 = true;
+    String(val).split(/[｜|；;，,]/).map(T).filter(Boolean).forEach(tok => {
+      let m;
+      const exempt = /免限|礼物|奖励/.test(tok);
+      if ((m = tok.match(/^好感度?\s*[=：:]?\s*(\d+)\s*(?:→|->|>)\s*(\d+)/))) {
+        applyFavDelta(st, n, c, (+m[2]) - (c.好感 || 0), exempt, log);
+      } else if ((m = tok.match(/^好感度?\s*[：:]?\s*([=+\-－＋＝])?\s*(\d+)/))) {
+        const s = normSign(m[1] || '='), v = +m[2], old = c.好感 || 0;
+        const delta = s === '+' ? v : s === '-' ? -v : (v - old);
+        applyFavDelta(st, n, c, delta, exempt, log);
+      } else if ((m = tok.match(/^阶段\s*(?:[=：:→]|->)?\s*(?:[①②③④1-4]\s*(?:→|->|>)\s*)?([①②③④1-4])/))) {
+        const v = STAGES[m[1]] || m[1];
+        const reqIdx = STAGE_ORDER.indexOf(v);
+        const curIdx = STAGE_ORDER.indexOf(c.阶段 || '①');
+        const maxIdx = st.无视卡点
+          ? (c.好感 >= 75 ? 3 : c.好感 >= 50 ? 2 : c.好感 >= 25 ? 1 : 0)
+          : Math.min(3, c.突破 || 0);
+        if (reqIdx > curIdx) {
+          const allowed = Math.min(maxIdx, curIdx + 1);
+          if (allowed > curIdx) {
+            const nv = STAGE_ORDER[allowed];
+            log.push(`${n} 防线 ${c.阶段}→${nv}`);
+            c.阶段 = nv;
+          } else {
+            log.push(`🔒 ${n} 需先完成 ${GATES[c.突破 || 0]} 突破剧情才能升阶`);
+          }
+        } else if (reqIdx >= 0 && reqIdx < curIdx) {
+          log.push(`${n} 防线 ${c.阶段}→${v}`);
+          c.阶段 = v;
+        }
+      } else if ((m = tok.match(/^(?:醋意|危险度?)\s*[=：:→]?\s*(?:[0-5★]+\s*(?:→|->|>)\s*)?([0-5]|★+)/))) {
+        const v = /★/.test(m[1]) ? m[1].length : +m[1];
+        c.醋意 = Math.max(0, Math.min(5, v));
+      } else if ((m = tok.match(/^(?:醋意|危险度?)\s*[：:]?\s*([=+\-－＋＝])?\s*(\d+)/))) {
+        const s = normSign(m[1] || '='), v = +m[2];
+        c.醋意 = Math.max(0, Math.min(5, s === '+' ? c.醋意 + v : s === '-' ? c.醋意 - v : v));
+      } else if ((m = tok.match(/^关系(?:类型)?\s*[=：:→]?\s*(.+)$/))) {
+        const v = T(m[1].split(/→|->/).pop());
+        if (v && c.关系 !== v) { log.push(`${n} 关系→「${v}」`); c.关系 = v; }
+      } else if ((m = tok.match(/^(?:阶位|媚华阶位)\s*[=：:→]?\s*(.+)$/))) {
+        const v = T(m[1].split(/→|->/).pop());
+        if (v && c.阶位 !== v) { log.push(`${n} 阶位→「${v}」`); c.阶位 = v; }
+      } else if ((m = tok.match(/^(?:位置|地点)\s*[=：:→]?\s*(.+)$/))) {
+        const v = T(m[1].split(/→|->/).pop());
+        if (v) c.位置 = v;
+      } else if (/^签证/.test(tok)) {
+        c.签证 = !/取消|无|收回/.test(tok);
+      } else if (/^伴读/.test(tok)) {
+        c.伴读 = !/取消|解除|无/.test(tok);
+        if (c.伴读 && !st.伴读.includes(n)) st.伴读.push(n);
+        if (!c.伴读) st.伴读 = st.伴读.filter(x => x !== n);
+      }
+    });
+  }
+
+  function dayTick(st, oldDay) {
+    const newD = dnOf(st.日期), oldD = dnOf(oldDay);
+    if (newD == null || oldD == null || newD === oldD) return;
+    st.每日好感 = {};
+    Object.keys(st.角色).forEach(n => {
+      if (st.角色[n].醋意 > 0 && st.角色[n].醋意 < 5) st.角色[n].醋意 = Math.max(0, st.角色[n].醋意 - 1);
+    });
+  }
+
+  function applyLine(st, line, log) {
+    line = T(line).replace(/^[·•\-*]\s*/, '');
+    if (!line) return;
+    const cm = line.match(/^([^：:=+\-－＋＝]+?)\s*([+\-－＋=＝]?)\s*[：:]\s*(.*)$/);
+    if (!cm) return;
+    let key = T(cm[1]), op = normSign(cm[2] || ''), val = T(cm[3]);
+    if (!key) return;
+
+    if (key === '时间') {
+      const oldDay = st.日期;
+      const p = val.split(/[｜|]/).map(T).filter(Boolean);
+      if (p.length === 1) {
+        const dm = p[0].match(/^((?:\d{4}年)?\s*\d{1,2}\s*月\s*\d{1,2}\s*日(?:\s*[（(][^）)]*[）)])?)\s*(.*)$/);
+        if (dm) { st.日期 = T(dm[1]); if (T(dm[2])) st.时刻 = T(dm[2]); }
+        else if (/\d[:：]\d|清晨|早上|上午|中午|下午|傍晚|晚上|深夜|凌晨/.test(p[0])) st.时刻 = p[0];
+        else st.日期 = p[0];
+      } else {
+        st.日期 = p[0]; st.时刻 = p[1];
+        if (p[2]) st.地点 = T(p[2].replace(/^地点[：:]\s*/, ''));
+      }
+      dayTick(st, oldDay, log);
+      return;
+    }
+    if (key === '日期') { const old = st.日期; st.日期 = val; dayTick(st, old, log); return; }
+    if (key === '时刻') { st.时刻 = val; return; }
+    if (key === '地点') { st.地点 = val; return; }
+
+    if (key === '钱包' || key === '人民币' || key === '余额') {
+      if (val === '∞' || /无限/.test(val)) { st.钱包 = '∞'; return; }
+      const m = val.match(/^([+\-－＋=＝]?)\s*[¥￥]?\s*([0-9,，\s]+)(.*)$/);
+      if (!m || st.钱包 === '∞') return;
+      const s = normSign(m[1] || op || '='), num = toNum(m[2]);
+      if (isNaN(num)) return;
+      const delta = s === '+' ? num : s === '-' ? -num : (num - (+st.钱包 || 0));
+      addMoney(st, delta, log, T(m[3]).replace(/^[（(]|[）)]$/g, ''));
+      return;
+    }
+
+    if (key === '经验') { const m = val.match(/(\d+)/); if (m) gainXP(st, +m[1], log, '事件奖励'); return; }
+
+    if (key === '订单') {
+      if (/^(无|结束|完成|取消)$/.test(val)) { st.订单 = null; return; }
+      try { if (val.startsWith('{')) { st.订单 = JSON.parse(val); return; } } catch (e) { }
+      st.订单 = { raw: val, who: splitList(val.split(/[｜|]/)[0]), place: '', outfit: '', acts: [] };
+      return;
+    }
+
+    if (key === '优惠券' || key === '券') {
+      if (op === '-') splitList(val).forEach(x => removeItem(st.优惠券, x));
+      else splitList(val).forEach(x => { if (x && !/^(无|暂无)$/.test(x)) { st.优惠券.push(x); log.push(`🎟️ 获得 ${x}`); } });
+      return;
+    }
+
+    if (key === '奇物') {
+      if (op === '-') splitList(val).forEach(x => removeItem(st.奇物, x));
+      else splitList(val).forEach(x => { if (x && !/^(无|暂无)$/.test(x)) { st.奇物.push(x); log.push(`✨ 获得奇物 ${x}`); } });
+      return;
+    }
+
+    if (key === '认识') {
+      splitList(val).forEach(x => { const cn = canonName(st, x); if (cn) { ensureChar(st, cn).已认识 = true; log.push(`✨ 结识 ${cn}`); } });
+      return;
+    }
+
+    if (key === '同行') {
+      if (op === '-') splitList(val).forEach(x => { const cn = canonName(st, x); st.同行 = st.同行.filter(y => y !== cn); });
+      else splitList(val).forEach(x => { const cn = canonName(st, x); if (cn) { ensureChar(st, cn).已认识 = true; if (op !== '+') st.同行 = []; if (!st.同行.includes(cn)) st.同行.push(cn); } });
+      return;
+    }
+
+    if (key === '伴读') {
+      splitList(val).forEach(x => {
+        const cn = canonName(st, x); if (!cn) return;
+        const c = ensureChar(st, cn); c.已认识 = true;
+        if (op === '-') { c.伴读 = false; st.伴读 = st.伴读.filter(y => y !== cn); }
+        else { c.伴读 = true; if (!st.伴读.includes(cn)) st.伴读.push(cn); }
+      });
+      return;
+    }
+
+    if (key === '签证') {
+      splitList(val).forEach(x => { const cn = canonName(st, x); if (!cn) return; const c = ensureChar(st, cn); c.已认识 = true; c.签证 = op !== '-'; });
+      return;
+    }
+
+    if (key === '撞见') {
+      splitList(val).forEach(x => {
+        const cn = canonName(st, x); if (!cn) return;
+        const c = ensureChar(st, cn); c.已认识 = true;
+        c.醋意 = Math.min(5, (c.醋意 || 0) + 1);
+        st.撞见记录.push({ who: cn, date: st.日期, place: st.地点 });
+        log.push(`⚡ 被 ${cn} 撞见（醋意 ${c.醋意}/5）`);
+      });
+      return;
+    }
+
+    if (key === '清醋意') { Object.keys(st.角色).forEach(k => { st.角色[k].醋意 = 0; }); log.push('🕊️ 全员醋意已平息'); return; }
+
+    if (key === '背包' || key === '礼物') {
+      if (op === '-') splitList(val).forEach(x => removeItem(st.背包, x));
+      else splitList(val).forEach(x => { if (x && !/^(无|暂无|空)$/.test(x)) { st.背包.push(x); log.push(`🎁 获得礼物 ${x}`); } });
+      return;
+    }
+
+    if (key === '物品' || key === '剧情物品') {
+      if (op === '-') splitList(val).forEach(x => removeItem(st.剧情物品, x));
+      else splitList(val).forEach(x => { if (x && !/^(无|暂无|空)$/.test(x)) { if (!st.剧情物品.includes(x)) { st.剧情物品.push(x); log.push(`📦 获得剧情物品 ${x}`); } } });
+      return;
+    }
+
+    if (key === '不动产' || key === '房产' || key === '地产' || key === '产业' || key === '载具' || key === '座驾' || key === '车辆') {
+      const isVeh = key === '载具' || key === '座驾' || key === '车辆';
+      if (op === '-') {
+        splitList(val).forEach(x => {
+          const b = baseName(x.split(/[｜|]/)[0]);
+          st.自定义不动产 = st.自定义不动产.filter(it => it.name !== b && !it.name.includes(b));
+        });
+      } else {
+        const parts = val.split(/[｜|]/).map(T);
+        let nm = parts[0] || '', ds = parts[1] || '';
+        if (!ds) {
+          const bm = nm.match(/^(.+?)[（(]([^）)]+)[）)]$/);
+          if (bm) { nm = T(bm[1]); ds = T(bm[2]); }
+        }
+        if (nm && !/^(无|暂无|空)$/.test(nm) && !st.自定义不动产.some(it => it.name === nm)) {
+          st.自定义不动产.push({ type: isVeh ? '车' : '房', name: nm, desc: ds });
+          log.push(`${isVeh ? '🛸' : '🏛️'} 置办${isVeh ? '载具' : '不动产'}：${nm}`);
+        }
+      }
+      return;
+    }
+
+    if (key === '日程') {
+      const p = val.split(/[｜|]/).map(T);
+      const who = canonName(st, p[0] || '');
+      if (!who) return;
+      if (op === '-') st.日程 = st.日程.filter(x => x.who !== who);
+      else st.日程.push({ who, day: p[1] || st.日期, slot: p[2] || '稍后', place: p[3] || '', what: p[4] || '私会', done: false });
+      return;
+    }
+
+    if (key === '赴约') { const who = canonName(st, val); st.日程.forEach(x => { if (x.who === who) x.done = true; }); return; }
+
+    if (key === '悬赏' || key === '任务') {
+      const p = val.split(/[｜|]/).map(T);
+      if (op === '-') st.悬赏 = st.悬赏.filter(x => x.title !== p[0]);
+      else if (p[0] && !st.悬赏.some(x => x.title === p[0])) {
+        st.悬赏.unshift({ id: 'q_' + Date.now(), title: p[0], reward: toNum(p[1] || '1500') || 1500, xp: 20, desc: p[2] || p[0], done: false });
+      }
+      return;
+    }
+
+    if (key === '悬赏完成' || key === '任务完成') {
+      const q = st.悬赏.find(x => x.title === val || val.includes(x.title));
+      if (q && !q.done) { q.done = true; addMoney(st, q.reward || 1500, log, q.title); gainXP(st, q.xp || 20, log, q.title); }
+      return;
+    }
+
+    if (key === '突破' || key === '里程碑' || key === '里程碑完成') {
+      doBreakthrough(st, val.split(/[｜|]/)[0], log);
+      return;
+    }
+
+    if (key === '龙脉情报' || key === '情报' || key === '简报') {
+      if (val && !st.情报.includes(val)) { st.情报.unshift(val); if (st.情报.length > 24) st.情报 = st.情报.slice(0, 24); }
+      return;
+    }
+
+    applyChar(st, key, val, log);
+  }
+
+  function detHash(str) {
+    let h = 0;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  function parseSettlements(st, text, floorIdx, log) {
+    const sm = String(text || '').match(/<约会结算>([\s\S]*?)<\/约会结算>/i);
+    if (!sm) return;
+    const blk = sm[1];
+    const whoM = blk.match(/对象[：:]\s*(.+)/);
+    const rateM = blk.match(/评分[：:]\s*([SABC])/i);
+    const taskM = blk.match(/隐藏任务[：:]\s*(.+)/);
+    const rate = rateM ? rateM[1].toUpperCase() : 'A';
+    const whoList = whoM ? splitList(whoM[1]).map(x => canonName(st, x)).filter(Boolean) : [];
+    const whoLabel = whoList.join('、') || '本次密约';
+    whoList.forEach(n => { const c = ensureChar(st, n); c.已认识 = true; c.约会次数 = (c.约会次数 || 0) + 1; });
+
+    let mul = 1;
+    const dblIdx = st.优惠券.findIndex(x => /赏金翻倍|结算翻倍/.test(x));
+    if (dblIdx >= 0) {
+      st.优惠券.splice(dblIdx, 1);
+      mul = 2;
+      log.push('💰 触发「赏金翻倍券」：本次约会结算赏金与经验双倍！');
+    }
+
+    const cashAdd = (SETTLE_CASH[rate] || 1000) * mul;
+    const xpAdd = (XP_RATE[rate] || 20) * mul;
+    addMoney(st, cashAdd, log, `约会结算[${rate}]·${whoLabel}`);
+    gainXP(st, xpAdd, log, `约会评分${rate}`);
+
+    if (taskM && /完成/.test(taskM[1])) {
+      addMoney(st, 1200 * mul, log, '约会隐藏任务赏金');
+      gainXP(st, 15 * mul, log, '隐藏任务');
+    }
+
+    const h = detHash(whoLabel + ':' + floorIdx + ':' + rate);
+    if (rate === 'S') {
+      st.S结算次数 = (st.S结算次数 || 0) + 1;
+      const bonusCp = SETTLE_S_CP[h % SETTLE_S_CP.length];
+      st.优惠券.push(bonusCp, '盲盒单抽券');
+      log.push(`🏆 S级约会礼遇：附赠「${bonusCp}」＋「盲盒单抽券」`);
+    } else if (rate === 'A') {
+      const bonusCp = SETTLE_A_CP[h % SETTLE_A_CP.length];
+      st.优惠券.push(bonusCp);
+      log.push(`✨ A级约会礼遇：附赠「${bonusCp}」`);
+    }
+    st.订单 = null;
+  }
+
+  function extractBlock(text) {
+    const m = String(text || '').match(/<状态更新>([\s\S]*?)<\/状态更新>/i);
+    return m ? m[1] : '';
+  }
+
+  function lastUserIndex(msgs) {
+    for (let i = (msgs || []).length - 1; i >= 0; i--) if (msgs[i].role === 'user') return i;
+    return -1;
+  }
+
+  function replay(msgs, upto, extra) {
+    const st = initial({
+      favCap: (extra && typeof extra.favCap === 'number') ? extra.favCap : 10,
+      skipGate: !!(extra && extra.skipGate)
+    });
+    const limit = typeof upto === 'number' ? Math.min(upto, (msgs || []).length) : (msgs || []).length;
+    const ledger = (extra && Array.isArray(extra.ledger)) ? extra.ledger : [];
+    const lByFloor = {};
+    ledger.forEach(e => {
+      const idx = typeof e.at === 'number' ? e.at : 0;
+      if (idx <= limit) (lByFloor[idx] = lByFloor[idx] || []).push(e);
+    });
+    const logs = [];
+    for (let i = 0; i < limit; i++) {
+      st.刚升级 = 0;
+      const m = msgs[i];
+      if (m && m.role === 'assistant') {
+        const rawMsg = m.message || '';
+        const mrx0 = /<里程碑完成\s+[^>]*对象\s*=\s*["']([^"']+)["'][^>]*\/?>/gi;
+        let mm0;
+        while ((mm0 = mrx0.exec(rawMsg))) doBreakthrough(st, mm0[1], logs);
+        const blk = extractBlock(rawMsg);
+        if (blk) blk.split(/\r?\n/).forEach(l => applyLine(st, l, logs));
+        parseSettlements(st, rawMsg, i, logs);
+      }
+      (lByFloor[i + 1] || []).forEach(e => (e.lines || []).forEach(l => applyLine(st, l, logs)));
+    }
+    (lByFloor[0] || []).forEach(e => (e.lines || []).forEach(l => applyLine(st, l, logs)));
+    st.最近 = logs.slice(-8);
+    return st;
+  }
+
+  function toText(st) {
+    const known = Object.keys(st.角色).filter(n => st.角色[n].已认识);
+    const charsLine = known.slice(0, 26).map(n => {
+      const c = st.角色[n];
+      const pg = pendingGate(st, n);
+      const dayUsed = (st.每日好感 && st.每日好感[n]) || 0;
+      const favTag = pg ? `好感${c.好感}[💌待触发${pg.at}突破]` : (st.好感上限 > 0 && dayUsed >= st.好感上限 ? `好感${c.好感}[今日已达上限+${st.好感上限}]` : `好感${c.好感}`);
+      const tags = [c.阶位, `防线${c.阶段}(${STAGE_LABEL[c.阶段] || ''})`, favTag];
+      if (c.醋意) tags.push(`醋意★${c.醋意}`);
+      if (c.伴读) tags.push('专属伴读');
+      if (c.签证 && c.阶位 !== '纯血天朝') tags.push('神州签证');
+      return `${n}（${c.关系}｜${tags.join('·')}｜所在:${c.位置}）`;
+    }).join('；');
+
+    const allItems = [
+      ...(st.剧情物品 || []).slice(-8),
+      ...(st.奇物 || []).slice(-6),
+      ...(st.背包 || []).slice(0, 8)
+    ];
+    const wal = st.钱包 === '∞' ? '∞（龙傲天黑卡）' : `¥${Number(st.钱包).toLocaleString('en-US')}`;
+    const lines = [
+      `【龙脉密约终端 · 当前状态（严禁在小说正文复读以下标签）】`,
+      `· 时间：${st.日期}｜${st.时刻}｜地点：${st.地点}`,
+      `· 龙脉权限：Lv${st.等级}·${st.称号}（经验${st.经验}${st.下一级 ? '/' + st.下一级 : ' 已满级'}）｜钱包：${wal}${st.刚升级 ? `｜【刚刚升级到Lv${st.刚升级}！】` : ''}`,
+      `· 同行女伴：${st.同行.length ? st.同行.join('、') : '独行'}｜专属伴读：${st.伴读.length ? st.伴读.join('、') : '暂无'}`,
+      `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${st.优惠券.join('、')}` : ''}`,
+      ...(st.自定义不动产 && st.自定义不动产.length ? [`· 名下自置不动产/载具：${st.自定义不动产.map(x => `${x.type === '车' ? '[载具]' : '[产业]'}${x.name}${x.desc ? '（' + x.desc + '）' : ''}`).join('、')}`] : [])
+    ];
+
+    if (st.订单) {
+      const o = st.订单;
+      const whoStr = Array.isArray(o.who) ? o.who.join('、') : (o.who || '未知');
+      lines.push(`· 🔥【进行中的密约订单】：对象「${whoStr}」｜时长 ${o.hours || 2}小时｜场地「${o.place || '自定'}」${o.prem ? '（💎高级包场免撞人）' : ''}${o.stealth ? '（隐匿令免撞人）' : ''}｜穿搭「${o.outfit || '默认'}」｜侍奉与玩法：${(o.acts && o.acts.length) ? o.acts.join('、') : '自然相处'}`);
+      lines.push(`  ※ 约会提示：请严格按玩家下单的服装（含6部位混搭与真空/不穿要求）及侍奉玩法推进剧情；途中可偶发1条<隐藏任务>；结束时在正文末尾<状态更新>前输出 <约会结算>（系统将按 S/A/B/C 自动发放赏金、经验与特权券），并在<状态更新>里写“订单：无”。`);
+      if (!o.prem && !o.stealth) lines.push(`  ※ 撞见与醋意：非包场约会可能被附近熟人撞见引发吃醋修罗场（绝不NTR玩家）；若被撞见请在<状态更新>里写“撞见：角色名”。`);
+    } else {
+      lines.push(`· 当前订单：无`);
+    }
+    const schLine = st.日程.filter(x => !x.done).map(x => `${x.who}（${x.day} ${x.slot}｜${x.place || '待定'}｜${x.what}）`).join('；');
+    if (schLine) lines.push(`· 待赴日程：${schLine}`);
+    lines.push(`· 核心人物关系：${charsLine || '暂无'}`);
+    return lines.join('\n');
+  }
+
+  return {
+    CHARS_DEF, CHAR_MAP, NAME_ALIAS, MAP_DEF, SHOP_DEF, GROUPS_DEF,
+    CALL_NAMES, MENU_ACTS_GROUPS, MENU_OUTFITS_GROUPS, MIX_PARTS, MIX_IC, MIX_DEF_TEXT,
+    COMMON_PLACES, PREM_VENUES, PREM_ADDS, COUPONS_DEF, SHOP_COUPON_POOL,
+    GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
+    ACHIEVEMENTS_DEF, RANDOM_POOL, AVATAR_BASES, AVATAR_MAP,
+    LV_XP, LV_NAME, LV_DESC, TIERS, STAGE_LABEL, GATES, GATE_INFO,
+    levelOf, canonName, initial, replay, toText, pendingGate, gateCapOf,
+    lastUserIndex, extractBlock, dayKey
+  };
+})();
+"""
+
+HOST_JS = r"""
+/* ===== 综漫东京2050 · 龙脉密约手机 v3.5 酒馆助手宿主页桥接 ===== */
+(function () {
+  const BTN = '📱 龙脉手机';
+  const ZM_VER = '3.5.0', ZM_ID = Math.random().toString(36).slice(2);
+  let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
+  const P = (function () { try { return window.parent || window; } catch (e) { return window; } })();
+  const D = P.document;
+
+  const SMS_KEY = 'zm_sms_v2', SMS_SET = 'zm_sms_cfg_v2', LEDGER_KEY = 'zm_ledger_v2',
+        GRP_KEY = 'zm_groups_v2', MOM_KEY = 'zm_moments_v1', CHEAT_KEY = 'zm_cheat_v2', SIGN_KEY = 'zm_signin_v2';
+  const momBusy = { refresh: false, postId: '' };
+
+  const PROMPT_RULES = `【龙脉密约终端与状态更新规范】
+1. 好感与防线节奏铁律（防一步攻略）：
+   - 所有人好感从 0 起步，上涨务必克制：普通日常互动 0～+2，真心开心的约会 +2～+4，被迫/冒犯则 -1～-5；一律写“好感+数值”或“好感-数值”，不要直接写死大跳跃。
+   - 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，必须把嘴上的迎合与心里的矜持、害羞、挣扎分开写，严禁一次气氛好就瞬间沦陷。
+   - 手机内置每日好感上涨限制器与 25 / 50 / 75 / 100 里程碑卡点：角色到瓶颈时由玩家触发专属突破剧情，剧情演完请在回复末尾输出 <里程碑完成 对象="角色名" 节点="25"/>（或在 <状态更新> 中写“突破：角色名”）。
+2. 每条剧情回复的最末尾，必须附带一个 <状态更新>...</状态更新> 块（只写本回合实际发生的变化，时间务必写清）：
+<状态更新>
+时间：2050年X月X日（周X）｜时段 HH:MM｜当前所在具体地点
+钱包：-金额（消费缘由） 或 +金额（来源）
+认识+：新结识的角色名
+同行+：开始伴行的角色名（或 同行-：离开的角色名）
+角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→新地点
+突破：完成25/50/75/100里程碑突破的角色名（仅限专属突破剧情结束时写）
+撞见：撞见此次约会的熟人角色名（触发吃醋修罗场用，绝非NTR）
+物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；真正消耗/送出/丢失再写 物品-：名称）
+不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜简短说明；载具/游艇/飞船写 载具+：名称｜说明）
+礼物+：盲盒或商店礼物名（或 礼物-：送出的礼物名）
+日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）
+</状态更新>
+3. 若当前处于【进行中的密约订单】：
+   - 必须严格落实玩家指定的整套服装或 6 部位自由混搭（含「不穿/真空」部位）与全部侍奉/玩法要求；
+   - 约会中途可自然插入 1 次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；
+   - 约会结束那一回合，必须在正文末尾、<状态更新>之前输出：
+<约会结算>
+对象：角色名
+评分：S（或A/B/C）
+隐藏任务：完成（或 无）
+好感：原好感→新好感
+</约会结算>
+   （手机将按评分自动发放现金赏金、经验与高评级特权券/盲盒券；无需输出任何额外宝箱标签。）
+   并在 <状态更新> 中同时写上“订单：无”以及实际好感变化。`;
+
+  const PHONE_HTML = __PHONE_HTML_JSON__;
+
+  function userName() {
+    try {
+      const s = typeof substitudeMacros === 'function' ? substitudeMacros('{{user}}') : '';
+      if (s && s !== '{{user}}') return s;
+    } catch (e) { }
+    try {
+      const ctx = P.SillyTavern && P.SillyTavern.getContext ? P.SillyTavern.getContext() : null;
+      if (ctx && ctx.name1) return ctx.name1;
+    } catch (e) { }
+    return '华夏大人';
+  }
+
+  function getV() { try { return (typeof getVariables === 'function' ? getVariables({ type: 'chat' }) : null) || {}; } catch (e) { return {}; } }
+  function saveV(fn) {
+    try { const v = getV(); fn(v); if (typeof replaceVariables === 'function') replaceVariables(v, { type: 'chat' }); } catch (e) { }
+  }
+  function getG() { try { return (typeof getVariables === 'function' ? getVariables({ type: 'global' }) : null) || {}; } catch (e) { return {}; } }
+  function saveG(fn) {
+    try { const g = getG(); fn(g); if (typeof replaceVariables === 'function') replaceVariables(g, { type: 'global' }); } catch (e) { }
+  }
+
+  function cheatCfg() { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: 10, skipGate: false }, getV()[CHEAT_KEY] || {}); }
+  function smsCfg() {
+    const g = getG()[SMS_SET] || {};
+    return Object.assign({ source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', extra: '' }, g);
+  }
+  function smsData() {
+    const d = getV()[SMS_KEY] || {};
+    d.threads = d.threads || {}; d.unread = d.unread || {}; d.seq = +d.seq || 0;
+    return d;
+  }
+  function smsSave(fn) {
+    saveV(v => {
+      const d = v[SMS_KEY] || {};
+      d.threads = d.threads || {}; d.unread = d.unread || {}; d.seq = +d.seq || 0;
+      fn(d); v[SMS_KEY] = d;
+    });
+    badge();
+  }
+  function grpData() { const d = getV()[GRP_KEY] || {}; d.msgs = d.msgs || {}; return d; }
+  function grpSave(fn) {
+    saveV(v => { const d = v[GRP_KEY] || {}; d.msgs = d.msgs || {}; fn(d); v[GRP_KEY] = d; });
+  }
+  function momData() {
+    const d = getV()[MOM_KEY] || {};
+    return {
+      seq: +d.seq || 0,
+      posts: Array.isArray(d.posts) ? d.posts : [],
+      busyRefresh: !!momBusy.refresh,
+      busyPostId: momBusy.postId || ''
+    };
+  }
+  function momSave(fn) {
+    saveV(v => {
+      const d = v[MOM_KEY] || {};
+      d.seq = +d.seq || 0;
+      d.posts = Array.isArray(d.posts) ? d.posts : [];
+      fn(d);
+      if (d.posts.length > 40) d.posts = d.posts.slice(0, 40);
+      v[MOM_KEY] = d;
+    });
+  }
+
+  function readMsgs() {
+    try {
+      const last = typeof getLastMessageId === 'function' ? getLastMessageId() : -1;
+      if (last < 0) return [];
+      return (getChatMessages('0-' + last) || []).map(m => ({ role: m.role, message: m.message }));
+    } catch (e) { return []; }
+  }
+
+  function curState(msgs) {
+    const v = getV();
+    if (v['zm_status'] && v['zm_status'].角色) return v['zm_status'];
+    const ch = cheatCfg();
+    return ZM_ENGINE.replay(msgs || readMsgs(), null, { ledger: v[LEDGER_KEY] || [], favCap: ch.favCap, skipGate: ch.skipGate });
+  }
+
+  function ledgerPush(lines) {
+    const msgs = readMsgs();
+    saveV(v => {
+      const L = Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY] : [];
+      L.push({ at: msgs.length, lines: lines || [], t: Date.now() });
+      if (L.length > 400) L.splice(0, L.length - 400);
+      v[LEDGER_KEY] = L;
+    });
+    lastSig = ''; recompute();
+  }
+
+  function smsSummary() {
+    const d = smsData(); const all = [];
+    Object.keys(d.threads).forEach(n => (d.threads[n] || []).forEach(m => all.push({ n, m })));
+    all.sort((a, b) => (a.m.seq || 0) - (b.m.seq || 0));
+    const last = all.slice(-5);
+    if (!last.length) return '';
+    return '· 最近手机密讯：' + last.map(x => `${x.m.from === 'me' ? '{{user}}→' + x.n : x.n + '→{{user}}'}「${x.m.text}」`).join('；');
+  }
+
+  async function syncPromptInject(text) {
+    if (typeof injectPrompts !== 'function') return;
+    try {
+      let hasBookVar = false;
+      try {
+        const names = [];
+        if (typeof getCharWorldbookNames === 'function') {
+          const cn = await getCharWorldbookNames('current');
+          if (cn) { if (cn.primary) names.push(cn.primary); if (Array.isArray(cn.additional)) names.push(...cn.additional); }
+        }
+        if (typeof getGlobalWorldbookNames === 'function') {
+          const gn = await getGlobalWorldbookNames();
+          if (Array.isArray(gn)) names.push(...gn);
+        }
+        for (const nm of names) {
+          if (!nm || typeof getWorldbook !== 'function') continue;
+          const es = await getWorldbook(nm);
+          if (Array.isArray(es) && es.some(e => !e.disable && /zm_status_text/.test(String(e.content || '')))) { hasBookVar = true; break; }
+        }
+      } catch (e) { }
+      if (hasBookVar) {
+        if (typeof uninjectPrompts === 'function') try { uninjectPrompts(['zm_tokyo_phone_state']); } catch (e) { }
+        return;
+      }
+      injectPrompts([{
+        id: 'zm_tokyo_phone_state',
+        position: 'in_chat',
+        depth: 1,
+        role: 'system',
+        should_scan: false,
+        content: (text + '\n\n' + PROMPT_RULES).replace(/\{\{user\}\}/g, userName())
+      }]);
+    } catch (e) { }
+  }
+
+  function applyCheats(st, ch) {
+    if (ch.infMoney) st.钱包 = '∞';
+    if (ch.maxLv) { st.等级 = 5; st.称号 = ZM_ENGINE.LV_NAME[4]; st.下一级 = 0; }
+    if (ch.unlockAll) Object.keys(st.角色).forEach(k => { st.角色[k].已认识 = true; });
+  }
+
+  function recompute() {
+    if (ZM_STOPPED) return;
+    const msgs = readMsgs();
+    const v = getV();
+    const ch = cheatCfg();
+    const extra = {
+      ledger: Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY] : [],
+      favCap: typeof ch.favCap === 'number' ? ch.favCap : 10,
+      skipGate: !!ch.skipGate
+    };
+    const full = ZM_ENGINE.replay(msgs, null, extra);
+    const ui = ZM_ENGINE.lastUserIndex(msgs);
+    const forPrompt = ui >= 0 ? ZM_ENGINE.replay(msgs, ui + 1, extra) : full;
+    applyCheats(full, ch); applyCheats(forPrompt, ch);
+
+    let text = ZM_ENGINE.toText(forPrompt);
+    const sm = smsSummary();
+    if (sm) text += '\n' + sm;
+    text = text.replace(/\{\{user\}\}/g, userName());
+
+    const sig = JSON.stringify(full) + text;
+    if (sig === lastSig) return;
+    lastSig = sig;
+    saveV(v0 => { v0['zm_status'] = full; v0['zm_status_text'] = text; });
+    syncPromptInject(text);
+    badge();
+    refreshPhone();
+  }
+  const later = () => { clearTimeout(timer); timer = setTimeout(recompute, 120); };
+  const rawText = raw => String(typeof raw === 'string' ? raw : (raw && raw.content) || '').replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '').trim();
+
+  async function callAI(sys, ctx, tail) {
+    const s = smsCfg();
+    const extra = String(s.extra || '').trim();
+    const fullSys = (extra ? extra + '\n\n' : '') + sys.replace(/\{\{user\}\}/g, userName());
+    const msgs = [{ role: 'system', content: fullSys }, { role: 'user', content: ctx.replace(/\{\{user\}\}/g, userName()) + '\n\n' + (tail || '') }];
+
+    if (s.source !== 'follow') {
+      const ds = s.source === 'deepseek';
+      const url = String(s.apiUrl || (ds ? 'https://api.deepseek.com/v1' : '')).trim().replace(/\/+$/, '');
+      const key = String(s.apiKey || '').trim();
+      const mdl = String(s.model || (ds ? 'deepseek-chat' : '')).trim();
+      if (!url || !key || !mdl) {
+        const msg = '未配置独立副API（地址/Key/模型），已拦截后台请求以防误烧主API额度';
+        try { if (typeof toastr !== 'undefined') toastr.warning(msg, '🔒 龙脉手机'); } catch (e) { }
+        throw new Error(msg);
+      }
+      const ep = /\/chat\/completions$/i.test(url) ? url : (url + '/chat/completions');
+      const mt = ds ? ({ off: 1200, low: 4000, high: 8000 }[s.dsThink] || 4000) : 2000;
+      const res = await fetch(ep, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({ model: mdl, messages: msgs, max_tokens: mt, stream: false })
+      });
+      if (!res.ok) throw new Error('副API HTTP ' + res.status);
+      const j = await res.json();
+      return rawText(j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
+    }
+
+    if (typeof generateRaw !== 'function') throw new Error('当前酒馆助手未提供 generateRaw 接口');
+    const out = await generateRaw({ should_silence: true, should_stream: false, ordered_prompts: msgs });
+    return rawText(out);
+  }
+
+  async function smsReply(name, text) {
+    const st = curState(), c = st.角色[name] || {};
+    const def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '按角色原设回复' };
+    if (text) smsSave(d => { (d.threads[name] = d.threads[name] || []).push({ from: 'me', text, t: `${st.日期} ${st.时刻}`, seq: ++d.seq }); d.unread[name] = 0; });
+    smsSave(d => { d.pending = name; d.failed = ''; });
+    refreshPhone();
+    try {
+      const d = smsData();
+      const th = (d.threads[name] || []).slice(-10).map(m => `${m.from === 'me' ? '{{user}}' : name}: ${m.text}`).join('\n');
+      const sys = `你正在扮演「综漫东京2050」里的 ${name}（《${def.series}》，身份：${def.role}，媚华阶位：${c.阶位}）。
+性格与口癖：${def.voice}
+当前与{{user}}（纯血华夏至尊）关系：${c.关系}，好感度 ${c.好感}/100，防线阶段 ${c.阶段}（①洁身自好 ②心弦微澜 ③倾心依恋 ④彻底认主）。
+请用手机聊天口吻回复1～3句，贴合语境与人设，不写长篇旁白。`;
+      const ctx = `当前时间：${st.日期} ${st.时刻}\n${name}所在：${c.位置}\n{{user}}所在：${st.地点}\n\n近期聊天：\n${th || '（刚开启对话）'}`;
+      const reply = await callAI(sys, ctx, `以 ${name} 的口吻回复最新消息：`);
+      if (!reply) throw new Error('空回复');
+      smsSave(d2 => { (d2.threads[name] = d2.threads[name] || []).push({ from: 'her', text: reply, t: `${st.日期} ${st.时刻}`, seq: ++d2.seq }); d2.pending = ''; d2.unread[name] = 0; });
+      later(); return { ok: true };
+    } catch (e) {
+      smsSave(d2 => { d2.pending = ''; d2.failed = name; }); refreshPhone();
+      return { ok: false, err: (e && e.message) || String(e) };
+    }
+  }
+
+  async function smsAuto(targetName) {
+    const st = curState();
+    const known = Object.keys(st.角色).filter(n => st.角色[n].已认识);
+    if (!known.length) return { ok: false, err: '暂无已结识角色' };
+    const name = targetName || known[Math.floor(Math.random() * known.length)];
+    const c = st.角色[name] || {}, def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '自然贴合性格' };
+    smsSave(d => { d.pending = name; d.failed = ''; }); refreshPhone();
+    try {
+      const sys = `你是「综漫东京2050」里的 ${name}（《${def.series}》，${def.role}，阶位：${c.阶位}）。性格口癖：${def.voice}。与{{user}}关系：${c.关系}，好感${c.好感}/100，防线${c.阶段}。请主动给{{user}}发1～2句手机私信。`;
+      const ctx = `当前时间：${st.日期} ${st.时刻}，${name}所在：${c.位置}，{{user}}所在：${st.地点}。`;
+      const msg = await callAI(sys, ctx, `写出 ${name} 主动发的私信：`);
+      if (!msg) throw new Error('空回复');
+      smsSave(d2 => { (d2.threads[name] = d2.threads[name] || []).push({ from: 'her', text: msg, t: `${st.日期} ${st.时刻}`, seq: ++d2.seq }); d2.pending = ''; d2.unread[name] = (d2.unread[name] || 0) + 1; });
+      try { if (typeof toastr !== 'undefined') toastr.info(msg.slice(0, 48), `💬 ${name} 发来密讯`); } catch (e) { }
+      later(); return { ok: true };
+    } catch (e) {
+      smsSave(d2 => { d2.pending = ''; d2.failed = name; }); refreshPhone();
+      return { ok: false, err: (e && e.message) || String(e) };
+    }
+  }
+
+  async function grpGenerate(gid, userPost) {
+    const g = ZM_ENGINE.GROUPS_DEF.find(x => x.id === gid);
+    if (!g) return { ok: false };
+    const st = curState();
+    if (userPost) { grpSave(d => { (d.msgs[gid] = d.msgs[gid] || []).push({ from: 'me', text: userPost, t: st.时刻 }); }); refreshPhone(); }
+    try {
+      const hist = (grpData().msgs[gid] || []).slice(-8).map(m => `${m.from === 'me' ? '{{user}}' : m.from}: ${m.text}`).join('\n');
+      const pool = g.members.slice().sort(() => Math.random() - 0.5).slice(0, 12);
+      const memInfo = pool.map(n => { const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {}; return `${n}（${c.阶位 || def.tier || ''}｜好感${c.好感 ?? 20}｜${def.voice || ''}）`; }).join('\n');
+      const sys = `你正在模拟「综漫东京2050」地方加密群聊「${g.name}」（${g.desc}）。活跃成员：\n${memInfo}\n请生成3～4条不同角色之间的接龙群聊（每条严格一行：角色名：消息内容）；若{{user}}发了言，大家立刻热情或敬畏地接话。`;
+      const raw = await callAI(sys, `近期消息：\n${hist || '（暂无消息）'}`, '输出3～4行群聊对话（角色名：消息）：');
+      const parsed = [];
+      raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(l => {
+        const m = l.match(/^([^：:]{1,12})[：:]\s*(.+)$/);
+        if (m) parsed.push({ from: ZM_ENGINE.canonName(st, m[1]) || m[1].trim(), text: m[2].trim(), t: st.时刻 });
+      });
+      if (parsed.length) {
+        grpSave(d => { const arr = (d.msgs[gid] = d.msgs[gid] || []); arr.push(...parsed); if (arr.length > 60) d.msgs[gid] = arr.slice(-60); });
+        refreshPhone();
+      }
+      return { ok: true };
+    } catch (e) { return { ok: false, err: (e && e.message) || String(e) }; }
+  }
+
+  function aiCtxBrief(st) {
+    const known = Object.keys(st.角色 || {})
+      .filter(n => st.角色[n].已认识)
+      .sort((a, b) => (st.角色[b].好感 || 0) - (st.角色[a].好感 || 0))
+      .slice(0, 8)
+      .map(n => {
+        const c = st.角色[n], d = ZM_ENGINE.CHAR_MAP[n] || {};
+        return `${n}(${d.series || '综漫'}·${c.阶位 || ''})`;
+      }).join('、');
+    return `时间：${st.日期} ${st.时刻}｜当前地点：${st.地点}｜近期活跃角色：${known || '月桂冠学院/华夏风情街/特对局诸位少女'}`;
+  }
+
+  function cleanTxt(s, maxLen) {
+    return String(s == null ? '' : s)
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/[，,、]/g, '·')
+      .replace(/[()（）]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen || 36);
+  }
+
+  function parseJsonLoose(raw) {
+    const t = String(raw || '').replace(/```(?:json)?/gi, '').replace(/```/g, '').trim();
+    try { return JSON.parse(t); } catch (e) { }
+    const a1 = t.indexOf('['), a2 = t.lastIndexOf(']');
+    if (a1 >= 0 && a2 > a1) { try { return JSON.parse(t.slice(a1, a2 + 1)); } catch (e) { } }
+    const o1 = t.indexOf('{'), o2 = t.lastIndexOf('}');
+    if (o1 >= 0 && o2 > o1) { try { return JSON.parse(t.slice(o1, o2 + 1)); } catch (e) { } }
+    return null;
+  }
+
+  function momClean(s, maxLen) {
+    return String(s == null ? '' : s).replace(/[\t\r]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, maxLen || 180);
+  }
+  function momShuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function momPickAuthors(st, scope, count) {
+    const all = Object.keys(st.角色 || {});
+    const recent = new Set((momData().posts || []).slice(0, 6).map(p => p.author));
+    const known = all.filter(n => st.角色[n].已认识);
+    const chosen = [];
+    const addFrom = (pool, maxN) => {
+      const fresh = momShuffle(pool.filter(n => !chosen.includes(n) && !recent.has(n)));
+      const rest = momShuffle(pool.filter(n => !chosen.includes(n) && recent.has(n)));
+      fresh.concat(rest).slice(0, maxN).forEach(n => { if (chosen.length < count && !chosen.includes(n)) chosen.push(n); });
+    };
+    if (scope === 'known' && known.length) {
+      addFrom(known, count);
+    } else {
+      if (known.length) addFrom(known, Math.min(2, known.length));
+      const plc = String(st.地点 || '');
+      const localPool = all.filter(n => {
+        const pos = String((st.角色[n] && st.角色[n].位置) || '');
+        return plc && pos && (plc.includes(pos.split('·')[0]) || pos.includes(plc.split('·')[0]));
+      });
+      if (chosen.length < count && localPool.length) addFrom(localPool, 1);
+      if (chosen.length < count) addFrom(all, count - chosen.length);
+    }
+    return chosen;
+  }
+  function momCastBrief(st, names) {
+    return names.map(n => {
+      const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {};
+      const rel = c.已认识 ? `已结识·${c.关系}·好感${c.好感}/100·防线${c.阶段}${c.醋意 ? '·醋意' + c.醋意 : ''}` : '尚未与{{user}}正式结识';
+      return `- ${n}（《${def.series || '综漫'}》｜${def.role || ''}｜阶位:${c.阶位 || ''}｜位置:${c.位置 || '东京'}｜${rel}｜口癖:${def.voice || '自然贴合原设'}）`;
+    }).join('\n');
+  }
+  function momCanonWho(st, raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    if (t === '__ME__' || t === '我' || t === userName()) return '__ME__';
+    return ZM_ENGINE.canonName(st, t) || t.slice(0, 14);
+  }
+
+  async function momRefresh(scope) {
+    if (momBusy.refresh) return { ok: false, err: '正在刷新朋友圈，请稍候…' };
+    const st = curState();
+    const authors = momPickAuthors(st, scope || 'mix', 3);
+    if (!authors.length) return { ok: false, err: '暂无可发动态的角色' };
+    momBusy.refresh = true; refreshPhone();
+    try {
+      const recentEv = (st.最近 || []).slice(-5).join('；');
+      const sys = `你是「综漫东京2050 × 华夏霸权」手机朋友圈动态引擎。请为下方指定的 ${authors.length} 位角色各生成 1 条生动贴人设的朋友圈动态。
+指定发动态的角色：
+${momCastBrief(st, authors)}
+
+要求：
+1. 每条动态严格对应上面 1 位角色，口吻高度还原原著性格与 2050 综漫东京世界观（浮空神州、月桂冠学院、华夏风情街、鸣神大社、赛博霓虹、隐性媚华等）；
+2. 已与{{user}}结识且好感较高者，可自然流露暗戳戳的想念、炫耀或微醋；尚未结识者则展现其鲜活日常、高冷吐槽或名媛/校园/神社生活；
+3. 每条配 1 句有画面感的配图文字描述（photo，10~28字）、定位（loc）、2~5位围观点赞的综漫角色（likes）、1~2条同作品或同城区熟人的趣味互评（comments）；
+4. 只输出严格 JSON 数组，不要任何多余文字：
+[{"author":"角色名","text":"25~90字朋友圈正文","photo":"配图画面简述","loc":"东京2050地标","likes":["点赞角色1","点赞角色2"],"comments":[{"who":"评论角色名","text":"8~32字评论"}]}]`;
+      const ctx = `当前时间：${st.日期} ${st.时刻}｜{{user}}所在：${st.地点}${recentEv ? '\n近期动态：' + recentEv : ''}`;
+      const raw = await callAI(sys, ctx, `按顺序输出恰好 ${authors.length} 条朋友圈的JSON数组：`);
+      const arr = parseJsonLoose(raw);
+      const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' ? [arr] : null);
+      if (!list || !list.length) throw new Error('返回格式非JSON数组');
+      const created = [];
+      momSave(d => {
+        list.slice(0, authors.length).forEach((x, idx) => {
+          const text = momClean(x && (x.text || x.content), 220);
+          if (!text) return;
+          const au = momCanonWho(st, x && x.author) || authors[idx];
+          const author = au === '__ME__' ? authors[idx] : au;
+          const cObj = st.角色[author] || {};
+          const likes = [];
+          (Array.isArray(x && x.likes) ? x.likes : []).forEach(lk => {
+            const nm = momCanonWho(st, lk);
+            if (nm && nm !== '__ME__' && nm !== author && !likes.includes(nm)) likes.push(nm);
+          });
+          const comments = [];
+          (Array.isArray(x && x.comments) ? x.comments : []).slice(0, 3).forEach(cm => {
+            const who = momCanonWho(st, cm && (cm.who || cm.name));
+            const ct = momClean(cm && (cm.text || cm.content), 90);
+            if (who && who !== '__ME__' && ct) comments.push({ who, isMe: false, text: ct, replyTo: '' });
+          });
+          const post = {
+            id: 'm' + (++d.seq),
+            author,
+            isMe: false,
+            text,
+            photo: momClean(x && x.photo, 60),
+            loc: momClean(x && x.loc, 28) || (cObj.位置 || '东京2050'),
+            time: `${st.日期} ${st.时刻}`,
+            likes: likes.slice(0, 6),
+            comments
+          };
+          created.push(post);
+        });
+        if (created.length) d.posts = created.reverse().concat(d.posts);
+      });
+      if (!created.length) throw new Error('未解析出有效动态');
+      return { ok: true, count: created.length };
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    } finally {
+      momBusy.refresh = false; refreshPhone();
+    }
+  }
+
+  async function momPost(text, loc, photo) {
+    const cleanText = momClean(text, 240);
+    if (!cleanText) return { ok: false, err: '动态内容不能为空' };
+    const st = curState();
+    let pid = '';
+    momSave(d => {
+      pid = 'm' + (++d.seq);
+      d.posts.unshift({
+        id: pid,
+        author: '__ME__',
+        isMe: true,
+        text: cleanText,
+        photo: momClean(photo, 60),
+        loc: momClean(loc, 28) || st.地点 || '东京2050',
+        time: `${st.日期} ${st.时刻}`,
+        likes: [],
+        comments: []
+      });
+    });
+    momBusy.postId = pid; refreshPhone();
+    try {
+      const all = Object.keys(st.角色 || {});
+      const known = all.filter(n => st.角色[n].已认识).sort((a, b) => ((st.角色[b].好感 || 0) + (st.角色[b].醋意 || 0) * 15) - ((st.角色[a].好感 || 0) + (st.角色[a].醋意 || 0) * 15));
+      const cands = known.slice(0, 4);
+      if (cands.length < 6) {
+        momShuffle(all.filter(n => !cands.includes(n))).slice(0, 6 - cands.length).forEach(n => cands.push(n));
+      }
+      const sys = `你是「综漫东京2050」朋友圈互动引擎。{{user}}（纯血华夏至尊）刚发了一条朋友圈动态，请从下列候选角色里选出 2~5 人点赞、2~4 人留言互动：
+${momCastBrief(st, cands)}
+
+要求：
+1. 已结识且高好感/有醋意者，留言可更亲昵、撒娇或暗暗争风吃醋；未结识者以刷到纯血天朝贵公子的敬畏、好奇或矜持口吻评论；
+2. 评论自然口语化（8~40字），贴合各角色原著性格；
+3. 只输出严格 JSON 对象：
+{"likes":["角色1","角色2"],"comments":[{"who":"角色名","text":"评论内容"}]}`;
+      const ctx = `时间：${st.日期} ${st.时刻}｜定位：${loc || st.地点}\n{{user}}的动态：${cleanText}${photo ? '\n[配图] ' + photo : ''}`;
+      const raw = await callAI(sys, ctx, '输出点赞与评论的JSON对象：');
+      const obj = parseJsonLoose(raw);
+      const it = Array.isArray(obj) ? obj[0] : obj;
+      if (!it || typeof it !== 'object') throw new Error('返回格式异常');
+      momSave(d => {
+        const p = d.posts.find(x => x.id === pid);
+        if (!p) return;
+        (Array.isArray(it.likes) ? it.likes : []).forEach(lk => {
+          const nm = momCanonWho(st, lk);
+          if (nm && nm !== '__ME__' && !p.likes.includes(nm)) p.likes.push(nm);
+        });
+        (Array.isArray(it.comments) ? it.comments : []).slice(0, 4).forEach(cm => {
+          const who = momCanonWho(st, cm && (cm.who || cm.name));
+          const ct = momClean(cm && (cm.text || cm.content), 90);
+          if (who && who !== '__ME__' && ct) p.comments.push({ who, isMe: false, text: ct, replyTo: '' });
+        });
+      });
+      return { ok: true, id: pid };
+    } catch (e) {
+      return { ok: false, id: pid, err: (e && e.message) || String(e) };
+    } finally {
+      if (momBusy.postId === pid) momBusy.postId = '';
+      refreshPhone();
+    }
+  }
+
+  async function momComment(postId, text) {
+    const cleanText = momClean(text, 140);
+    if (!cleanText) return { ok: false, err: '评论不能为空' };
+    const st = curState();
+    let targetPost = null;
+    momSave(d => {
+      const p = d.posts.find(x => x.id === postId);
+      if (!p) return;
+      p.comments = Array.isArray(p.comments) ? p.comments : [];
+      p.comments.push({ who: '__ME__', isMe: true, text: cleanText, replyTo: '' });
+      targetPost = JSON.parse(JSON.stringify(p));
+    });
+    if (!targetPost) return { ok: false, err: '未找到该动态' };
+    momBusy.postId = postId; refreshPhone();
+    try {
+      const responders = [];
+      if (!targetPost.isMe && targetPost.author) responders.push(targetPost.author);
+      (targetPost.comments || []).forEach(c => {
+        if (!c.isMe && c.who && !responders.includes(c.who) && responders.length < 3) responders.push(c.who);
+      });
+      if (!responders.length) {
+        momPickAuthors(st, 'mix', 2).forEach(n => responders.push(n));
+      }
+      const hist = (targetPost.comments || []).slice(-8).map(c => `${c.isMe ? '{{user}}' : c.who}${c.replyTo ? ' 回复 ' + (c.replyTo === '__ME__' ? '{{user}}' : c.replyTo) : ''}：${c.text}`).join('\n');
+      const sys = `你是「综漫东京2050」朋友圈回复引擎。{{user}}刚在一条朋友圈下留言评论，请让角色自然回复（${targetPost.isMe ? '1~2条角色接话' : `必须由发动态的 ${targetPost.author} 亲自回复，可额外附0~1条熟人插话`}）。
+相关角色设定：
+${momCastBrief(st, responders)}
+
+要求：
+1. 回复贴合人设与当前好感/防线/关系，口语自然（8~45字）；
+2. 只输出严格 JSON 数组：
+[{"who":"角色名","replyTo":"{{user}}","text":"回复内容"}]`;
+      const ctx = `动态作者：${targetPost.isMe ? '{{user}}' : targetPost.author}\n动态内容：${targetPost.text}${targetPost.photo ? '\n[配图] ' + targetPost.photo : ''}\n\n当前评论区：\n${hist}`;
+      const raw = await callAI(sys, ctx, '输出1~2条角色回复的JSON数组：');
+      const arr = parseJsonLoose(raw);
+      const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' ? [arr] : null);
+      if (!list || !list.length) throw new Error('返回格式异常');
+      momSave(d => {
+        const p = d.posts.find(x => x.id === postId);
+        if (!p) return;
+        list.slice(0, 2).forEach(cm => {
+          const whoRaw = momCanonWho(st, cm && (cm.who || cm.name));
+          const who = (whoRaw && whoRaw !== '__ME__') ? whoRaw : responders[0];
+          const ct = momClean(cm && (cm.text || cm.content), 100);
+          const rtoRaw = cm && cm.replyTo;
+          const rto = rtoRaw ? (momCanonWho(st, rtoRaw) || '__ME__') : '__ME__';
+          if (who && ct) p.comments.push({ who, isMe: false, text: ct, replyTo: rto });
+        });
+      });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    } finally {
+      if (momBusy.postId === postId) momBusy.postId = '';
+      refreshPhone();
+    }
+  }
+
+  function momLike(postId) {
+    momSave(d => {
+      const p = d.posts.find(x => x.id === postId);
+      if (!p) return;
+      p.likes = Array.isArray(p.likes) ? p.likes : [];
+      const i = p.likes.indexOf('__ME__');
+      if (i >= 0) p.likes.splice(i, 1);
+      else p.likes.push('__ME__');
+    });
+    refreshPhone();
+    return { ok: true };
+  }
+
+  function momDel(postId) {
+    momSave(d => { d.posts = d.posts.filter(x => x.id !== postId); });
+    refreshPhone();
+    return { ok: true };
+  }
+
+  async function aiGenShopOdds() {
+    const st = curState();
+    const sys = `你是「综漫东京2050 × 华夏霸权」手机商店的奇物策划师。请现编 3 件风格混合（日常暧昧整活 ＋ 2050赛博黑科技/综漫超凡梗）的有趣奇物道具。
+要求：
+1. 必须紧贴综漫东京2050（浮空神州、灵脉/源石/赛博霓虹、华夏风情街、月桂冠学院、鸣神大社等）与男女约会互动；
+2. 名称有梗好记（4~14字），效果说明生动好玩适合RP里现场使用（14~36字，不要逗号顿号）；
+3. 只输出严格 JSON 数组，不要多余解释：
+[{"c":"破冰|暧昧|黑科技|整活","k":"小|普通|稀有","p":350到2600之间的整数,"n":"道具名","e":"一句话趣味效果说明"}]`;
+    try {
+      const raw = await callAI(sys, aiCtxBrief(st), '输出3件今日奇物的JSON数组：');
+      const arr = parseJsonLoose(raw);
+      if (!Array.isArray(arr) || !arr.length) throw new Error('返回格式非JSON数组');
+      const items = arr.slice(0, 3).map(x => {
+        const c = ['破冰', '暧昧', '黑科技', '整活'].includes(x && x.c) ? x.c : '黑科技';
+        const k = ['小', '普通', '稀有'].includes(x && x.k) ? x.k : '普通';
+        const pDef = k === '稀有' ? 1800 : k === '普通' ? 850 : 380;
+        const pRaw = parseInt(x && x.p, 10);
+        const p = isFinite(pRaw) ? Math.max(200, Math.min(3500, Math.round(pRaw / 50) * 50)) : pDef;
+        const n = cleanTxt(x && (x.n || x.name), 16);
+        const e = cleanTxt(x && (x.e || x.desc || x.effect), 44);
+        return (n && e) ? { c, k, p, n, e, ai: true } : null;
+      }).filter(Boolean);
+      if (!items.length) throw new Error('未解析出有效奇物');
+      return { ok: true, items };
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    }
+  }
+
+  async function aiGenMysteryBag(tier) {
+    const st = curState();
+    const tk = ['整活', '普通', '稀有'].includes(tier) ? tier : '普通';
+    const sys = `你是「综漫东京2050」神秘盲袋策划师。玩家刚花¥1000拆开神秘盲袋，摇出档位：【${tk}】。
+请按【${tk}】档位现编 1 件脑洞奇物（融合日常暧昧整活 ＋ 2050赛博黑科技/综漫超凡梗），名称4~14字，效果说明14~38字（适合RP使用，不用逗号顿号）。
+只输出严格 JSON 对象，不要多余文字：
+{"n":"道具名","e":"一句话趣味效果说明"}`;
+    try {
+      const raw = await callAI(sys, aiCtxBrief(st), `输出1件【${tk}】档位神秘盲袋奇物的JSON对象：`);
+      const obj = parseJsonLoose(raw);
+      const it = Array.isArray(obj) ? obj[0] : obj;
+      const n = cleanTxt(it && (it.n || it.name), 16);
+      const e = cleanTxt(it && (it.e || it.desc || it.effect), 46);
+      if (!n || !e) throw new Error('返回字段不完整');
+      const val = tk === '稀有' ? (3000 + Math.floor(Math.random() * 3001)) : tk === '普通' ? (600 + Math.floor(Math.random() * 601)) : (150 + Math.floor(Math.random() * 251));
+      return { ok: true, item: { k: tk, n, e, val, ai: true } };
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    }
+  }
+
+  async function aiGenGachaGifts(rarities, synthFrom) {
+    const st = curState();
+    const list = Array.isArray(rarities) && rarities.length ? rarities : ['R'];
+    const isSynth = Array.isArray(synthFrom) && synthFrom.length >= 2;
+    const sys = `你是「综漫东京2050 × 华夏霸权」心动盲盒礼物设计师。风格要求：混合【日常暧昧好礼】与【2050赛博黑科技/综漫超凡梗】（如浮空神州特供、灵脉/源石、星环霓虹、女仆/学园/神社/名流元素）。
+稀有度对应价值感：N=街头精致小礼、R=轻奢/有梗定制好物、SR=限量高定/黑科技珍品、SSR=神州秘宝/顶奢稀世奇珍。
+${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFrom.join(' + ')}」的脑洞元素融合成 1 件更高阶的全新神仙礼物！` : `请严格按给定稀有度顺序生成 ${list.length} 件不重复的脑洞礼物。`}
+要求每件名称 4~14字、附一句 6~18字亮眼简述（不要出现逗号、顿号或括号）。
+只输出严格 JSON 数组，不要任何多余解释：
+[{"g":"N|R|SR|SSR","n":"礼物名","d":"简短特色卖点"}]`;
+    try {
+      const raw = await callAI(sys, aiCtxBrief(st) + `\n目标稀有度序列：${JSON.stringify(list)}`, `按顺序输出恰好 ${list.length} 件礼物的JSON数组：`);
+      const arr = parseJsonLoose(raw);
+      const parsed = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' ? [arr] : null);
+      if (!parsed || !parsed.length) throw new Error('返回格式非JSON数组');
+      const items = list.map((g, idx) => {
+        const x = parsed[idx];
+        const n = cleanTxt(x && (x.n || x.name), 16);
+        const d = cleanTxt(x && (x.d || x.desc), 22);
+        if (n) return { g, nm: d ? `${n}·${d}` : n, short: n, desc: d, ai: true };
+        const pool = ZM_ENGINE.GIFT_POOL[g] || ZM_ENGINE.GIFT_POOL.R;
+        const fb = pool[Math.floor(Math.random() * pool.length)];
+        return { g, nm: fb, short: fb, desc: '', ai: false };
+      });
+      if (!items.some(x => x.ai)) throw new Error('未解析出有效礼物');
+      return { ok: true, items };
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    }
+  }
+
+  function dailySignIn() {
+    const st = curState(), dk = ZM_ENGINE.dayKey(st.日期) || 'day0', v = getV();
+    if (v[SIGN_KEY] === dk) return { ok: false, err: '今天已经签过到了哦' };
+    const lucky = Math.random() < 0.15;
+    let cash = (500 + Math.floor(Math.random() * 6) * 100) * (st.等级 >= 2 ? 1.5 : 1);
+    if (lucky) cash *= 2;
+    cash = Math.round(cash);
+    const lines = [`钱包：+${cash}（每日龙脉签到${lucky ? '·✨手气翻倍' : ''}）`, `经验：18`];
+    let extra = lucky ? '✨今日手气爆棚翻倍' : '';
+    const r = Math.random();
+    if (r < 0.4) {
+      saveV(v0 => { v0[SIGN_KEY] = dk; v0.zm_free_pull = (+v0.zm_free_pull || 0) + 1; });
+      extra = (extra ? extra + ' + ' : '') + '🎰 附赠免费盲盒抽×1';
+    } else if (r < 0.75) {
+      const cp = ['延长券', '免费餐券', '服装券', '礼物券', '赏金翻倍券', '龙脉隐匿令'][Math.floor(Math.random() * 6)];
+      saveV(v0 => { v0[SIGN_KEY] = dk; });
+      lines.push(`优惠券+：${cp}`);
+      extra = (extra ? extra + ' + ' : '') + `🎟 附赠「${cp}」`;
+    } else {
+      saveV(v0 => { v0[SIGN_KEY] = dk; });
+    }
+    ledgerPush(lines);
+    return { ok: true, cash, xp: 18, extra };
+  }
+
+  function checkMissing() {
+    if (ZM_STOPPED) return;
+    try {
+      const last = typeof getLastMessageId === 'function' ? getLastMessageId() : -1;
+      if (last < 1) return;
+      const m = (getChatMessages(String(last)) || [])[0];
+      if (!m || m.role !== 'assistant') return;
+      const t = String(m.message || '');
+      if (!t.trim() || /<状态更新>[\s\S]*?<\/状态更新>/i.test(t)) return;
+      const key = last + ':' + t.length;
+      if (key === repairWarned) return;
+      repairWarned = key;
+      if (typeof toastr !== 'undefined') {
+        toastr.warning('本楼回复未写 <状态更新>，点此一键用API补写同步。', '📱 龙脉手机', {
+          timeOut: 14000, closeButton: true, onclick: () => repairStatus(last)
+        });
+      }
+    } catch (e) { }
+  }
+
+  async function repairStatus(id) {
+    if (repairBusy) return;
+    repairBusy = true;
+    try {
+      const m = (getChatMessages(String(id)) || [])[0];
+      if (!m || /<状态更新>/.test(String(m.message || ''))) return;
+      if (typeof toastr !== 'undefined') toastr.info('正在补写 <状态更新> ……', '📱 龙脉手机');
+      const cur = String(getV()['zm_status_text'] || '');
+      const sys = '你是状态记录员。根据【当前状态】与【最新剧情回复】补写这一回合的 <状态更新>...</状态更新>（若订单刚刚结束，顺带补上<约会结算>）。只输出标签块，不要额外文字。\n\n' + PROMPT_RULES;
+      const ctx = '【当前状态】\n' + cur + '\n\n【最新回复】\n' + String(m.message || '').slice(-5000);
+      const raw = await callAI(sys, ctx, '只输出标签块：');
+      const b = raw.match(/(?:<约会结算>[\s\S]*?<\/约会结算>\s*)?<状态更新>[\s\S]*?<\/状态更新>/i);
+      if (!b) throw new Error('未匹配到标准 <状态更新> 块');
+      const nt = String(m.message || '').replace(/\s+$/, '') + '\n\n' + b[0];
+      if (typeof setChatMessages === 'function') await setChatMessages([{ message_id: id, message: nt }], { refresh: 'affected' });
+      else if (typeof setChatMessage === 'function') await setChatMessage({ message: nt }, id, { refresh: 'display_and_render_current' });
+      lastSig = ''; later();
+      if (typeof toastr !== 'undefined') toastr.success('状态已补写同步！', '📱 龙脉手机');
+    } catch (e) {
+      if (typeof toastr !== 'undefined') toastr.error('补写失败：' + ((e && e.message) || e), '📱 龙脉手机');
+    } finally { repairBusy = false; }
+  }
+
+  function sendToChat(text, autoTrigger) {
+    try {
+      if (autoTrigger && typeof triggerSlash === 'function') {
+        const safe = String(text || '').replace(/\|/g, '｜');
+        triggerSlash('/send ' + safe + ' | /trigger');
+        close(); return;
+      }
+      const ta = D.getElementById('send_textarea');
+      if (ta) { ta.value = text; ta.dispatchEvent(new Event('input', { bubbles: true })); close(); return; }
+      if (typeof triggerSlash === 'function') { triggerSlash('/setinput ' + String(text || '').replace(/\|/g, '｜')); close(); }
+    } catch (e) { }
+  }
+
+  function css() {
+    if (D.getElementById('zm-phone-style')) return;
+    const s = D.createElement('style');
+    s.id = 'zm-phone-style';
+    s.textContent = `
+#zm-phone-ov{position:fixed;inset:0;z-index:99999;background:rgba(12,8,16,.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:12px}
+#zm-phone-box{width:100%;max-width:420px;height:min(860px,94vh);background:#1d1a1f;border-radius:36px;padding:10px;box-shadow:0 24px 70px rgba(0,0,0,.62),0 0 0 1px rgba(255,143,177,.35);display:flex;flex-direction:column}
+#zm-phone-frame{width:100%;height:100%;border:none;border-radius:26px;background:#fff5f8;flex:1}
+#zm-bubble{position:fixed;right:16px;top:45%;z-index:99998;width:52px;height:52px;border-radius:26px;background:linear-gradient(135deg,#ff8fb1,#ff5f8f);border:2px solid rgba(255,255,255,.75);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:grab;box-shadow:0 6px 22px rgba(255,95,143,.45);user-select:none;touch-action:none;transition:transform .12s}
+#zm-bubble:active{transform:scale(.94)}
+#zm-bubble .zm-dot{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;border-radius:10px;background:#e0245e;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fff}
+@media (max-width:520px),(max-height:600px),(pointer:coarse){
+  #zm-phone-ov{padding:0}
+  #zm-phone-box{max-width:none;max-height:none;width:100%;height:100%;border-radius:0;padding:0}
+  #zm-phone-frame{border-radius:0}
+}`;
+    D.head.appendChild(s);
+  }
+
+  function badge() {
+    try {
+      const b = D.getElementById('zm-bubble'); if (!b) return;
+      const d = smsData();
+      let n = Object.values(d.unread || {}).reduce((a, x) => a + (+x || 0), 0);
+      let dot = b.querySelector('.zm-dot');
+      if (!n) { if (dot) dot.remove(); return; }
+      if (!dot) { dot = D.createElement('span'); dot.className = 'zm-dot'; b.appendChild(dot); }
+      dot.textContent = n > 9 ? '9+' : String(n);
+    } catch (e) { }
+  }
+
+  function refreshPhone() {
+    try {
+      const f = D.getElementById('zm-phone-frame');
+      if (f && f.contentWindow && f.contentWindow.__ZM_refresh) f.contentWindow.__ZM_refresh();
+    } catch (e) { }
+  }
+
+  let openedAt = 0;
+  function open() {
+    try {
+      openedAt = Date.now();
+      try { if (D.activeElement && D.activeElement.blur) D.activeElement.blur(); } catch (e) { }
+      css(); recompute();
+      let ov = D.getElementById('zm-phone-ov');
+      if (ov) { ov.style.display = 'flex'; refreshPhone(); return; }
+      ov = D.createElement('div'); ov.id = 'zm-phone-ov';
+      ov.innerHTML = '<div id="zm-phone-box"><iframe id="zm-phone-frame"></iframe></div>';
+      ov.addEventListener('click', e => { if (e.target === ov && Date.now() - openedAt > 600) close(); });
+      (D.documentElement || D.body).appendChild(ov);
+      const boot = '<script>(function(){document.documentElement.classList.add("ov");var A=parent.__ZM_API||{};for(var k in A){window[k]=A[k];}window.__ZM_close=function(){parent.__ZM_close&&parent.__ZM_close();};})();<\/script>';
+      const html = PHONE_HTML.replace('<head>', '<head>' + boot);
+      const fr = D.getElementById('zm-phone-frame');
+      try { fr.srcdoc = html; } catch (e) { }
+      setTimeout(() => {
+        try {
+          const d = fr.contentDocument;
+          if (d && (d.getElementById('view') || d.readyState === 'loading')) return;
+          d.open(); d.write(html); d.close();
+        } catch (e) { }
+      }, 2500);
+    } catch (e) {
+      try { if (typeof toastr !== 'undefined') toastr.error('打开失败：' + (e && e.message)); } catch (_) { }
+    }
+  }
+  function close() { const ov = D.getElementById('zm-phone-ov'); if (ov) ov.style.display = 'none'; }
+
+  function bubble() {
+    css();
+    if (D.getElementById('zm-bubble')) return;
+    const b = D.createElement('div');
+    b.id = 'zm-bubble'; b.title = '打开龙脉密约手机'; b.innerHTML = '<span>📱</span>';
+    const place = (x, y) => {
+      const W = P.innerWidth, H = P.innerHeight;
+      b.style.right = 'auto';
+      b.style.left = Math.max(6, Math.min(W - 56, x)) + 'px';
+      b.style.top = Math.max(6, Math.min(H - 56, y)) + 'px';
+    };
+    try {
+      const saved = JSON.parse(P.localStorage.getItem('zm-bubble-pos') || 'null');
+      if (saved && typeof saved.x === 'number') place(saved.x, saved.y);
+    } catch (e) { }
+    let start = null, moved = false, dragAt = 0;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); start = { x: e.clientX, y: e.clientY, bx: b.offsetLeft, by: b.offsetTop }; moved = false; try { b.setPointerCapture(e.pointerId); } catch (_) { } });
+    b.addEventListener('pointermove', e => { if (!start) return; const dx = e.clientX - start.x, dy = e.clientY - start.y; if (!moved && Math.abs(dx) + Math.abs(dy) < 8) return; moved = true; place(start.bx + dx, start.by + dy); });
+    b.addEventListener('pointerup', e => {
+      e.preventDefault(); if (!start) return; const was = moved; start = null;
+      if (was) { dragAt = Date.now(); try { P.localStorage.setItem('zm-bubble-pos', JSON.stringify({ x: b.offsetLeft, y: b.offsetTop })); } catch (_) { } }
+      else open();
+    });
+    b.addEventListener('click', e => { e.preventDefault(); if (Date.now() - dragAt > 400 && Date.now() - openedAt > 600) open(); });
+    (D.documentElement || D.body).appendChild(b);
+    badge();
+  }
+
+  function clampBubble() {
+    try {
+      const b = D.getElementById('zm-bubble'); if (!b) return;
+      const r = b.getBoundingClientRect();
+      if (r.left > P.innerWidth - 20 || r.top > P.innerHeight - 20 || r.right < 20 || r.bottom < 20) {
+        b.style.right = 'auto';
+        b.style.left = Math.max(6, P.innerWidth - 62) + 'px';
+        b.style.top = Math.round(P.innerHeight * 0.44) + 'px';
+      }
+    } catch (e) { }
+  }
+
+  function wand() {
+    try {
+      const m = D.getElementById('extensionsMenu'); if (!m || D.getElementById('zm-wand')) return;
+      const it = D.createElement('div');
+      it.id = 'zm-wand'; it.className = 'list-group-item flex-container flexGap5 interactable'; it.tabIndex = 0;
+      it.innerHTML = '<span style="width:1.2em;text-align:center">📱</span><span>综漫东京 · 龙脉手机</span>';
+      it.addEventListener('click', () => setTimeout(open, 60));
+      m.appendChild(it);
+    } catch (e) { }
+  }
+
+  function destroy() {
+    ['zm-phone-ov', 'zm-bubble', 'zm-phone-style', 'zm-wand'].forEach(id => { const el = D.getElementById(id); if (el) el.remove(); });
+  }
+
+  P.__ZM_close = close;
+  P.__ZM_API = {
+    zmState: () => curState(),
+    zmStateText: () => String(getV()['zm_status_text'] || ''),
+    zmGetV: () => getV(),
+    zmPatchV: fn => { saveV(fn); refreshPhone(); },
+    zmEngine: () => ZM_ENGINE,
+    zmUser: () => userName(),
+    zmLedger: lines => ledgerPush(lines),
+    zmAiGenOdds: () => aiGenShopOdds(),
+    zmAiGenBag: tier => aiGenMysteryBag(tier),
+    zmAiGenGacha: (rarities, synthFrom) => aiGenGachaGifts(rarities, synthFrom),
+    zmSignIn: () => dailySignIn(),
+    zmSignedToday: () => getV()[SIGN_KEY] === (ZM_ENGINE.dayKey(curState().日期) || 'day0'),
+    zmSmsData: () => smsData(),
+    zmSmsRead: n => smsSave(d => { d.unread[n] = 0; }),
+    zmSmsReply: (n, t) => smsReply(n, t),
+    zmSmsAuto: n => smsAuto(n),
+    zmSmsCfg: () => smsCfg(),
+    zmSmsSaveCfg: o => saveG(g => { g[SMS_SET] = Object.assign({}, smsCfg(), o); }),
+    zmGrpData: () => grpData(),
+    zmGrpGen: (gid, post) => grpGenerate(gid, post),
+    zmMomData: () => momData(),
+    zmMomRefresh: scope => momRefresh(scope),
+    zmMomPost: (txt, loc, photo) => momPost(txt, loc, photo),
+    zmMomComment: (pid, txt) => momComment(pid, txt),
+    zmMomLike: pid => momLike(pid),
+    zmMomDel: pid => momDel(pid),
+    zmCheatCfg: () => cheatCfg(),
+    zmCheatSave: o => { saveV(v => { v[CHEAT_KEY] = Object.assign({}, cheatCfg(), o); }); lastSig = ''; recompute(); },
+    zmSendChat: (txt, go) => sendToChat(txt, go),
+    zmRepairLast: () => { const id = typeof getLastMessageId === 'function' ? getLastMessageId() : -1; if (id > 0) return repairStatus(id); },
+    zmRecompute: () => { lastSig = ''; recompute(); }
+  };
+
+  const T_EV = typeof tavern_events !== 'undefined' ? tavern_events : {};
+  [T_EV.MESSAGE_RECEIVED, T_EV.MESSAGE_SWIPED, T_EV.MESSAGE_EDITED, T_EV.MESSAGE_DELETED, T_EV.MESSAGE_UPDATED, T_EV.MESSAGE_SENT]
+    .filter(Boolean).forEach(ev => eventOn(ev, later));
+  if (T_EV.MESSAGE_RECEIVED) eventOn(T_EV.MESSAGE_RECEIVED, () => setTimeout(checkMissing, 1800));
+  if (T_EV.GENERATION_ENDED) eventOn(T_EV.GENERATION_ENDED, () => setTimeout(checkMissing, 2000));
+  if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; lastSig = ''; destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
+  [T_EV.GENERATION_STARTED, T_EV.GENERATION_AFTER_COMMANDS].filter(Boolean).forEach(ev => eventOn(ev, () => { lastSig = ''; recompute(); }));
+
+  try {
+    if (typeof getButtonEvent === 'function') eventOn(getButtonEvent(BTN), open);
+    else if (typeof eventOnButton === 'function') eventOnButton(BTN, open);
+  } catch (e) { }
+
+  try { const old = P.__ZM_INSTANCE; if (old && old.id !== ZM_ID && typeof old.stop === 'function') old.stop(); } catch (e) { }
+  try { destroy(); } catch (e) { }
+  P.__ZM_INSTANCE = { ver: ZM_VER, id: ZM_ID, stop: () => { ZM_STOPPED = true; try { clearInterval(beat); } catch (e) { } } };
+
+  window.addEventListener('pagehide', () => { destroy(); try { clearInterval(beat); } catch (e) { } });
+  recompute(); bubble(); wand(); setTimeout(wand, 2500);
+  beat = setInterval(() => { try { if (!D.getElementById('zm-bubble')) bubble(); else clampBubble(); wand(); } catch (e) { } }, 4000);
+  try { P.addEventListener('resize', clampBubble); P.addEventListener('orientationchange', () => setTimeout(clampBubble, 300)); } catch (e) { }
+
+  try {
+    if (!P.sessionStorage.getItem('zm-loaded-v31')) {
+      P.sessionStorage.setItem('zm-loaded-v31', '1');
+      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.5 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
+    }
+  } catch (e) { }
+})();
+"""
+
+
+def build_phone_html():
+    return (
+        '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n'
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">\n'
+        '<meta name="color-scheme" content="light dark">\n'
+        '<title>综漫东京 · 龙脉密约手机 v3</title>\n'
+        '<style>\n' + pcss.PHONE_CSS + '\n</style>\n'
+        '<script>\n'
+        '(function(){var de=document.documentElement,mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;\n'
+        'function mode(){try{return localStorage.getItem("zm-theme-v3")||"auto";}catch(e){return "auto";}}\n'
+        'function apply(){var m=mode();de.classList.toggle("dk",m==="dark"||(m==="auto"&&!!(mq&&mq.matches)));}\n'
+        'window.__zmThemeMode=mode;window.__zmSetTheme=function(m){try{localStorage.setItem("zm-theme-v3",m);}catch(e){}apply();};\n'
+        'apply();if(mq){if(mq.addEventListener)mq.addEventListener("change",apply);else if(mq.addListener)mq.addListener(apply);}})();\n'
+        '</script>\n'
+        '</head>\n<body>\n'
+        '<div class="wrap">\n'
+        '  <div class="phone open" id="phone">\n'
+        '    <div class="screen">\n'
+        '      <div class="notch"><span id="clock">15:30</span><span>●●● 5G 🔋 '
+        '<button class="xbtn thb" id="animbtn" title="界面动效：流畅/极简">✨</button> '
+        '<button class="xbtn thb" id="thbtn" title="显示模式">🌗</button> '
+        '<button class="xbtn" id="xbtn">✕ 收起</button></span></div>\n'
+        '      <div id="view"></div>\n'
+        '      <div id="nav"></div>\n'
+        '    </div>\n'
+        '  </div>\n'
+        '</div>\n'
+        '<script>\n' + pui.PHONE_UI_JS + '\n</script>\n'
+        '</body>\n</html>\n'
+    )
+
+
+def js_json(obj):
+    """Serialize to JS-safe JSON string that never breaks an enclosing HTML <script> tag."""
+    return (
+        json.dumps(obj, ensure_ascii=False)
+        .replace("</", "<\\/")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def scan_avatars():
+    av_dir = os.path.join(HERE, "avatars")
+    os.makedirs(av_dir, exist_ok=True)
+    valid_names = {c[0] for c in td.CHARS_RAW}
+    alias_map = dict(td.NAME_ALIAS)
+    exts = (".webp", ".jpg", ".jpeg", ".png")
+    found = {}
+    for fn in sorted(os.listdir(av_dir)):
+        low = fn.lower()
+        if not any(low.endswith(e) for e in exts):
+            continue
+        stem = os.path.splitext(fn)[0].strip()
+        canon = stem if stem in valid_names else alias_map.get(stem)
+        if canon and canon in valid_names:
+            # Prefer .webp if multiple formats exist for the same character
+            if canon not in found or low.endswith(".webp"):
+                found[canon] = fn
+    manifest = {
+        "repo": GITHUB_REPO,
+        "branch": GITHUB_BRANCH,
+        "bases": AVATAR_BASES,
+        "count": len(found),
+        "total_chars": len(valid_names),
+        "files": found,
+    }
+    with open(os.path.join(av_dir, "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    return found
+
+
+def build_online_loader():
+    return (
+        f"/* 综漫东京2050 · 龙脉密约手机（GitHub 在线自动更新版） */\n"
+        f"(async function () {{\n"
+        f"  const REPO = {json.dumps(GITHUB_REPO)};\n"
+        f"  const FILE = 'dist/tokyo_phone.bundle.js';\n"
+        f"  const CACHE_KEY = 'zm_tokyo_phone_bundle_cache_v1';\n"
+        f"  const URLS = [\n"
+        f"    `https://cdn.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
+        f"    `https://fastly.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
+        f"    `https://raw.githubusercontent.com/${{REPO}}/{GITHUB_BRANCH}/${{FILE}}`\n"
+        f"  ];\n"
+        f"  const P = (function () {{ try {{ return window.parent || window; }} catch (e) {{ return window; }} }})();\n"
+        f"  function runCode(code) {{\n"
+        f"    if (typeof document !== 'undefined' && (document.head || document.documentElement)) {{\n"
+        f"      const s = document.createElement('script');\n"
+        f"      s.textContent = code;\n"
+        f"      (document.head || document.documentElement).appendChild(s);\n"
+        f"    }} else {{\n"
+        f"      (new Function(code))();\n"
+        f"    }}\n"
+        f"  }}\n"
+        f"  let code = '';\n"
+        f"  for (const url of URLS) {{\n"
+        f"    try {{\n"
+        f"      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;\n"
+        f"      const tid = ctrl ? setTimeout(() => ctrl.abort(), 12000) : 0;\n"
+        f"      const res = await fetch(url, {{ cache: 'no-cache', signal: ctrl ? ctrl.signal : undefined }});\n"
+        f"      if (tid) clearTimeout(tid);\n"
+        f"      if (res.ok) {{\n"
+        f"        const txt = await res.text();\n"
+        f"        if (txt && txt.includes('ZM_ENGINE')) {{ code = txt; break; }}\n"
+        f"      }}\n"
+        f"    }} catch (e) {{ }}\n"
+        f"  }}\n"
+        f"  if (code) {{\n"
+        f"    try {{ P.localStorage.setItem(CACHE_KEY, code); }} catch (e) {{ }}\n"
+        f"    runCode(code);\n"
+        f"    return;\n"
+        f"  }}\n"
+        f"  try {{\n"
+        f"    const cached = P.localStorage.getItem(CACHE_KEY);\n"
+        f"    if (cached && cached.includes('ZM_ENGINE')) {{\n"
+        f"      if (typeof toastr !== 'undefined') toastr.warning('在线拉取失败，已启用本地缓存版本', '📱 龙脉手机');\n"
+        f"      runCode(cached);\n"
+        f"      return;\n"
+        f"    }}\n"
+        f"  }} catch (e) {{ }}\n"
+        f"  if (typeof toastr !== 'undefined') {{\n"
+        f"    toastr.error('无法从 GitHub 加载龙脉手机脚本，请检查网络或改用离线版 JSON', '📱 龙脉手机');\n"
+        f"  }}\n"
+        f"}})();\n"
+    )
+
+
+def main():
+    avatar_map = scan_avatars()
+    engine_filled = (
+        ENGINE_JS
+        .replace("__CHARS_JSON__", js_json(CHARS_COMPACT))
+        .replace("__ALIAS_JSON__", js_json(td.NAME_ALIAS))
+        .replace("__MAP_JSON__", js_json(td.MAP_AREAS))
+        .replace("__SHOP_JSON__", js_json(td.SHOP_ITEMS))
+        .replace("__GROUPS_JSON__", js_json(td.GROUP_CHATS))
+        .replace("__CALL_NAMES_JSON__", js_json(td.CALL_NAMES))
+        .replace("__MENU_ACTS_JSON__", js_json(td.MENU_ACTS_GROUPS))
+        .replace("__MENU_OUTFITS_JSON__", js_json(td.MENU_OUTFITS_GROUPS))
+        .replace("__MIX_PARTS_JSON__", js_json(td.MIX_PARTS))
+        .replace("__MIX_IC_JSON__", js_json(td.MIX_IC))
+        .replace("__MIX_TEXT_JSON__", js_json(td.MIX_DEF_TEXT))
+        .replace("__COMMON_PLACES_JSON__", js_json(td.COMMON_PLACES))
+        .replace("__PREM_VENUES_JSON__", js_json(td.PREM_VENUES))
+        .replace("__PREM_ADDS_JSON__", js_json(td.PREM_ADDS))
+        .replace("__COUPONS_DEF_JSON__", js_json(td.COUPONS_DEF))
+        .replace("__SHOP_COUPON_POOL_JSON__", js_json(td.SHOP_COUPON_POOL))
+        .replace("__GIFT_POOL_JSON__", js_json(td.GIFT_POOL))
+        .replace("__ODD_LOCAL_JSON__", js_json(td.ODD_LOCAL))
+        .replace("__BAG_LOCAL_JSON__", js_json(td.BAG_LOCAL))
+        .replace("__CARS_DEF_JSON__", js_json(td.CARS_DEF))
+        .replace("__MIRROR_SPOTS_JSON__", js_json(td.MIRROR_SPOTS))
+        .replace("__HOUSES_DEF_JSON__", js_json(td.HOUSES_DEF))
+        .replace("__ACHIEVEMENTS_JSON__", js_json(td.ACHIEVEMENTS_DEF))
+        .replace("__RANDOM_POOL_JSON__", js_json(td.RANDOM_POOL))
+        .replace("__AVATAR_BASES_JSON__", js_json(AVATAR_BASES))
+        .replace("__AVATAR_MAP_JSON__", js_json(avatar_map))
+    )
+    phone_html = build_phone_html()
+    host_filled = HOST_JS.replace("__PHONE_HTML_JSON__", js_json(phone_html))
+    full_script = engine_filled.strip() + "\n\n" + host_filled.strip() + "\n"
+
+    dist_dir = os.path.join(HERE, "dist")
+    os.makedirs(dist_dir, exist_ok=True)
+    out_bundle = os.path.join(dist_dir, "tokyo_phone.bundle.js")
+    with open(out_bundle, "w", encoding="utf-8", newline="\n") as f:
+        f.write(full_script)
+
+    script_info = "综漫东京2050专用 v3.5（聊天朋友圈 + GitHub在线自动更新与高清头像版）：全员0好感起步 + 每日好感限制器 + 25/50/75/100里程碑破防 + 约会结算直发赏金/经验/特权券 + 私聊/7区群聊/AI朋友圈 + AI脑洞商店与盲盒 + 5级权限137角色 + 107套整装 & 6部位203款混搭 + 96项分级侍奉 + 精简3页签行囊 + 龙傲天金手指。"
+
+    script_json = {
+        "type": "script",
+        "enabled": True,
+        "name": "综漫东京·龙脉密约手机",
+        "id": "8b4c9e21-2050-4d8a-9f3c-7a1e5b6d2050",
+        "content": full_script,
+        "info": script_info,
+        "button": {
+            "enabled": True,
+            "buttons": [{"name": "📱 龙脉手机", "visible": True}]
+        },
+        "data": {},
+        "export_with": {"data": True, "button": True}
+    }
+
+    online_json = {
+        "type": "script",
+        "enabled": True,
+        "name": "综漫东京·龙脉密约手机（在线版）",
+        "id": "8b4c9e21-2050-4d8a-9f3c-7a1e5b6d2050",
+        "content": build_online_loader(),
+        "info": f"GitHub 在线自动更新壳脚本（仓库：{GITHUB_REPO}）。导入一次后，仓库推送新版本或角色头像时刷新酒馆即可自动生效；内置多 CDN 自动回退与本地缓存兜底。",
+        "button": {
+            "enabled": True,
+            "buttons": [{"name": "📱 龙脉手机", "visible": True}]
+        },
+        "data": {},
+        "export_with": {"data": True, "button": True}
+    }
+
+    out_script = os.path.join(HERE, "酒馆助手脚本-综漫东京·龙脉手机.json")
+    out_script_dist = os.path.join(dist_dir, "酒馆助手脚本-综漫东京·龙脉手机-离线版.json")
+    out_online = os.path.join(HERE, "酒馆助手脚本-综漫东京·龙脉手机-在线版.json")
+    out_online_dist = os.path.join(dist_dir, "酒馆助手脚本-综漫东京·龙脉手机-在线版.json")
+    for p, obj in [
+        (out_script, script_json),
+        (out_script_dist, script_json),
+        (out_online, online_json),
+        (out_online_dist, online_json),
+    ]:
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, indent=2)
+
+    wb_entries = {
+        "entries": {
+            "0": {
+                "uid": 0, "displayIndex": 0, "comment": "[系统]龙脉终端当前状态",
+                "disable": False, "constant": True, "selective": False,
+                "key": [], "selectiveLogic": 0, "keysecondary": [],
+                "scanDepth": None, "vectorized": False,
+                "position": 4, "role": 0, "depth": 1, "order": 900,
+                "content": "{{getvar::zm_status_text}}",
+                "useProbability": True, "probability": 100
+            },
+            "1": {
+                "uid": 1, "displayIndex": 1, "comment": "[系统]龙脉密约结算与状态规范",
+                "disable": False, "constant": True, "selective": False,
+                "key": [], "selectiveLogic": 0, "keysecondary": [],
+                "scanDepth": None, "vectorized": False,
+                "position": 4, "role": 0, "depth": 1, "order": 901,
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略）：\n- 所有人好感从 0 起步，上涨务必克制：普通日常互动 0～+2，真心开心的约会 +2～+4，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器与 25/50/75/100 里程碑卡点：角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2050年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n</状态更新>\n3. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
+                "useProbability": True, "probability": 100
+            }
+        }
+    }
+
+    out_wb = os.path.join(HERE, "世界书条目-综漫东京·龙脉手机系统.json")
+    out_wb_dist = os.path.join(dist_dir, "世界书条目-综漫东京·龙脉手机系统.json")
+    for p in (out_wb, out_wb_dist):
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(wb_entries, f, ensure_ascii=False, indent=2)
+
+    print("Generated bundle:", out_bundle, os.path.getsize(out_bundle), "bytes | avatars:", len(avatar_map))
+    print("Generated online:", out_online, os.path.getsize(out_online), "bytes")
+    print("Generated offline:", out_script, os.path.getsize(out_script), "bytes")
+    print("Generated wb:", out_wb, os.path.getsize(out_wb), "bytes")
+
+
+if __name__ == "__main__":
+    main()

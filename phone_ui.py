@@ -1,0 +1,2051 @@
+# -*- coding: utf-8 -*-
+"""综漫东京2050 · 龙脉密约手机 v3 完整前端 UI（完整复刻原版高质感界面 + 6部位混搭 + 55+侍奉 + 盲盒/资产/拍卖/娱乐城）"""
+
+PHONE_UI_JS = r"""
+(function () {
+  "use strict";
+  const E = window.zmEngine ? window.zmEngine() : null;
+  const $v = document.getElementById('view');
+
+  /* ===== 金额友好格式化（1万以上写X万，与原版一致） ===== */
+  function fmtMoney(n) {
+    if (n === '∞' || n === Infinity) return '∞';
+    const x = Number(n || 0);
+    if (!isFinite(x)) return '0';
+    const a = Math.abs(x), sg = x < 0 ? '-' : '';
+    if (a >= 10000 && a % 100 === 0) return sg + String(Math.round(a / 100) / 100).replace(/\.0+$/, '') + '万';
+    return sg + a.toLocaleString('en-US');
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function animOn() { return !document.documentElement.classList.contains('no-anim'); }
+
+  function toast(m) {
+    UI.lastToast = { m, t: Date.now() };
+    const t = document.getElementById('toast');
+    if (t) t.textContent = m;
+    else {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:50%;bottom:66px;transform:translateX(-50%);background:rgba(34,24,32,.92);color:#ffd6e5;padding:7px 14px;border-radius:18px;font-size:12px;z-index:9999;box-shadow:0 6px 20px rgba(0,0,0,.35)';
+      d.textContent = m; document.body.appendChild(d); setTimeout(() => d.remove(), 2400);
+    }
+  }
+  function floatMoney(amt, tag) {
+    if (!animOn()) return;
+    const d = document.createElement('div'); d.className = 'lr-float-money';
+    d.textContent = (amt >= 0 ? '+¥' : '-¥') + fmtMoney(Math.abs(amt)) + (tag ? ' · ' + tag : '');
+    document.body.appendChild(d); setTimeout(() => d.remove(), 1200);
+  }
+  function showStamp(txt, hot) {
+    if (!animOn()) return;
+    const d = document.createElement('div'); d.className = 'lr-stamp' + (hot ? ' hot' : '');
+    d.textContent = txt; document.body.appendChild(d); setTimeout(() => d.remove(), 920);
+  }
+
+  /* ===== 原生 SVG 图标套件（与原版一致） ===== */
+  const SVG_IC = {
+    home: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h3.5v-6.5h5V21H18a1 1 0 0 0 1-1V9.5"/></svg>',
+    date: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M12 21s-7-4.5-9-9.5C1.5 7.5 4.5 4 8 4c2 0 3.4 1.1 4 2.4C12.6 5.1 14 4 16 4c3.5 0 6.5 3.5 5 7.5-2 5-9 9.5-9 9.5z"/><path d="M12 20.5s-7-4.4-8.8-9.1C1.8 7.6 4.6 4.5 8 4.5c1.9 0 3.3 1 4 2.3.7-1.3 2.1-2.3 4-2.3 3.4 0 6.2 3.1 4.8 6.9-1.8 4.7-8.8 9.1-8.8 9.1z"/></svg>',
+    sms: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.7 8.7 0 0 1-3.8-.9L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/><circle cx="9" cy="11.5" r=".8" fill="currentColor"/><circle cx="12.5" cy="11.5" r=".8" fill="currentColor"/><circle cx="16" cy="11.5" r=".8" fill="currentColor"/></svg>',
+    her: '<svg class="lric" viewBox="0 0 24 24"><circle class="du" cx="9.5" cy="8" r="3.8"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7.5" r="3.5"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 4.13a3.5 3.5 0 0 1 0 6.74"/></svg>',
+    bag: '<svg class="lric" viewBox="0 0 24 24"><rect class="du" x="4" y="8" width="16" height="13" rx="2"/><path d="M6 8h12l1 12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+    cal: '<svg class="lric" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 17.5h2"/></svg>',
+    ach: '<svg class="lric" viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 15v4M8 21h8"/></svg>',
+    map: '<svg class="lric" viewBox="0 0 24 24"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>',
+    sg: '<svg class="lric" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="16" cy="12" r="1.5" fill="currentColor"/></svg>',
+    wallet: '<svg class="lric" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.2" fill="currentColor"/></svg>',
+    me: '<svg class="lric" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>',
+    smsset: '<svg class="lric" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    theme: '<svg class="lric" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    cheat: '<svg class="lric" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+    th_auto: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></svg>',
+    th_dark: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    th_light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+  };
+  const MICO_TINT = {
+    cal: ['#eef4ff', '#3b82f6', 'rgba(59,130,246,.18)', '#93c5fd'],
+    ach: ['#fff8e6', '#d97706', 'rgba(217,119,6,.18)', '#fcd34d'],
+    sg: ['#fdf4ff', '#c026d3', 'rgba(192,38,211,.18)', '#f0abfc'],
+    map: ['#ecfeff', '#0891b2', 'rgba(8,145,178,.18)', '#67e8f9'],
+    wallet: ['#fff1f2', '#e11d48', 'rgba(225,29,72,.18)', '#fda4af'],
+    me: ['#fff0f6', '#ec4899', 'rgba(236,72,153,.18)', '#f9a8d4'],
+    smsset: ['#f3f4f6', '#4b5563', 'rgba(156,163,175,.18)', '#d1d5db'],
+    theme: ['#eef2ff', '#6366f1', 'rgba(99,102,241,.18)', '#a5b4fc'],
+    cheat: ['#fff7ed', '#ea580c', 'rgba(234,88,12,.18)', '#fdba74']
+  };
+
+  /* ===== 全局 UI 状态 ===== */
+  const UI = {
+    view: 'home', nav: 'home', _lastNav: '', _lastPk: '', _prevV: 'home',
+    ffOpen: false, homeFolds: { recent: false },
+    dateFilt: 'ok', dateQ: '', multi: false, sel: [],
+    blind: false, random: false, rec: null,
+    bHours: 2, bPlace: '', bCall: '', bCar: '', bMirSpot: '',
+    oMode: 'set', oSel: '默认约会装', oCustom: '', mixTab: '上衣', mixSel: {},
+    aSel: [], aCustom: '', mOpen: { 'o:Lv1 · 好看日常': true, 'a:Lv1 · 亲密接触': true, 'a:Lv1 · 擦边动手': true },
+    pmOn: false, pmVenue: '', pmCustom: '', pmTier: 5000, pmAdds: [], pmAddC: '', cpSel: '',
+    fAmin: '', fAmax: '', fJob: '', fPer: '', fLook: '', fOth: '',
+    smsTab: 'dm', smsQ: '', chatWith: '', grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
+    herFilt: 'known', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
+    bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
+    useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
+    mapArea: 'academy', sgTab: 'slot', sgBet: 200, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], bj: null,
+    achTab: 'ach', calAdd: false, lastToast: null
+  };
+
+  /* ===== 辅助读取/保存扩展数据 ===== */
+  function extV() { return (window.zmGetV ? window.zmGetV() : {}) || {}; }
+  function patchExt(fn) { if (window.zmPatchV) window.zmPatchV(fn); }
+  function assetD() {
+    const a = extV().zm_assets || {};
+    return { cars: Array.isArray(a.cars) ? a.cars : [], houses: Array.isArray(a.houses) ? a.houses : [], keys: a.keys || {} };
+  }
+  function cheatD() { return window.zmCheatCfg ? window.zmCheatCfg() : { infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: 10, skipGate: false }; }
+  function lvOk(st, req) {
+    const ch = cheatD();
+    if (ch.maxLv || ch.unlockAllMenu) return true;
+    return (st.等级 || 1) >= req;
+  }
+  function cpInfo(name) {
+    return (E.COUPONS_DEF || []).find(c => c.k.some(k => String(name).includes(k))) || { k: [], i: '🎟', g: 'any', d: '使用后按券面效果执行' };
+  }
+  function colOf(n) { return (E.CHAR_MAP[n] && E.CHAR_MAP[n].color) || '#d4547f'; }
+  function avFile(n) { return (E && E.AVATAR_MAP && E.AVATAR_MAP[n]) || ''; }
+  function avUrl(n, idx) {
+    const f = avFile(n), bases = (E && E.AVATAR_BASES) || [];
+    if (!f || !bases[idx || 0]) return '';
+    return bases[idx || 0] + encodeURIComponent(f);
+  }
+  window.__zmImgErr = function (img) {
+    if (!img) return;
+    const nm = img.getAttribute('data-nm') || '';
+    const nxt = (+img.getAttribute('data-try') || 0) + 1;
+    const u = avUrl(nm, nxt);
+    if (u) { img.setAttribute('data-try', String(nxt)); img.src = u; return; }
+    if (img.parentElement) img.parentElement.classList.add('img-fail');
+  };
+  function avImgTag(n) {
+    const u = avUrl(n, 0);
+    if (!u) return '';
+    return `<img src="${esc(u)}" loading="lazy" decoding="async" data-nm="${esc(n)}" data-try="0" onerror="window.__zmImgErr(this)" alt="${esc(n)}">`;
+  }
+  function avHtml(n, extra) {
+    const img = avImgTag(n), ex = extra ? (' ' + extra) : '';
+    if (img) return `<div class="av"${ex} style="background:${colOf(n)}">${img}<span class="av-fb">${esc((n || '?')[0])}</span></div>`;
+    return `<div class="av"${ex} style="background:${colOf(n)}">${esc((n || '?')[0])}</div>`;
+  }
+
+  /* ===== 6部位混搭解析（原版移植） ===== */
+  const MIX_SELF = '她自己挑';
+  const isNoWear = n => /^不穿|^不戴/.test(String(n || ''));
+  const MIX_MENU = (function () {
+    const res = {};
+    if (!E) return res;
+    E.MIX_PARTS.forEach(p => { res[p] = []; });
+    let curP = '', curG = null, lv = 1;
+    String(E.MIX_DEF_TEXT || '').split(/\r?\n/).forEach(l => {
+      const s = l.trim(); if (!s) return;
+      const pm = s.match(/^【(上衣|下衣|内衣|袜子|鞋子|配饰)】$/);
+      if (pm) { curP = pm[1]; curG = null; lv = 1; return; }
+      if (!curP) return;
+      const gm = s.match(/^◆\s*Lv(\d+)(?:[（(]([^）)]+)[）)])?/);
+      if (gm) { lv = +gm[1] || 1; curG = { g: 'Lv' + lv + (gm[2] ? '·' + gm[2] : ''), lv, items: [] }; res[curP].push(curG); return; }
+      const im = s.match(/^[·•\-]\s*(.+)$/);
+      if (im && curG) { const f = im[1].split(/[｜|]/).map(x => x.trim()); if (f[0]) curG.items.push({ n: f[0], p: Math.max(0, +f[1] || 0), lv }); }
+    });
+    return res;
+  })();
+
+  function mixPick(st) {
+    const sel = UI.mixSel || {};
+    let sum = 0, cnt = 0; const parts = [];
+    E.MIX_PARTS.forEach(p => {
+      const chosen = sel[p];
+      if (chosen) {
+        const it = (MIX_MENU[p] || []).flatMap(g => g.items).find(x => x.n === chosen);
+        sum += it ? it.p : 0; cnt++;
+        parts.push(`${p}【${chosen}】`);
+      } else parts.push(`${p}【${MIX_SELF}】`);
+    });
+    if (!cnt) return null;
+    return { n: `自由混搭（${parts.join('｜')}｜※写着「不穿/不戴」的部位确实真空未穿戴，请严格描写；写着「她自己挑」的部位按人设自然搭配）`, p: sum, cnt, parts };
+  }
+
+  /* ===== 每日推荐生成（本地生成，带风险分级与赏金） ===== */
+  const REC_TIER = {
+    低: { k: '低', ic: '🟢', nm: '无风险', off: 0.9, xp: 10, bounty: 0 },
+    中: { k: '中', ic: '🟡', nm: '中风险', off: 0.8, xp: 18, bounty: 0 },
+    高: { k: '高', ic: '🔴', nm: '高危赏金', off: 0.65, xp: 28, bounty: 1800 },
+    稀: { k: '稀', ic: '💎', nm: '稀有特邀', off: 0.5, xp: 40, bounty: 3500 }
+  };
+  const REC_CONDS = [
+    '约定：全程牵手不能松开，否则罚她轻吻你脸颊',
+    '插曲：附近可能恰好有认识她的熟人路过，小心暗流涌动',
+    '福利：终端附赠双人甜品与饮品免单',
+    '插曲：傍晚可能有微雨，需要共用一把有点小的樱花伞',
+    '约定：结束前要让她亲口说一句平时绝不会说的撒娇话'
+  ];
+  function ensureDailyRec(st, forceNew) {
+    const day = E.dayKey(st.日期) || 'd0';
+    const v = extV();
+    let R = v.zm_daily_rec;
+    if (!forceNew && R && R.day === day && Array.isArray(R.items) && R.items.length) return R;
+    const pool = Object.keys(st.角色).filter(n => lvOk(st, st.角色[n].需求等级 || 1));
+    if (!pool.length) return { day, items: [], re: 0 };
+    const tiers = Math.random() < 0.3 ? ['低', '高', '稀'] : ['低', '中', '高'];
+    const items = [];
+    const used = new Set();
+    tiers.forEach(tk => {
+      const cands = pool.filter(n => !used.has(n));
+      if (!cands.length) return;
+      const who = pick(cands); used.add(who);
+      const plc = tk === '稀' ? pick(E.PREM_VENUES).n : pick(E.COMMON_PLACES);
+      items.push({ who: [who], tier: tk, place: plc, cond: pick(REC_CONDS), used: false });
+    });
+    const nextRe = forceNew ? ((R && R.day === day ? (+R.re || 0) : 0) + 1) : 0;
+    R = { day, items, re: nextRe };
+    patchExt(vv => { vv.zm_daily_rec = R; });
+    return R;
+  }
+
+  /* ===== 每日商店货架（优惠券 + 奇物 + 盲袋） ===== */
+  function ensureDailyShop(st) {
+    const day = E.dayKey(st.日期) || 'd0';
+    const v = extV();
+    let D = v.zm_daily_shop;
+    if (D && D.day === day && Array.isArray(D.items)) return D;
+    const pool = E.SHOP_COUPON_POOL.slice().sort(() => Math.random() - 0.5);
+    const items = pool.slice(0, 5).map(([n, p]) => {
+      if (n === '指名半价券') {
+        const known = Object.keys(st.角色).filter(k => st.角色[k].已认识);
+        return { n: `指名半价券「${known.length ? pick(known) : '早濑优香'}」`, p };
+      }
+      return { n, p };
+    });
+    if (Math.random() < 0.55) {
+      const pv = pick(E.PREM_VENUES);
+      items.unshift({ n: `高级约会券「${pv.n}」`, p: Math.round(pv.p * 0.75), prem: true });
+    }
+    const cats = Object.keys(E.ODD_LOCAL).sort(() => Math.random() - 0.5).slice(0, 2);
+    const odd = cats.map(c => {
+      const x = pick(E.ODD_LOCAL[c]);
+      const r = Math.random();
+      const k = r < 0.15 ? '稀有' : r < 0.55 ? '普通' : '小';
+      const p = k === '稀有' ? 1800 : k === '普通' ? 800 : 350;
+      return { c, k, p, n: x[0], e: x[1] };
+    });
+    D = { day, items, bought: [], odd, oddBought: [], bag: null };
+    patchExt(vv => { vv.zm_daily_shop = D; });
+    return D;
+  }
+
+  /* ===== 成就检查 ===== */
+  function checkAchieve(st, id) {
+    const v = extV();
+    const got = Array.isArray(v.zm_ach) ? v.zm_ach : [];
+    if (got.includes(id)) return false;
+    const a = E.ACHIEVEMENTS_DEF.find(x => x.id === id);
+    if (!a) return false;
+    patchExt(vv => { vv.zm_ach = (Array.isArray(vv.zm_ach) ? vv.zm_ach : []).concat([id]); });
+    window.zmLedger([`钱包：+${a.reward}（成就解锁：${a.name}）`]);
+    showStamp(`🏆 成就解锁 · ${a.name}`, true);
+    floatMoney(a.reward, a.name);
+    return true;
+  }
+  function autoAchieves(st) {
+    if (st.等级 >= 2) checkAchieve(st, 'lv2_up');
+    if (st.等级 >= 3) checkAchieve(st, 'lv3_up');
+    if (st.等级 >= 4) checkAchieve(st, 'lv4_up');
+    if (st.等级 >= 5) checkAchieve(st, 'lv5_up');
+    const totH = assetD().houses.length + (st.自定义不动产 || []).filter(x => x.type !== '车').length;
+    if (totH >= 3) checkAchieve(st, 'estate_3');
+    if (st.钱包 !== '∞' && (+st.钱包 || 0) >= 100000) checkAchieve(st, 'rich_100k');
+    if ((st.剧情物品 || []).length >= 3) checkAchieve(st, 'rp_items_3');
+    if ((st.S结算次数 || 0) >= 1) checkAchieve(st, 'first_s_date');
+  }
+
+  /* ===== 通用确认发送弹层（与原版 askSheet 一致） ===== */
+  function askSheet(previewText, title, onDone) {
+    const old = document.getElementById('lr-ask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'lr-ask';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.48);display:flex;align-items:flex-end;justify-content:center;padding:10px';
+    d.innerHTML = `<div class="gsec ask"><h4>${esc(title || '✉️ 确认发送')}<button class="icon-btn" id="askX">✕</button></h4>
+      <div class="ask-pv">${esc(previewText)}</div>
+      <textarea id="askAdd" rows="2" placeholder="补一句你的话或动作（可不填）"></textarea>
+      <div class="ops"><button class="btn sub" id="askFill">✍️ 放进输入框</button><button class="btn main" id="askGo">💗 发送并触发</button></div></div>`;
+    document.body.appendChild(d);
+    const fin = (fill) => {
+      const extra = (d.querySelector('#askAdd').value || '').trim();
+      const full = extra ? (previewText + '\n' + extra) : previewText;
+      d.remove();
+      if (onDone) onDone();
+      window.zmSendChat(full, !fill);
+      if (fill) toast('✍️ 已填入酒馆输入框');
+    };
+    d.querySelector('#askX').onclick = () => d.remove();
+    d.querySelector('#askFill').onclick = () => fin(true);
+    d.querySelector('#askGo').onclick = () => fin(false);
+  }
+
+  /* ===== 页面容器与底部5格导航 ===== */
+  const TOPV = ['home', 'date', 'sms', 'her', 'bag'];
+  function updNav(st) {
+    const nav = document.getElementById('nav'); if (!nav) return;
+    const on = TOPV.includes(UI.view);
+    nav.classList.toggle('on', on);
+    if (!on) return;
+    const sms = window.zmSmsData();
+    const sm = Object.values(sms.unread || {}).reduce((a, x) => a + (+x || 0), 0);
+    const ib = (st.日程 || []).filter(x => !x.done).length;
+    const T = [['home', SVG_IC.home, '首页', ib], ['date', SVG_IC.date, '约会', 0], ['sms', SVG_IC.sms, '聊天', sm], ['her', SVG_IC.her, '她们', 0], ['bag', SVG_IC.bag, '背包', 0]];
+    const cur = UI.nav;
+    const pop = UI._lastNav && UI._lastNav !== cur; UI._lastNav = cur;
+    nav.innerHTML = T.map(([k, i, l, b]) => `<button data-nav="${k}" class="${cur === k ? ('on' + (pop ? ' pop' : '')) : ''}"><i>${i}</i>${l}${b ? `<em>${b > 9 ? '9+' : b}</em>` : ''}</button>`).join('');
+    nav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { UI.nav = b.dataset.nav; UI.view = b.dataset.nav; render(); try { $v.scrollTop = 0; } catch (e) { } });
+  }
+
+  function page(title, sub, body, opt) {
+    opt = opt || {};
+    const pk = UI.view + '|' + UI.nav + '|' + title;
+    const chg = pk !== UI._lastPk;
+    const animCls = !chg ? '' : (!TOPV.includes(UI.view) && TOPV.includes(UI._prevV) ? ' lr-fwd' : (TOPV.includes(UI.view) && !TOPV.includes(UI._prevV) ? ' lr-back' : ' lr-enter'));
+    UI._prevV = UI.view; UI._lastPk = pk;
+    $v.innerHTML = `<div class="bar">${opt.back ? '<button class="icon-btn" id="back">‹</button>' : ''}<h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1>${opt.right || ''}</div>
+      <div class="body${opt.smsBody ? ' sms-body' : ''}${animCls}">${body}<div class="toast" id="toast"></div></div>`;
+    if (UI.lastToast && Date.now() - UI.lastToast.t < 3500) {
+      const t = document.getElementById('toast'); if (t) t.textContent = UI.lastToast.m;
+    }
+    const b = document.getElementById('back'); if (b && opt.back) b.onclick = opt.back;
+    const clk = document.getElementById('clock');
+    if (clk) { const st = window.zmState(); clk.textContent = (st && st.时刻) ? st.时刻 : '15:30'; }
+  }
+
+  /* ==================== 1. 🏠 首页 ==================== */
+  function homeView(st) {
+    const curXp = st.经验 || 0, prevReq = E.LV_XP[st.等级 - 1] || 0, nextReq = st.下一级 || prevReq;
+    const pct = st.等级 >= 5 ? 100 : Math.min(100, Math.round(((curXp - prevReq) / Math.max(1, nextReq - prevReq)) * 100));
+    const signed = window.zmSignedToday();
+    const rec = ensureDailyRec(st, false);
+    const liveRecs = (rec.items || []).map((it, k) => ({ it, k })).filter(x => !x.it.used);
+
+    const hero = `<div class="hero">
+      <div class="when">
+        <span>📅 <b>${esc(st.日期)}</b></span>
+        <span>🕒 <b>${esc(st.时刻)}</b></span>
+        <button class="plc" id="goMapPlc">📍 ${esc(st.地点)}</button>
+        <button class="ffb ${UI.ffOpen ? 'on' : ''}" id="ffBtn" title="快进时间">⏩</button>
+      </div>
+      ${UI.ffOpen ? `<div class="ffpop">
+        <button data-ff="时间流逝到了傍晚黄昏时分。">🌆 推进到傍晚</button>
+        <button data-ff="夜幕降临，东京霓虹渐次亮起。">🌙 推进到晚上</button>
+        <button data-ff="转眼已是深夜时分。">🌌 推进到深夜</button>
+        <button data-ff="一夜过去，迎来第二天清爽的早晨。">🌅 推进到明天</button>
+      </div>` : ''}
+      <button class="money" id="goWallet">
+        <span class="mv">${st.钱包 === '∞' ? '∞ 黑卡' : '¥' + fmtMoney(st.钱包)}</span>
+        <span class="ml">人民币余额 · 点看明细 ›</span>
+      </button>
+      <button class="lvline" id="goMe">
+        <b>Lv${st.等级} ${esc(st.称号)}</b>
+        <div class="gauge lv"><i style="width:${pct}%"></i></div>
+        <small>${st.等级 >= 5 ? 'MAX' : curXp + '/' + nextReq}</small>
+        <span class="go">›</span>
+      </button>
+    </div>
+    <div class="qa">
+      <button id="qaSign" ${signed ? 'disabled' : ''}><i>📅</i>${signed ? '已签到' : '签到'}${signed ? '' : '<em class="n">领</em>'}</button>
+      <button id="qaMap"><i>🗺️</i>东京全图</button>
+      <button id="qaSg"><i>🎰</i>娱乐城</button>
+      <button id="qaCal"><i>📆</i>日程${(st.日程 || []).filter(x => !x.done).length ? `<em>${(st.日程 || []).filter(x => !x.done).length}</em>` : ''}</button>
+      <button id="qaMore"><i>⚙️</i>更多</button>
+    </div>`;
+
+    const orderCard = st.订单 ? `<div class="ordercard">
+      <div class="ol"><b>🔥 进行中的密约：</b>${esc(Array.isArray(st.订单.who) ? st.订单.who.join('、') : st.订单.who)}</div>
+      <div class="rem">📍 ${esc(st.订单.place || '自定')} · 👗 ${esc(st.订单.outfit || '默认装').slice(0, 32)}</div>
+      ${(st.订单.acts && st.订单.acts.length) ? `<div class="note" style="margin-top:4px">✨ ${esc(st.订单.acts.join('、'))}</div>` : ''}
+      <div class="oops">
+        <button class="btn sub" id="ordExt">⏱ 延长1小时</button>
+        <button class="btn main" id="ordEnd">💗 结束并结算</button>
+      </div>
+    </div>` : '';
+
+    const gatesDue = Object.keys(st.角色).map(n => ({ n, g: E.pendingGate(st, n) })).filter(x => x.g);
+    const gatesHtml = gatesDue.map(({ n, g }) => `<div class="ib ev">
+      <div class="ih"><span class="ic">💌</span><div class="it">里程碑突破 · ${esc(n)}（${g.at} ${esc(g.title)}）<small>${esc(g.desc)} · 好感已达瓶颈，点此触发专属剧情</small></div>
+      <button class="btn main sm" data-gogate="${esc(n)}">前往突破</button></div></div>`).join('');
+
+    const schDue = (st.日程 || []).filter(x => !x.done).map((x, idx) => `<div class="ib">
+      <div class="ih"><span class="ic">📅</span><div class="it">日程 · ${esc(x.who)}<small>${esc(x.day)} ${esc(x.slot)} · ${esc(x.place || '待定')} · ${esc(x.what)}</small></div>
+      <button class="btn main sm" data-go-sch="${idx}">赴约</button></div></div>`).join('');
+
+    const recHtml = `<div class="ibh">💡 今日推荐 <span class="fn">${liveRecs.length}</span>
+      <button class="btn sub sm" id="recRe" style="margin-left:auto">🔄 换一批</button></div>
+      ${liveRecs.length ? liveRecs.map(({ it, k }) => {
+        const tr = REC_TIER[it.tier] || REC_TIER['中'];
+        const n = it.who[0], c = st.角色[n] || {};
+        return `<div class="rcard ${it.tier === '稀' ? 'rare' : ''}">
+          <div class="rcard-hd">${avHtml(n)}
+            <div class="rcard-ttl"><b>${esc(n)} · ${esc(c.阶位 || '')}</b>
+              <div class="rcard-badges"><span class="risk ${it.tier}">${tr.ic} ${tr.nm}</span><span class="tag">折扣 ${Math.round(tr.off * 10)}折</span>${tr.bounty ? `<span class="tag">赏金+¥${fmtMoney(tr.bounty)}</span>` : ''}</div>
+            </div>
+          </div>
+          <div class="rcard-bd">📍 推荐地点：<b>${esc(it.place)}</b><div class="rcard-ln">✨ ${esc(it.cond)}</div></div>
+          <div class="rcard-ft"><button class="btn main sm" style="flex:1" data-accrec="${k}">💗 接受推荐去下单</button><button class="btn sub sm" data-skiprec="${k}">换个</button></div>
+        </div>`;
+      }).join('') : '<div class="ibempty">今日推荐已处理完毕，可点右上角「🔄 换一批」或去「约会」自由点单。</div>'}`;
+
+    const questsHtml = (st.悬赏 || []).filter(q => !q.done).map(q => `<div class="ib">
+      <div class="ih"><span class="ic">📜</span><div class="it">${esc(q.title)}<small>${esc(q.desc)} · 奖励 ¥${fmtMoney(q.reward)} + ${q.xp}XP</small></div>
+      <button class="btn sub sm" data-qdone="${esc(q.title)}">完成</button></div></div>`).join('');
+
+    const rc = (st.最近 || []).slice(-8).reverse();
+    const recentFold = rc.length ? `<div class="fold hf ${UI.homeFolds.recent ? 'open' : ''}">
+      <button class="fh" id="foldRec"><span class="tri">▶</span><span class="ft">📝 最近动态</span><span class="fn">${rc.length}</span><span class="fs">${esc(rc[0])}</span></button>
+      ${UI.homeFolds.recent ? `<div class="fb"><div class="recent">${rc.map(x => `<span>${esc(x)}</span>`).join('')}</div></div>` : ''}
+    </div>` : '';
+
+    page('🐉 龙脉密约', '综漫东京2050 · 你的专属掌控终端', hero + orderCard + gatesHtml + schDue + recHtml + (questsHtml ? '<div class="ibh">📜 悬赏委托</div>' + questsHtml : '') + recentFold, {
+      right: '<button class="icon-btn" id="topMore" title="更多">⚙️</button>'
+    });
+
+    document.getElementById('topMore').onclick = () => { UI.view = 'more'; render(); };
+    document.getElementById('qaMore').onclick = () => { UI.view = 'more'; render(); };
+    document.getElementById('goMapPlc').onclick = () => { UI.view = 'map'; render(); };
+    document.getElementById('qaMap').onclick = () => { UI.view = 'map'; render(); };
+    document.getElementById('qaSg').onclick = () => { UI.view = 'sg'; render(); };
+    document.getElementById('qaCal').onclick = () => { UI.view = 'cal'; render(); };
+    document.getElementById('goWallet').onclick = () => { UI.view = 'wallet'; render(); };
+    document.getElementById('goMe').onclick = () => { UI.view = 'me'; render(); };
+    document.getElementById('ffBtn').onclick = () => { UI.ffOpen = !UI.ffOpen; render(); };
+    $v.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { UI.ffOpen = false; askSheet('【时间快进】' + b.dataset.ff, '⏩ 推进时间'); });
+
+    const signBtn = document.getElementById('qaSign');
+    if (signBtn && !signed) signBtn.onclick = () => {
+      const r = window.zmSignIn();
+      if (r.ok) {
+        floatMoney(r.cash, '每日签到');
+        toast(`📅 签到成功！+¥${fmtMoney(r.cash)} +${r.xp}XP` + (r.extra ? ' · ' + r.extra : ''));
+        checkAchieve(st, 'first_sign');
+      } else toast(r.err);
+    };
+    const fr = document.getElementById('foldRec'); if (fr) fr.onclick = () => { UI.homeFolds.recent = !UI.homeFolds.recent; render(); };
+    const oe = document.getElementById('ordExt'); if (oe) oe.onclick = () => askSheet('【龙脉密约·延长订单】我将本次密约延长1小时。', '⏱ 延长订单');
+    const od = document.getElementById('ordEnd'); if (od) od.onclick = () => {
+      const who = Array.isArray(st.订单.who) ? st.订单.who[0] : (st.订单.who || '对方');
+      askSheet(`这次和${who}的密约圆满结束，我们依依惜别。（请在本回合按规则输出<约会结算>，并在<状态更新>里写“订单：无”）`, '💗 结束并结算', () => window.zmLedger(['订单：无']));
+    };
+    $v.querySelectorAll('[data-gogate]').forEach(b => b.onclick = () => { UI.girl = b.dataset.gogate; UI.gOpen = ''; UI.view = 'girl'; render(); });
+    $v.querySelectorAll('[data-go-sch]').forEach(b => b.onclick = () => {
+      const x = (st.日程 || []).filter(i => !i.done)[+b.dataset.goSch]; if (!x) return;
+      askSheet(`【日程·赴约】我按约前往${x.place || '约定地点'}去见${x.who}（${x.what}）。`, '📅 前往赴约', () => window.zmLedger([`赴约：${x.who}`]));
+    });
+    document.getElementById('recRe').onclick = () => { ensureDailyRec(st, true); toast('🔄 已刷新今日推荐'); render(); };
+    $v.querySelectorAll('[data-skiprec]').forEach(b => b.onclick = () => {
+      const k = +b.dataset.skiprec;
+      patchExt(vv => { if (vv.zm_daily_rec && vv.zm_daily_rec.items[k]) vv.zm_daily_rec.items[k].used = true; });
+      render();
+    });
+    $v.querySelectorAll('[data-accrec]').forEach(b => b.onclick = () => {
+      const k = +b.dataset.accrec; const it = (rec.items || [])[k]; if (!it) return;
+      resetBookDraft();
+      UI.sel = it.who.slice(); UI.rec = Object.assign({ k }, it); UI.bPlace = it.place;
+      UI.view = 'book'; render();
+    });
+    $v.querySelectorAll('[data-qdone]').forEach(b => b.onclick = () => {
+      window.zmLedger([`悬赏完成：${b.dataset.qdone}`]);
+      toast('✅ 委托已完成，赏金与经验已到账！');
+    });
+  }
+
+  /* ==================== 2. 💘 专属预约墙 ==================== */
+  function resetBookDraft() {
+    UI.blind = false; UI.random = false; UI.rec = null;
+    UI.bHours = 2; UI.bPlace = ''; UI.bCall = ''; UI.bCar = ''; UI.bMirSpot = '';
+    UI.oMode = 'set'; UI.oSel = '默认约会装'; UI.oCustom = ''; UI.mixSel = {};
+    UI.aSel = []; UI.aCustom = ''; UI.pmOn = false; UI.pmVenue = ''; UI.pmCustom = ''; UI.pmAdds = []; UI.pmAddC = ''; UI.cpSel = '';
+  }
+
+  function dateView(st) {
+    const attCnt = Object.keys(st.角色).filter(n => st.角色[n].伴读).length;
+    const filts = [
+      ['ok', '✨ 当前可约'], ['all', '全部 (137)'], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
+      ['二阶·银印', '二阶银印'], ['三阶·金印', '三阶金印'], ['四阶', '四阶主母'], ['超然', '超然神明'],
+      ['纯血天朝', '📜 天朝拜帖'], ['att', `📚 专属伴读 (${attCnt})`]
+    ];
+    const allNames = Object.keys(st.角色);
+    const okCount = allNames.filter(n => lvOk(st, st.角色[n].需求等级 || 1)).length;
+    const list = allNames.filter(n => {
+      const c = st.角色[n], d = E.CHAR_MAP[n] || {};
+      if (UI.dateQ && !n.includes(UI.dateQ) && !(d.series || '').includes(UI.dateQ) && !(c.位置 || '').includes(UI.dateQ)) return false;
+      if (UI.dateFilt === 'ok') return lvOk(st, c.需求等级 || 1);
+      if (UI.dateFilt === 'att') return !!c.伴读;
+      if (UI.dateFilt !== 'all') return (c.阶位 || '').includes(UI.dateFilt);
+      return true;
+    }).sort((a, b) => {
+      const ca = st.角色[a], cb = st.角色[b];
+      const ua = lvOk(st, ca.需求等级 || 1) ? 1 : 0, ub = lvOk(st, cb.需求等级 || 1) ? 1 : 0;
+      if (ua !== ub) return ub - ua;
+      return (ca.需求等级 - cb.需求等级) || (cb.好感 - ca.好感);
+    });
+
+    const cards = list.map(n => {
+      const c = st.角色[n], d = E.CHAR_MAP[n] || { color: '#777', series: '综漫', role: '' };
+      const ok = lvOk(st, c.需求等级 || 1), isCel = c.阶位 === '纯血天朝', isAtt = !!c.伴读, isSel = UI.multi && UI.sel.includes(n);
+      const badge = !ok ? `<span class="fbadge lk">🔒 Lv${c.需求等级}</span>` : isAtt ? '<span class="fbadge hm">📚 专属伴读</span>' : isCel ? '<span class="fbadge cel">📜 私人拜帖</span>' : c.好感 >= 60 ? '<span class="fbadge hot">常约指名</span>' : '<span class="fbadge">本日可约</span>';
+      const pImg = avImgTag(n);
+      return `<div class="card fcard ${ok ? '' : 'lk'} ${isSel ? 'sel' : ''}" data-pick="${esc(n)}">
+        <div class="ck">✓</div>
+        <div class="fphoto ${pImg ? '' : 'fphoto-txt'}" style="background:linear-gradient(145deg,${d.color},#1d1526)">${badge}${pImg}
+          <div class="finit" ${pImg ? 'style="display:none"' : ''}>${esc(n[0])}</div>
+          <div class="fgrad"><div class="fname">${esc(n)}</div><div class="fsub">${esc(d.series)} · ${esc(c.位置.split('·')[0])}</div></div>
+        </div>
+        <div class="finfo">
+          <div class="ftags"><span class="ftag">${esc(c.阶位)}</span><span class="ftag">防线${esc(c.阶段)}</span></div>
+          <div class="fprice"><span>${isCel ? '<b>天朝私宴</b>' : `60分 <b>¥${fmtMoney(c.时薪)}</b>`}</span><small>♥ ${c.好感}</small></div>
+          <div class="jfav"><i style="width:${Math.min(100, c.好感)}%"></i></div>
+          <div class="fcta">${!ok ? `🔒 需 Lv${c.需求等级}` : UI.multi ? (isSel ? '✓ 已选中' : '+ 加入同场') : (isCel ? '📜 呈递拜帖' : '💗 指名预约')}</div>
+        </div>
+      </div>`;
+    }).join('');
+
+    const body = `<div class="fbanner">
+      <div class="fbanner-t"><span>✦ 龙脉专属出勤名单 · CAST LIST</span><b>Lv${st.等级} 可约 ${okCount}/${allNames.length} 名</b></div>
+      <div class="mode" style="margin:6px 0 0">
+        <button class="btn sub ${UI.multi ? '' : 'on'}" id="m1">单人指名</button>
+        <button class="btn sub ${UI.multi ? 'on' : ''}" id="m2">${lvOk(st, 4) ? '多人同场指名' : '🔒 多人指名 Lv4'}</button>
+      </div>
+    </div>
+    <div class="searchbar"><input id="dateSearch" value="${esc(UI.dateQ)}" placeholder="🔍 搜索137位角色名 / 作品 / 城区…"></div>
+    <div class="fbar">${filts.map(([k, l]) => `<button class="fchip ${UI.dateFilt === k ? 'on' : ''}" data-df="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+    ${!UI.multi ? `<div class="fquick">
+      <div class="card fqcard" id="randCard"><i>🎲</i><div><b>随机邂逅匹配</b><small>按年龄·职业·性格·禁忌风味抽选路人美少女</small></div><span>›</span></div>
+      <div class="card fqcard gold" id="blindCard"><i>🎁</i><div><b>盲盒秘密指名（半价）</b><small>${lvOk(st, 3) ? '从当前已解锁角色里随机派单，见面揭晓' : 'Lv3 解锁（或使用盲盒订单券）'}</small></div><span>›</span></div>
+    </div>` : ''}
+    <div class="fwall ${UI.multi ? 'multi' : ''}">${cards || '<div class="empty" style="grid-column:1/-1">该筛选下暂无角色</div>'}</div>
+    ${UI.multi ? `<div class="fbar-stick"><div class="fsum">已选 ${UI.sel.length} 位对象<strong>${lvOk(st, 5) ? '多人同场（不限人数）' : '双人同场（Lv5解锁3人+）'}</strong></div><button class="btn main" id="goMulti" ${UI.sel.length < 2 ? 'disabled' : ''}>💗 下一步（${UI.sel.length}人）</button></div>` : ''}`;
+
+    page('💗 专属预约墙', '随龙脉等级解锁更高阶位与玩法', body);
+
+    document.getElementById('m1').onclick = () => { UI.multi = false; UI.sel = []; render(); };
+    document.getElementById('m2').onclick = () => {
+      if (!lvOk(st, 4)) return toast('🔒 龙脉权限 Lv4 解锁双人同场，Lv5 解锁三人以上！');
+      UI.multi = true; UI.sel = []; render();
+    };
+    const ds = document.getElementById('dateSearch');
+    if (ds) ds.oninput = e => { UI.dateQ = e.target.value.trim(); render(); const i = document.getElementById('dateSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+    $v.querySelectorAll('[data-df]').forEach(b => b.onclick = () => { UI.dateFilt = b.dataset.df; render(); });
+    const rc = document.getElementById('randCard'); if (rc) rc.onclick = () => { resetBookDraft(); UI.random = true; UI.sel = []; UI.view = 'book'; render(); };
+    const bc = document.getElementById('blindCard'); if (bc) bc.onclick = () => {
+      const hasCp = (st.优惠券 || []).some(x => x.includes('盲盒'));
+      if (!lvOk(st, 3) && !hasCp) return toast('🔒 Lv3 解锁随时盲盒订单（或去商店买一张盲盒订单券）');
+      resetBookDraft(); UI.blind = true; UI.sel = []; UI.view = 'book'; render();
+    };
+    const gm = document.getElementById('goMulti'); if (gm) gm.onclick = () => {
+      const picked = UI.sel.slice(); resetBookDraft(); UI.sel = picked; UI.view = 'book'; render();
+    };
+    $v.querySelectorAll('[data-pick]').forEach(el => el.onclick = () => {
+      const n = el.dataset.pick, c = st.角色[n] || {};
+      if (!lvOk(st, c.需求等级 || 1)) return toast(`🔒 ${n}（${c.阶位}）需龙脉权限 Lv${c.需求等级} 解锁`);
+      if (UI.multi) {
+        const maxN = lvOk(st, 5) ? 5 : 2;
+        if (UI.sel.includes(n)) UI.sel = UI.sel.filter(x => x !== n);
+        else if (UI.sel.length < maxN) UI.sel.push(n);
+        else toast(lvOk(st, 5) ? '单次最多同场 5 人' : 'Lv4 最多双人同场，Lv5 解锁多人！');
+        render(); return;
+      }
+      resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render();
+    });
+  }
+
+  /* ==================== 3. 💘 预约下单详情页（原版完整STEP流程+6部位混搭+55侍奉） ==================== */
+  function bookView(st) {
+    const B = UI.blind, R = UI.random && !B, names = (B || R) ? [] : UI.sel;
+    const one = B || R || names.length === 1;
+    const isCel = !B && !R && names.length > 0 && names.every(n => st.角色[n] && st.角色[n].阶位 === '纯血天朝');
+    const cnt = Math.max(1, names.length);
+
+    // 费用计算
+    const uoDisc = 1, gwDisc = 1, mkDisc = 1;
+    const baseRate = names.reduce((s, n) => s + ((st.角色[n] && st.角色[n].时薪) || 0), 0);
+    let hourCost = (B || R || isCel) ? 0 : Math.round(baseRate * UI.bHours * uoDisc);
+    if (UI.rec && REC_TIER[UI.rec.tier]) hourCost = Math.round(hourCost * REC_TIER[UI.rec.tier].off);
+    if (UI.cpSel && cpInfo(UI.cpSel).k.some(k => /免费/.test(k))) hourCost = Math.max(0, hourCost - Math.round(baseRate * 2 * uoDisc));
+    if (UI.cpSel && /半价/.test(UI.cpSel)) hourCost = Math.round(hourCost * 0.5);
+    if (UI.cpSel && /多人/.test(UI.cpSel) && names.length > 1) hourCost = Math.round(hourCost * 0.72);
+
+    // 服装费用
+    let outfitCost = 0, outfitDesc = UI.oSel;
+    if (UI.oMode === 'mix') {
+      const mp = mixPick(st);
+      if (mp) { outfitCost = mp.p * cnt; outfitDesc = mp.n; } else { outfitDesc = '自由混搭（未选部位，按默认服装）'; }
+    } else {
+      const found = E.MENU_OUTFITS_GROUPS.flatMap(g => g.items).find(x => x.n === UI.oSel);
+      if (found) {
+        outfitCost = Math.round(found.p * gwDisc * mkDisc) * cnt;
+        outfitDesc = found.custom ? (UI.oCustom.trim() || found.n) : found.n;
+      }
+    }
+    // 行为/侍奉费用
+    const allActs = E.MENU_ACTS_GROUPS.flatMap(g => g.items);
+    const pickedActs = UI.aSel.map(n => allActs.find(x => x.n === n)).filter(Boolean);
+    const actsCost = pickedActs.reduce((s, x) => s + x.p, 0) * cnt;
+    // 高级包场费用
+    let premCost = 0, premDesc = '';
+    const hasPremCp = UI.cpSel && cpInfo(UI.cpSel).prem;
+    if (UI.pmOn || hasPremCp) {
+      if (hasPremCp) {
+        const m = UI.cpSel.match(/「([^」]+)」/); premDesc = m ? m[1] : '高级包场';
+      } else if (UI.pmVenue === '__c') {
+        premDesc = UI.pmCustom.trim() || '自定义尊享包场'; premCost += Math.round(UI.pmTier * mkDisc);
+      } else {
+        const pv = E.PREM_VENUES.find(x => x.n === UI.pmVenue);
+        if (pv) { premDesc = pv.n; premCost += Math.round(pv.p * mkDisc); }
+      }
+      UI.pmAdds.forEach(an => {
+        const ad = E.PREM_ADDS.find(x => x.n === an);
+        if (ad) premCost += Math.round(ad.p * mkDisc);
+      });
+    }
+    const total = hourCost + outfitCost + actsCost + premCost;
+
+    // 顶部 Hero
+    let head = '';
+    if (B) {
+      head = `<div class="card rand"><div class="row"><div class="av" style="background:linear-gradient(135deg,#f5b942,#ff5f8f)">🎁</div>
+        <div><div class="nm">盲盒秘密指名（半价）</div><div class="rl">从已解锁角色中随机抽选一位赴约，见面揭晓</div></div></div></div>`;
+    } else if (R) {
+      head = `<div class="sec"><label>🔍 随机邂逅筛选条件（均可留空真随机）</label>
+        <div class="row" style="gap:6px"><input id="fAmin" type="number" min="18" value="${esc(UI.fAmin)}" placeholder="最小年龄"><input id="fAmax" type="number" min="18" value="${esc(UI.fAmax)}" placeholder="最大年龄"></div></div>
+        <div class="sec"><label>身份 / 职业</label><input id="fJob" value="${esc(UI.fJob)}" placeholder="如：女大学生、茶艺师、新婚人妻、女秘书"></div>
+        <div class="sec"><label>性格</label><div class="chips">${E.RANDOM_POOL.PERS.slice(0, 10).map(p => `<button type="button" class="chip ${UI.fPer.includes(p) ? 'on' : ''}" data-rper="${esc(p)}">${esc(p)}</button>`).join('')}</div><input id="fPer" value="${esc(UI.fPer)}" placeholder="可多选或手填"></div>
+        <div class="sec"><label>外貌与禁忌风味</label><input id="fLook" value="${esc(UI.fLook)}" placeholder="如：黑长直、黑丝、眼镜、反差人妻"></div>`;
+    } else if (one) {
+      const n = names[0], c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { color: '#666', series: '', role: '', voice: '' };
+      const isAtt = !!c.伴读;
+      const tone = isAtt ? '📚 你的专属伴读，随时随地贴身侍候' : c.好感 >= 70 ? '防线已近瓦解，私下对你极度顺从' : c.好感 >= 35 ? '芳心已有隐秘动摇，越界时嘴硬心软' : '尚存礼教与矜持，但难抗纯血龙脉威压';
+      const bImg = avImgTag(n);
+      head = `<div class="bhero">
+        <div class="bhero-img" style="background:linear-gradient(145deg,${d.color},#1b1424)">${bImg ? `${bImg}<span class="av-fb">${esc(n[0])}</span>` : esc(n[0])}</div>
+        <div class="bhero-info">
+          <div><div class="bhero-nm">${esc(n)} <span class="fbadge ${isAtt ? 'hm' : isCel ? 'cel' : 'hot'}" style="position:static">${isAtt ? '📚 伴读' : isCel ? '📜 拜帖' : '指名中'}</span></div>
+            <div class="bhero-sub">${esc(d.series)} · ${esc(c.关系)}</div>
+            <div class="tags" style="margin-top:4px"><span class="tag">${esc(c.阶位)}</span><span class="tag">防线${esc(c.阶段)}</span></div>
+          </div>
+          <div><div class="bhero-rate">${isCel ? '天朝私宴拜帖 · 免时薪' : `基本料金：60分 ¥${fmtMoney(c.时薪)}`} ｜ ♥ ${c.好感}/100</div>
+            <div class="jfav" style="margin-top:4px"><i style="width:${Math.min(100, c.好感)}%"></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="sysprof"><b>📡 龙脉终端侧写 · 专属档案</b>${esc(n)}：好感 ${c.好感}/100 · 防线${esc(c.阶段)}（${esc(E.STAGE_LABEL[c.阶段] || '')}）${c.醋意 ? ' · 醋意' + '★'.repeat(c.醋意) : ''}｜${tone}<br>💬 ${esc(d.voice)}</div>`;
+    } else {
+      head = `<div class="avs">${names.map(n => avHtml(n)).join('')}</div>
+        <div class="sysprof"><b>👯 多人同场指名（${names.length}位）</b>${names.map(n => `${esc(n)}(${esc(st.角色[n].阶位)}·♥${st.角色[n].好感})`).join(' ｜ ')}</div>`;
+    }
+
+    // STEP 1: 时长套餐
+    const step1 = `<div class="sec"><div class="stephd"><span class="stp">STEP 1</span> 选择派遣套餐（COURSE）</div>
+      <div class="cgrid">${[2, 3, 4, 6].map(h => {
+        const pr = (B || R) ? '见面结算' : isCel ? '天朝私宴' : ('¥' + fmtMoney(Math.round(baseRate * h * uoDisc)));
+        return `<button type="button" class="ccard ${UI.bHours === h ? 'on' : ''}" data-hrs="${h}"><b>${h === 6 ? '通宵（6小时）' : h * 60 + '分（' + h + '小时）'}</b><small>${B ? '盲盒半价' : pr}</small></button>`;
+      }).join('')}</div></div>`;
+
+    // STEP 2: 地点 + 私宅/自置产业 + 专车/自置载具
+    const A = assetD();
+    const custProps = (st.自定义不动产 || []).filter(x => x.type !== '车');
+    const custVehs = (st.自定义不动产 || []).filter(x => x.type === '车');
+    const allOwnHouses = A.houses.concat(custProps.map(x => x.name));
+    const allOwnCars = A.cars.map(cid => { const co = E.CARS_DEF.find(x => x.id === cid) || { icon: '🚗' }; return { id: cid, icon: co.icon }; }).concat(custVehs.map(x => ({ id: x.name, icon: '🛸' })));
+    const isMirrorCar = !!(UI.bCar && (E.CARS_DEF.find(x => x.id === UI.bCar && x.mirror) || /魔镜/.test(UI.bCar)));
+    const step2 = `<div class="sec"><div class="stephd"><span class="stp">STEP 2</span> 选择派遣地点与迎送专车</div>
+      ${UI.rec ? `<div class="note lr-tip-pink"><b>🔒 今日推荐限定地点：${esc(UI.rec.place)}</b><br><span class="subnote">享受推荐折扣与赏金，地点已锁定</span></div>` : `
+      <div class="chips">${E.COMMON_PLACES.map(p => `<button type="button" class="chip ${UI.bPlace === p ? 'on' : ''}" data-plc="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      ${allOwnHouses.length ? `<div style="margin:4px 0"><small class="mu">🏠 我的名下房产 / 产业（免开房费·绝对主场）：</small><div class="chips">${allOwnHouses.map(h => `<button type="button" class="chip ${UI.bPlace.includes(h) ? 'on' : ''}" data-plc="${esc(h)}（我的名下产业）">🏠 ${esc(h)}</button>`).join('')}</div></div>` : ''}
+      <input id="bkPlace" value="${esc(UI.bPlace)}" placeholder="点击上方地点或直接手写东京任意地点">`}
+      ${allOwnCars.length ? `<div class="sec"><label>🚗 选载具出行（专属出行体验）</label><div class="chips">
+        <button type="button" class="chip ${!UI.bCar ? 'on' : ''}" data-car="">不用载具</button>
+        ${allOwnCars.map(co => `<button type="button" class="chip ${UI.bCar === co.id ? 'on' : ''}" data-car="${esc(co.id)}">${co.icon} ${esc(co.id)}</button>`).join('')}
+      </div>
+      ${isMirrorCar ? `<div style="margin-top:6px"><small style="color:#c93d74">🪞 魔镜长轿高危贴脸停靠选址（里看外清清楚楚，外看里只是镜子）：</small>
+        <div class="chips">${E.MIRROR_SPOTS.map(sp => `<button type="button" class="chip ${UI.bMirSpot === sp ? 'on' : ''}" data-mir="${esc(sp)}">${esc(sp)}</button>`).join('')}</div></div>` : ''}</div>` : ''}
+    </div>`;
+
+    // STEP 3: 称呼
+    const step3 = lvOk(st, 2)
+      ? `<div class="sec"><div class="stephd"><span class="stp">STEP 3</span> 她对你的专属称呼</div>
+         <div class="chips">${E.CALL_NAMES.map(nm => `<button type="button" class="chip ${UI.bCall === nm ? 'on' : ''}" data-call="${esc(nm)}">${esc(nm)}</button>`).join('')}</div>
+         <input id="bkCall" value="${esc(UI.bCall)}" placeholder="不填则按她的性格与阶位自由称呼"></div>`
+      : `<div class="sec lockd"><label>🔒 定制她对你的称呼</label><div class="note" style="margin-top:0">龙脉权限 Lv2 · 银印之主解锁</div></div>`;
+
+    // STEP 4: 服装指名（整套 vs 6部位自由混搭！）
+    let outfitBody = '';
+    if (UI.oMode === 'mix') {
+      const tab = UI.mixTab || '上衣';
+      const pTabs = E.MIX_PARTS.map(p => `<button type="button" class="chip ${tab === p ? 'on' : ''}" data-mixtab="${p}">${E.MIX_IC[p]}${p}${UI.mixSel[p] ? ' ✓' : ''}</button>`).join('');
+      const nw = (MIX_MENU[tab] || []).flatMap(G => G.items).filter(x => isNoWear(x.n));
+      const topRow = `<div class="chips" style="margin:6px 0 4px">
+        <button type="button" class="chip ${!UI.mixSel[tab] ? 'on' : ''}" data-mixself="1">🙂 她自己挑<small style="opacity:.75;margin-left:4px">免费</small></button>
+        ${nw.map(x => { const ok = lvOk(st, x.lv); const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${ok ? '' : 'disabled'}>🚫 ${esc(x.n)}<small style="opacity:.75;margin-left:4px">${ok ? (pr ? '¥' + pr : '免费') : '🔒Lv' + x.lv}</small></button>`; }).join('')}
+      </div>`;
+      const grps = (MIX_MENU[tab] || []).map(G => ({ ...G, items: G.items.filter(x => !isNoWear(x.n)) })).filter(G => G.items.length).map(G => {
+        const ok = lvOk(st, G.lv), gk = 'mix:' + tab + ':' + G.g, open = !!UI.mOpen[gk];
+        const hasSel = G.items.some(x => UI.mixSel[tab] === x.n);
+        return `<div class="mgrp ${ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
+          <span>${open ? '▾' : '▸'} ${ok ? '' : '🔒 '}${esc(G.g)}${hasSel ? ' <b style="color:#ff5f8f">· 已选</b>' : ''}</span>
+          <small>${G.items.length}款${ok ? '' : ' · 需Lv' + G.lv}</small></button>
+          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${ok ? '' : 'disabled'}>${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${pr}</small></button>`; }).join('')}</div>` : ''}
+        </div>`;
+      }).join('');
+      const mp = mixPick(st);
+      outfitBody = `<div class="chips">${pTabs}</div>${topRow}${grps}
+        ${mp ? `<div class="msum">当前混搭（${mp.cnt}部位 · ¥${fmtMoney(mp.p * cnt)}）：${esc(mp.parts.join(' ｜ '))}</div>` : '<div class="note">点选6大部位自由搭配（180+款单品）；未选部位由她自己挑，想要真空/赤足请点上方「🚫 不穿」。</div>'}`;
+    } else {
+      const freeO = ['默认约会装', '她自己挑'];
+      if (one && names[0] && (st.角色[names[0]].约会次数 || 0) >= 3) freeO.push('✨ 她的专属约会装');
+      const grps = E.MENU_OUTFITS_GROUPS.map(G => {
+        const ok = lvOk(st, G.lv), gk = 'o:' + G.g, open = !!UI.mOpen[gk];
+        const hasSel = G.items.some(x => UI.oSel === x.n);
+        return `<div class="mgrp ${ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
+          <span>${open ? '▾' : '▸'} ${ok ? '' : '🔒 '}${esc(G.g)}${hasSel ? ' · 已选' : ''}</span>
+          <small>${G.items.length}套${ok ? '' : ' · 需Lv' + G.lv}</small></button>
+          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.oSel === x.n ? 'on' : ''}" data-mo="${esc(x.n)}" ${ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${pr}</small></button>`; }).join('')}</div>` : ''}
+        </div>`;
+      }).join('');
+      const needCust = E.MENU_OUTFITS_GROUPS.flatMap(g => g.items).some(x => x.custom && UI.oSel === x.n);
+      outfitBody = `<div class="chips">${freeO.map(n => `<button type="button" class="chip ${UI.oSel === n ? 'on' : ''}" data-mo="${esc(n)}">${esc(n)}<small style="opacity:.75;margin-left:4px">免费</small></button>`).join('')}</div>
+        ${grps}${needCust ? `<input id="oCustom" value="${esc(UI.oCustom)}" placeholder="写下你想让她穿的整套定制服装…" style="margin-top:6px">` : ''}
+        <div class="msum">已选穿搭：${esc(outfitDesc)}${outfitCost ? ' · ¥' + fmtMoney(outfitCost) : '（免费）'}</div>`;
+    }
+    const step4 = `<div class="sec"><div class="stephd"><span class="stp">STEP 4</span> 👗 服装指名（整套 / 6部位自由混搭）</div>
+      <div class="chips"><button type="button" class="chip ${UI.oMode === 'set' ? 'on' : ''}" data-omode="set">👗 整套指名（107套）</button><button type="button" class="chip ${UI.oMode === 'mix' ? 'on' : ''}" data-omode="mix">✨ 自由混搭（6部位·203款）</button></div>${outfitBody}</div>`;
+
+    // STEP 5: 侍奉与玩法选配（96项，按Lv1~Lv5分组折叠！）
+    const actGrps = E.MENU_ACTS_GROUPS.map(G => {
+      const ok = lvOk(st, G.lv), gk = 'a:' + G.g, open = !!UI.mOpen[gk];
+      const selN = G.items.filter(x => UI.aSel.includes(x.n)).length;
+      return `<div class="mgrp ${ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
+        <span>${open ? '▾' : '▸'} ${ok ? '' : '🔒 '}${esc(G.g)}</span>
+        <small>${G.items.length}项${selN ? ' · 已选' + selN : (ok ? '' : ' · 需Lv' + G.lv)}</small></button>
+        ${open ? `<div class="chips mgb">${G.items.map(x => `<button type="button" class="chip ${UI.aSel.includes(x.n) ? 'on' : ''}" data-ma="${esc(x.n)}" ${ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${x.p}</small></button>`).join('')}</div>` : ''}
+      </div>`;
+    }).join('');
+    const needActCust = pickedActs.some(x => x.custom);
+    const step5 = `<div class="sec"><div class="stephd"><span class="stp">STEP 5</span> 💗 侍奉与玩法选配（96项 · Lv1～Lv5 · 可多选）</div>
+      ${actGrps}
+      ${needActCust ? `<textarea id="aCustom" rows="2" placeholder="写下你希望她做的专属要求…" style="margin-top:6px">${esc(UI.aCustom)}</textarea>` : ''}
+      ${pickedActs.length ? `<div class="msum">已选 ${pickedActs.length} 项：${esc(pickedActs.map(x => x.custom ? (UI.aCustom.trim() || x.n) : x.n).join('、'))} · ¥${fmtMoney(actsCost)}</div>` : ''}
+    </div>`;
+
+    // STEP 6: 💎 高级包场约会（Lv3解锁或有高级约会券）
+    let step6 = '';
+    if (!B && !R && !UI.rec) {
+      if (!UI.pmOn && !hasPremCp) {
+        step6 = `<div class="sec"><label>💎 高级包场约会 <small class="mu">全程包场免撞人 · 评分至少A · 额外+3~6好感</small></label>
+          <div class="chips"><button type="button" class="chip" id="pmOnBtn">${lvOk(st, 3) ? '💎 升级为高级包场约会' : '🔒 Lv3 解锁高级包场'}</button></div></div>`;
+      } else {
+        const pv = E.PREM_VENUES.find(x => x.n === UI.pmVenue);
+        step6 = `<div class="sec pm"><label>💎 高级包场约会 ${hasPremCp ? '' : '<button type="button" class="chip" id="pmOffBtn" style="margin-left:6px">取消包场</button>'}</label>
+          <div class="note" style="margin-top:0">保证：全程私密包场不撞熟人；结算评分至少A；好感额外+${Math.min(6, 3 + UI.pmAdds.length)}！</div>
+          <div class="vgh">选择包场圣地（15处）</div>
+          ${hasPremCp ? `<div class="note">🎟 已使用高级约会券：<b>${esc(premDesc)}</b>（场地费全免）</div>` : `
+          <div class="chips">${E.PREM_VENUES.map(v => `<button type="button" class="chip ${UI.pmVenue === v.n ? 'on' : ''}" data-pmv="${esc(v.n)}">${esc(v.n)}<small style="opacity:.75;margin-left:4px">¥${fmtMoney(Math.round(v.p * mkDisc))}</small></button>`).join('')}
+            <button type="button" class="chip ${UI.pmVenue === '__c' ? 'on' : ''}" data-pmv="__c">✍️ 自己写场地</button></div>
+          ${UI.pmVenue === '__c' ? `<input id="pmCustom" value="${esc(UI.pmCustom)}" placeholder="写下你想包场的地点…"><div class="chips" style="margin-top:4px">${[3000, 8000, 15000].map(t => `<button type="button" class="chip ${UI.pmTier === t ? 'on' : ''}" data-pmt="${t}">¥${fmtMoney(t)}</button>`).join('')}</div>` : ''}
+          ${pv ? `<div class="note">${esc(pv.d)}</div>` : ''}`}
+          <div class="vgh">惊喜加项（每加一项，结算好感再+1）</div>
+          <div class="chips">${E.PREM_ADDS.map(a => `<button type="button" class="chip ${UI.pmAdds.includes(a.n) ? 'on' : ''}" data-pma="${esc(a.n)}">${esc(a.n)}<small style="opacity:.75;margin-left:4px">¥${Math.round(a.p * mkDisc)}</small></button>`).join('')}</div>
+          ${UI.pmAdds.some(an => E.PREM_ADDS.find(x => x.n === an && x.custom)) ? `<input id="pmAddC" value="${esc(UI.pmAddC)}" placeholder="写下你想准备的惊喜加项">` : ''}
+        </div>`;
+      }
+    }
+
+    // STEP 7: 优惠券
+    const usableCp = Array.from(new Set((st.优惠券 || []).filter(x => {
+      const ci = cpInfo(x);
+      return B ? ci.g === 'blind' : ci.g === 'book';
+    })));
+    const step7 = usableCp.length ? `<div class="sec"><label>🎟 使用特权优惠券</label><div class="chips">
+      ${usableCp.map(x => `<button type="button" class="chip ${UI.cpSel === x ? 'on' : ''}" data-cp="${esc(x)}">${cpInfo(x).i} ${esc(x)}</button>`).join('')}
+    </div></div>` : '';
+
+    const title = B ? '🎁 盲盒秘密指名' : R ? '🎲 随机邂逅匹配' : isCel ? '📜 呈递天朝私人拜帖' : (one ? `预约 ${names[0]}` : `多人同场（${names.length}人）`);
+    const body = `${head}${step1}${step2}${step3}${step4}${step5}${step6}${step7}
+      <div class="total">${st.钱包 === '∞' ? '合计：¥0（真龙黑卡免单）' : `合计经费：¥${fmtMoney(total)}`}</div>
+      <div class="actions"><button class="btn sub" id="bkBack2">返回</button><button class="btn main" id="bkGo">${isCel ? '📜 生成拜帖回执' : '💗 生成预约回执'}</button></div>`;
+
+    page(title, `当前权限 Lv${st.等级} · 余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, body, { back: () => { UI.view = 'date'; UI.nav = 'date'; render(); } });
+
+    const syncInputs = () => {
+      const g = id => { const el = document.getElementById(id); return el ? el.value : null; };
+      if (g('bkPlace') !== null) UI.bPlace = g('bkPlace');
+      if (g('bkCall') !== null) UI.bCall = g('bkCall');
+      if (g('oCustom') !== null) UI.oCustom = g('oCustom');
+      if (g('aCustom') !== null) UI.aCustom = g('aCustom');
+      if (g('pmCustom') !== null) UI.pmCustom = g('pmCustom');
+      if (g('pmAddC') !== null) UI.pmAddC = g('pmAddC');
+      if (g('fAmin') !== null) UI.fAmin = g('fAmin');
+      if (g('fAmax') !== null) UI.fAmax = g('fAmax');
+      if (g('fJob') !== null) UI.fJob = g('fJob');
+      if (g('fPer') !== null) UI.fPer = g('fPer');
+      if (g('fLook') !== null) UI.fLook = g('fLook');
+    };
+    document.getElementById('bkBack2').onclick = () => { UI.view = 'date'; UI.nav = 'date'; render(); };
+    $v.querySelectorAll('[data-hrs]').forEach(b => b.onclick = () => { syncInputs(); UI.bHours = +b.dataset.hrs; render(); });
+    $v.querySelectorAll('[data-plc]').forEach(b => b.onclick = () => { syncInputs(); UI.bPlace = b.dataset.plc; render(); });
+    $v.querySelectorAll('[data-car]').forEach(b => b.onclick = () => { syncInputs(); UI.bCar = b.dataset.car; render(); });
+    $v.querySelectorAll('[data-mir]').forEach(b => b.onclick = () => { syncInputs(); UI.bMirSpot = b.dataset.mir; render(); });
+    $v.querySelectorAll('[data-call]').forEach(b => b.onclick = () => { syncInputs(); UI.bCall = b.dataset.call; render(); });
+    $v.querySelectorAll('[data-rper]').forEach(b => b.onclick = () => { syncInputs(); const p = b.dataset.rper; UI.fPer = UI.fPer.includes(p) ? UI.fPer.replace(p, '').replace(/[、，]+/g, '、').replace(/^、|、$/g, '') : (UI.fPer ? UI.fPer + '、' + p : p); render(); });
+    $v.querySelectorAll('[data-omode]').forEach(b => b.onclick = () => { syncInputs(); UI.oMode = b.dataset.omode; render(); });
+    $v.querySelectorAll('[data-mixtab]').forEach(b => b.onclick = () => { syncInputs(); UI.mixTab = b.dataset.mixtab; render(); });
+    $v.querySelectorAll('[data-mixself]').forEach(b => b.onclick = () => { syncInputs(); UI.mixSel[UI.mixTab || '上衣'] = ''; render(); });
+    $v.querySelectorAll('[data-mixit]').forEach(b => b.onclick = () => { syncInputs(); const p = UI.mixTab || '上衣'; UI.mixSel[p] = UI.mixSel[p] === b.dataset.mixit ? '' : b.dataset.mixit; render(); });
+    $v.querySelectorAll('[data-mg]').forEach(b => b.onclick = () => { syncInputs(); UI.mOpen[b.dataset.mg] = !UI.mOpen[b.dataset.mg]; render(); });
+    $v.querySelectorAll('[data-mo]').forEach(b => b.onclick = () => { syncInputs(); UI.oSel = b.dataset.mo; render(); });
+    $v.querySelectorAll('[data-ma]').forEach(b => b.onclick = () => { syncInputs(); const n = b.dataset.ma; UI.aSel = UI.aSel.includes(n) ? UI.aSel.filter(x => x !== n) : UI.aSel.concat([n]); render(); });
+    const pOn = document.getElementById('pmOnBtn'); if (pOn) pOn.onclick = () => { if (!lvOk(st, 3)) return toast('🔒 龙脉权限 Lv3 解锁高级包场'); syncInputs(); UI.pmOn = true; UI.pmVenue = E.PREM_VENUES[0].n; render(); };
+    const pOff = document.getElementById('pmOffBtn'); if (pOff) pOff.onclick = () => { syncInputs(); UI.pmOn = false; UI.pmVenue = ''; UI.pmAdds = []; render(); };
+    $v.querySelectorAll('[data-pmv]').forEach(b => b.onclick = () => { syncInputs(); UI.pmVenue = b.dataset.pmv; render(); });
+    $v.querySelectorAll('[data-pmt]').forEach(b => b.onclick = () => { syncInputs(); UI.pmTier = +b.dataset.pmt; render(); });
+    $v.querySelectorAll('[data-pma]').forEach(b => b.onclick = () => { syncInputs(); const n = b.dataset.pma; UI.pmAdds = UI.pmAdds.includes(n) ? UI.pmAdds.filter(x => x !== n) : UI.pmAdds.concat([n]); render(); });
+    $v.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { syncInputs(); UI.cpSel = UI.cpSel === b.dataset.cp ? '' : b.dataset.cp; render(); });
+
+    document.getElementById('bkGo').onclick = () => {
+      syncInputs();
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < total) return toast(`⚠️ 余额不足（需 ¥${fmtMoney(total)}，可签到/开箱或开启龙傲天黑卡）`);
+      if (UI.pmOn && !UI.pmVenue) return toast('💎 请先选一个高级包场地点');
+      const finalPlace = (UI.pmOn || hasPremCp) ? premDesc : (UI.bPlace.trim() || '华夏风情街·夜市与甜品摊');
+      const actNames = pickedActs.map(x => x.custom ? (UI.aCustom.trim() || x.n) : x.n);
+      const pmAddNames = UI.pmAdds.map(an => { const ad = E.PREM_ADDS.find(x => x.n === an); return ad && ad.custom ? (UI.pmAddC.trim() || an) : an; });
+
+      const buildReceipt = () => {
+        let tgtNames = names.slice(), hiddenRoll = '';
+        if (B) {
+          const pool = Object.keys(st.角色).filter(n => lvOk(st, st.角色[n].需求等级 || 1));
+          tgtNames = [pick(pool.length ? pool : Object.keys(st.角色))];
+          hiddenRoll = `<抽取>\n盲盒揭晓对象：${tgtNames[0]}（${st.角色[tgtNames[0]].阶位}）\n</抽取>`;
+        } else if (R) {
+          const RP = E.RANDOM_POOL;
+          const j = pick(RP.JOBS);
+          const age = rnd(Math.max(18, +UI.fAmin || j[1]), Math.max(18, +UI.fAmax || j[2]));
+          tgtNames = ['随机邂逅少女'];
+          hiddenRoll = `<抽取>\n年龄：${age}岁｜身份：${UI.fJob.trim() || j[0]}｜性格：${UI.fPer.trim() || pick(RP.PERS)}\n气质：${pick(RP.VIBES)}｜外貌：${UI.fLook.trim() || (pick(RP.BODY) + '、' + pick(RP.FACE) + '、' + pick(RP.HAIR))}\n隐藏一面：${pick(RP.HIDDEN)}\n</抽取>`;
+        }
+        const headLine = isCel ? `【天朝私帖·特邀私宴同游】` : B ? `【龙脉密约·盲盒秘密指名】` : R ? `【龙脉密约·随机邂逅匹配】` : `【龙脉密约·新订单】`;
+        const lines = [
+          headLine,
+          `对象：${B ? '盲盒对象（见面揭晓）' : tgtNames.join('、')}`,
+          ...(hiddenRoll ? [hiddenRoll] : []),
+          `时长：${UI.bHours}小时${UI.rec ? `（今日推荐·${REC_TIER[UI.rec.tier].nm}）` : ''}`,
+          `地点：${finalPlace}${UI.pmOn || hasPremCp ? '（💎全程高级包场，绝不撞见熟人，结算保底A评且好感额外加成）' : ''}`,
+          ...(pmAddNames.length ? [`包场加项：${pmAddNames.join('、')}`] : []),
+          ...(UI.bCar ? [`迎送载具：${UI.bCar}${isMirrorCar && UI.bMirSpot ? '｜魔镜停靠点：' + UI.bMirSpot : ''}`] : []),
+          `对我的称呼：${UI.bCall.trim() || '按她当前性格与阶位自然称呼'}`,
+          `指定服装：${outfitDesc}`,
+          `希望她做的事（侍奉/玩法）：${actNames.length ? actNames.join('、') : '自然亲密相处'}`,
+          ...(UI.cpSel ? [`使用优惠券：${UI.cpSel}`] : []),
+          ...(UI.rec ? [`推荐条件：${UI.rec.cond}`] : []),
+          `（我在龙脉手机按下了【立即预约】，我们按约会面。）`
+        ];
+        return { txt: lines.join('\n'), tgtNames, finalPlace, actNames };
+      };
+      previewReceipt(st, buildReceipt, { total, isCel, B, R, prem: !!(UI.pmOn || hasPremCp) });
+    };
+  }
+
+  function previewReceipt(st, buildFn, meta) {
+    UI.view = 'preview';
+    let cur = buildFn(), peek = false;
+    const oid = 'ZM-' + String(Date.now()).slice(-6);
+    const showTxt = () => peek ? cur.txt : cur.txt.replace(/<抽取>[\s\S]*?<\/抽取>/, '🎲 随机结果已封存，见面揭晓');
+
+    const renderPv = () => {
+      const body = `<div class="receipt"><div class="receipt-hd"><strong>🎫 龙脉电子回执</strong><span>单号 ${oid}</span></div>
+        <pre id="pvPre" style="margin:0;border:none;padding:0;background:transparent">${esc(showTxt())}</pre></div>
+        ${(meta.B || meta.R) ? `<div class="qf"><button class="btn sub" id="pvPeek">${peek ? '🙈 收起偷看' : '👀 偷看对象'}</button><button class="btn sub" id="pvReroll">🎲 重新抽取</button></div>` : ''}
+        <div class="actions"><button class="btn sub" id="pvFill">✍️ 放进输入框</button><button class="btn main" id="pvSend">💘 发送订单</button></div>`;
+      page('电子预约回执', '确认后将自动扣费并同步至酒馆对话', body, { back: () => { UI.view = 'book'; render(); } });
+      if (meta.B || meta.R) {
+        document.getElementById('pvPeek').onclick = () => { peek = !peek; renderPv(); };
+        document.getElementById('pvReroll').onclick = () => { cur = buildFn(); renderPv(); toast('🎲 已重新抽取'); };
+      }
+      const commitOrder = (fill) => {
+        const ord = { who: cur.tgtNames, hours: UI.bHours, place: cur.finalPlace, outfit: UI.oMode === 'mix' ? '6部位自由混搭' : UI.oSel, acts: cur.actNames, prem: meta.prem, stealth: UI.cpSel.includes('隐匿'), invite: meta.isCel };
+        const lns = [`订单：${JSON.stringify(ord)}`, `地点：${cur.finalPlace}`];
+        if (!meta.R) lns.push(`同行：${cur.tgtNames.join('、')}`);
+        if (meta.total > 0 && st.钱包 !== '∞') lns.push(`钱包：-${meta.total}（${meta.isCel ? '天朝私宴筹备' : '龙脉密约下单'}）`);
+        if (UI.cpSel) lns.push(`优惠券-：${UI.cpSel}`);
+        if (UI.rec) {
+          const rk = UI.rec.k;
+          patchExt(vv => { if (vv.zm_daily_rec && vv.zm_daily_rec.items[rk]) vv.zm_daily_rec.items[rk].used = true; });
+          const tr = REC_TIER[UI.rec.tier];
+          if (tr && tr.bounty) lns.push(`钱包：+${tr.bounty}（${tr.nm}预付赏金）`);
+          if (tr && tr.xp) lns.push(`经验：${tr.xp}`);
+        }
+        window.zmLedger(lns);
+        checkAchieve(st, 'first_order');
+        showStamp(UI.rec && UI.rec.tier === '高' ? '🎯 高危赏金单 · LOCKED' : '💗 订单成立 · DISPATCHED', !!(UI.rec && UI.rec.tier === '高'));
+        UI.view = 'home'; UI.nav = 'home';
+        window.zmSendChat(cur.txt, !fill);
+      };
+      document.getElementById('pvFill').onclick = () => commitOrder(true);
+      document.getElementById('pvSend').onclick = () => commitOrder(false);
+    };
+    renderPv();
+  }
+
+  /* ==================== 4. 💬 聊天（私聊 / 群聊 / 朋友圈） ==================== */
+  function smsListView(st) {
+    const sms = window.zmSmsData();
+    const mom = window.zmMomData ? window.zmMomData() : { posts: [], busyRefresh: false, busyPostId: '' };
+    const tabs = `<div class="tabs">
+      <button class="btn ${UI.smsTab === 'dm' ? 'main' : 'sub'}" data-smst="dm">💬 私聊</button>
+      <button class="btn ${UI.smsTab === 'grp' ? 'main' : 'sub'}" data-smst="grp">📡 群聊</button>
+      <button class="btn ${UI.smsTab === 'mom' ? 'main' : 'sub'}" data-smst="mom">🌸 朋友圈</button>
+    </div>`;
+    let body = '';
+    if (UI.smsTab === 'grp') {
+      const gd = window.zmGrpData();
+      body = E.GROUPS_DEF.map(g => {
+        const last = (gd.msgs[g.id] || []).slice(-1)[0];
+        return `<div class="th" data-gid="${esc(g.id)}"><div class="av" style="background:linear-gradient(135deg,#ff5f8f,#b08fe9)">📡</div>
+          <div class="tx"><b>${esc(g.name)}</b><div>${last ? esc(last.from + ': ' + last.text) : esc(g.desc)}</div></div>
+          <span class="tag">${g.members.length}人</span></div>`;
+      }).join('');
+    } else if (UI.smsTab === 'mom') {
+      const meName = (window.zmUser ? window.zmUser() : '我') || '我';
+      const cfg = window.zmSmsCfg ? window.zmSmsCfg() : { source: 'follow', model: '' };
+      const apiTag = cfg.source === 'follow' ? '跟随主API' : (cfg.model ? `副API·${cfg.model}` : '独立副API');
+      const posts = (mom.posts || []).filter(p => {
+        if (UI.momFilt === 'mine') return !!p.isMe;
+        if (UI.momFilt === 'known') return !p.isMe && st.角色[p.author] && st.角色[p.author].已认识;
+        return true;
+      });
+      const composeHtml = UI.momCompose ? `<div class="mom-compose">
+        <textarea id="momText" placeholder="分享此刻的东京见闻、约会心情或日常…发布后好友们会自动来点赞评论"></textarea>
+        <input id="momLoc" placeholder="📍 定位（留空默认：${esc(st.地点 || '东京2050')}）">
+        <input id="momPhoto" placeholder="📷 配图画面文字描述（选填，例如：雨夜落地窗外的浮空神州霓虹）">
+        <div class="ops" style="display:flex;gap:6px">
+          <button class="btn sub sm" id="momCancel" style="flex:1">取消</button>
+          <button class="btn main sm" id="momSubmit" style="flex:2" ${mom.busyPostId ? 'disabled' : ''}>🚀 发布动态</button>
+        </div>
+      </div>` : '';
+      const cardsHtml = posts.length ? posts.map(p => {
+        const isMe = !!p.isMe;
+        const c = !isMe ? (st.角色[p.author] || null) : null;
+        const d = !isMe ? (E.CHAR_MAP[p.author] || {}) : {};
+        const liked = Array.isArray(p.likes) && p.likes.includes('__ME__');
+        const lkNames = (p.likes || []).map(x => x === '__ME__' ? meName : x);
+        const cmts = p.comments || [];
+        const isBusy = mom.busyPostId === p.id;
+        const av = isMe
+          ? `<div class="av" style="background:linear-gradient(135deg,#f5b942,#ff5f8f)">🐉</div>`
+          : avHtml(p.author, `data-mgirl="${esc(p.author)}"`);
+        const metaTag = isMe
+          ? '<span class="tag">纯血至尊</span>'
+          : (c ? `<span class="tag">${esc(c.阶位 || '')}</span>${c.已认识 ? `<span class="tag">♥${c.好感}</span>` : ''}` : '');
+        const subTxt = isMe ? esc(p.time || '') : `${d.series ? esc(d.series) + ' · ' : ''}${esc(p.time || '')}`;
+        const boxShow = lkNames.length || cmts.length || isBusy;
+        return `<div class="mom-post ${isMe ? 'me' : ''}">
+          <div class="mom-hd">${av}
+            <div class="mmeta">
+              <div class="mnm" ${!isMe && c ? `data-mgirl="${esc(p.author)}"` : ''}>${esc(isMe ? meName : p.author)} ${metaTag}</div>
+              <div class="msub">${subTxt}</div>
+            </div>
+            <button class="mom-del" data-mdel="${esc(p.id)}" title="删除动态">✕</button>
+          </div>
+          <div class="mom-txt">${esc(p.text)}</div>
+          ${p.photo ? `<div class="mom-photo"><i>📷</i><span>${esc(p.photo)}</span></div>` : ''}
+          ${p.loc ? `<div class="mom-loc">📍 ${esc(p.loc)}</div>` : ''}
+          <div class="mom-ops">
+            <button class="btn sub sm ${liked ? 'liked' : ''}" data-mlike="${esc(p.id)}">${liked ? '❤️ 已赞' : '🤍 赞'}${lkNames.length ? ' ' + lkNames.length : ''}</button>
+            <button class="btn sub sm" data-mcmt="${esc(p.id)}">💬 评论${cmts.length ? ' ' + cmts.length : ''}</button>
+            ${!isMe && c ? `<button class="btn sub sm" data-mchat="${esc(p.author)}">✉️ 私聊</button>` : ''}
+          </div>
+          ${boxShow ? `<div class="mom-box">
+            ${lkNames.length ? `<div class="mom-likes">❤️ ${esc(lkNames.join('、'))}</div>` : ''}
+            ${cmts.map(cm => {
+              const w = cm.isMe || cm.who === '__ME__' ? meName : cm.who;
+              const rto = cm.replyTo ? (cm.replyTo === '__ME__' ? meName : cm.replyTo) : '';
+              return `<div class="mom-cmt"><b>${esc(w)}</b>${rto ? `<span class="rto">回复</span><b>${esc(rto)}</b>` : ''}：${esc(cm.text)}</div>`;
+            }).join('')}
+            ${isBusy ? `<div class="mom-busy">💬 好友们正在输入回复……</div>` : ''}
+          </div>` : ''}
+          ${UI.momReplyId === p.id ? `<div class="mom-inp">
+            <input id="momCmtInp" placeholder="写一句评论，发送后她会回复你…">
+            <button class="btn main sm" id="momCmtSend" data-mpid="${esc(p.id)}" ${isBusy ? 'disabled' : ''}>发送</button>
+          </div>` : ''}
+        </div>`;
+      }).join('') : `<div class="empty">${UI.momFilt === 'all' ? '朋友圈还是空的～点上方「✨ 刷新3条动态」看看东京少女们今天发了什么，或点「✍️ 发朋友圈」晒一条！' : '该筛选下暂无动态'}</div>`;
+
+      body = `<div class="mom-bar">
+        <button class="btn main sm" id="momRefBtn" style="flex:1.4" ${mom.busyRefresh ? 'disabled' : ''}>${mom.busyRefresh ? '⏳ 刷新动态中…' : '✨ 刷新3条动态'}</button>
+        <button class="btn sub sm" id="momNewBtn" style="flex:1">${UI.momCompose ? '✕ 收起编辑' : '✍️ 发朋友圈'}</button>
+      </div>
+      <div class="chips" style="align-items:center;margin-bottom:8px">
+        ${[['all', '✨ 全部'], ['known', '💛 已结识'], ['mine', '📝 我的']].map(([k, l]) => `<button class="chip ${UI.momFilt === k ? 'on' : ''}" data-mfilt="${k}" style="min-height:28px;font-size:12px;padding:2px 10px">${l}</button>`).join('')}
+        <button class="btn sub sm" id="momApiBtn" style="margin-left:auto;min-height:26px;font-size:11px;padding:0 8px">⚙️ ${esc(apiTag)}</button>
+      </div>
+      ${composeHtml}${cardsHtml}`;
+    } else {
+      const ppl = Object.keys(st.角色).filter(n => {
+        const d = E.CHAR_MAP[n] || {};
+        if (UI.smsQ) return n.includes(UI.smsQ) || (d.series || '').includes(UI.smsQ);
+        return st.角色[n].已认识 || (sms.threads[n] && sms.threads[n].length);
+      }).sort((a, b) => (sms.unread[b] || 0) - (sms.unread[a] || 0) || st.角色[b].好感 - st.角色[a].好感);
+      body = `<div class="searchbar"><input id="smsQ" value="${esc(UI.smsQ)}" placeholder="🔍 搜索全137名角色发私聊…"><button class="btn main sm" id="smsRandBtn">✨ 来信</button></div>`
+        + (ppl.length ? ppl.map(n => {
+          const c = st.角色[n] || {}, last = (sms.threads[n] || []).slice(-1)[0], un = sms.unread[n] || 0;
+          return `<div class="th" data-chat="${esc(n)}">${avHtml(n)}<div class="tx"><b>${esc(n)} <small style="font-weight:400;color:#b48a9b">${esc(c.阶位)}</small></b>
+            <div>${last ? esc((last.from === 'me' ? '我: ' : '') + last.text) : '点击开启加密私聊'}</div></div>${un ? `<span class="bd">${un}</span>` : `<small style="color:#ff5f8f;font-weight:700">♥${c.好感}</small>`}</div>`;
+        }).join('') : '<div class="empty">暂无私聊记录，可在上方搜索 137 名角色发起私聊。</div>');
+    }
+    page('💬 聊天', '私聊 · 城区群聊 · 朋友圈', tabs + body, { right: '<button class="icon-btn" id="goSmsSet" title="AI接口设置">⚙️</button>' });
+    document.getElementById('goSmsSet').onclick = () => { UI.setBack = 'sms'; UI.view = 'smsset'; render(); };
+    $v.querySelectorAll('[data-smst]').forEach(b => b.onclick = () => { UI.smsTab = b.dataset.smst; render(); });
+    const sq = document.getElementById('smsQ'); if (sq) sq.oninput = e => { UI.smsQ = e.target.value.trim(); render(); const i = document.getElementById('smsQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+    const sr = document.getElementById('smsRandBtn'); if (sr) sr.onclick = async () => { toast('📡 正在接通随机私聊…'); const r = await window.zmSmsAuto(); if (!r.ok) toast(r.err || '失败'); };
+    $v.querySelectorAll('[data-chat]').forEach(el => el.onclick = () => { UI.chatWith = el.dataset.chat; window.zmSmsRead(UI.chatWith); UI.view = 'chat'; render(); });
+    $v.querySelectorAll('[data-gid]').forEach(el => el.onclick = () => { UI.grpWith = el.dataset.gid; UI.view = 'grp'; render(); });
+
+    // 朋友圈事件绑定
+    const mr = document.getElementById('momRefBtn');
+    if (mr) mr.onclick = async () => {
+      if (UI.momFilt === 'mine') UI.momFilt = 'all';
+      toast('🌸 正在用 AI 刷新朋友圈动态…');
+      const r = await window.zmMomRefresh(UI.momFilt === 'known' ? 'known' : 'mix');
+      if (r && r.ok) toast(`🌸 刷出 ${r.count} 条新动态！`);
+      else toast('⚠️ 刷新失败：' + ((r && r.err) || '请检查 AI 接口设置'));
+      render();
+    };
+    const mn = document.getElementById('momNewBtn');
+    if (mn) mn.onclick = () => { UI.momCompose = !UI.momCompose; render(); };
+    const mc = document.getElementById('momCancel');
+    if (mc) mc.onclick = () => { UI.momCompose = false; render(); };
+    const msub = document.getElementById('momSubmit');
+    if (msub) msub.onclick = async () => {
+      const txt = (document.getElementById('momText').value || '').trim();
+      if (!txt) return toast('先写点内容再发布吧');
+      const loc = (document.getElementById('momLoc').value || '').trim();
+      const photo = (document.getElementById('momPhoto').value || '').trim();
+      UI.momCompose = false;
+      toast('🚀 动态已发布，正在等好友们来围观…');
+      const r = await window.zmMomPost(txt, loc, photo);
+      if (r && r.ok) toast('🌸 好友们已点赞并留言！');
+      else toast('动态已保存，但 AI 评论暂未返回：' + ((r && r.err) || ''));
+      render();
+    };
+    const mapi = document.getElementById('momApiBtn');
+    if (mapi) mapi.onclick = () => { UI.setBack = 'sms'; UI.view = 'smsset'; render(); };
+    $v.querySelectorAll('[data-mfilt]').forEach(b => b.onclick = () => { UI.momFilt = b.dataset.mfilt; render(); });
+    $v.querySelectorAll('[data-mlike]').forEach(b => b.onclick = () => { window.zmMomLike(b.dataset.mlike); render(); });
+    $v.querySelectorAll('[data-mdel]').forEach(b => b.onclick = () => { window.zmMomDel(b.dataset.mdel); toast('已删除该动态'); render(); });
+    $v.querySelectorAll('[data-mcmt]').forEach(b => b.onclick = () => {
+      const pid = b.dataset.mcmt;
+      UI.momReplyId = UI.momReplyId === pid ? '' : pid;
+      render();
+      const inp = document.getElementById('momCmtInp'); if (inp) inp.focus();
+    });
+    $v.querySelectorAll('[data-mchat]').forEach(b => b.onclick = () => {
+      const nm = b.dataset.mchat;
+      UI.chatWith = nm; window.zmSmsRead(nm); UI.view = 'chat'; render();
+    });
+    $v.querySelectorAll('[data-mgirl]').forEach(el => el.onclick = () => {
+      const nm = el.dataset.mgirl;
+      if (st.角色[nm]) { UI.girl = nm; UI.gOpen = ''; UI.view = 'girl'; render(); }
+    });
+    const mcs = document.getElementById('momCmtSend');
+    if (mcs) mcs.onclick = async () => {
+      const inp = document.getElementById('momCmtInp');
+      const txt = ((inp && inp.value) || '').trim();
+      if (!txt) return toast('请先输入评论内容');
+      const pid = mcs.dataset.mpid || UI.momReplyId;
+      UI.momReplyId = '';
+      toast('💬 评论已发送，等待对方回复…');
+      const r = await window.zmMomComment(pid, txt);
+      if (r && r.ok) toast('🌸 收到新回复！');
+      else toast('评论已发送，但 AI 回复失败：' + ((r && r.err) || ''));
+      render();
+    };
+    const mci = document.getElementById('momCmtInp');
+    if (mci) mci.onkeydown = e => { if (e.key === 'Enter' && mcs) mcs.click(); };
+  }
+
+  function chatThreadView(st) {
+    const n = UI.chatWith, c = st.角色[n] || {}, sms = window.zmSmsData(), list = sms.threads[n] || [], pend = sms.pending === n;
+    const msgs = list.map(m => {
+      if (m.from === 'me') return `<div class="smrow me"><div class="bb me tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div>`;
+      return `<div class="smrow her">${avHtml(n)}<div class="bb her tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div>`;
+    }).join('') || `<div class="empty">已接通 ${esc(n)} 的龙脉加密频段</div>`;
+
+    const body = `<div class="msgs" id="msgBox">${msgs}${pend ? `<div class="typing">${esc(n)} 正在输入……</div>` : ''}</div>
+      <div style="padding:6px 12px;display:flex;gap:6px;border-top:1px dashed rgba(255,150,180,.25)">
+        <button class="btn sub sm" id="cRed">🧧 发¥500红包</button>
+        <button class="btn sub sm" id="cBook">💘 点她约会</button>
+        <button class="btn sub sm" id="cHer">✨ 让她发一条</button>
+        <button class="btn sub sm" id="cProf">档案</button>
+      </div>
+      <div class="sendrow"><input id="cInp" placeholder="输入加密私信…"><button class="btn main sm" id="cSend" ${pend ? 'disabled' : ''}>发送</button></div>`;
+    page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}`, body, { smsBody: true, back: () => { UI.view = 'sms'; UI.nav = 'sms'; render(); } });
+    const mb = document.getElementById('msgBox'); if (mb) mb.scrollTop = mb.scrollHeight;
+    document.getElementById('cSend').onclick = () => { const i = document.getElementById('cInp'), v = (i.value || '').trim(); if (!v) return; i.value = ''; window.zmSmsReply(n, v); };
+    document.getElementById('cInp').onkeydown = e => { if (e.key === 'Enter') document.getElementById('cSend').click(); };
+    document.getElementById('cHer').onclick = async () => { const r = await window.zmSmsAuto(n); if (!r.ok) toast(r.err || '生成失败'); };
+    document.getElementById('cProf').onclick = () => { UI.girl = n; UI.view = 'girl'; render(); };
+    document.getElementById('cRed').onclick = () => {
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < 500) return toast('余额不足¥500');
+      window.zmLedger([`钱包：-500（龙脉红包发给${n}）`, `${n}：好感+2`]);
+      window.zmSmsReply(n, '🧧（给你转了 ¥500 龙脉红包）拿去买点喜欢的。');
+    };
+    document.getElementById('cBook').onclick = () => {
+      if (!lvOk(st, c.需求等级 || 1)) return toast(`🔒 需 Lv${c.需求等级} 才能预约 ${n}`);
+      resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render();
+    };
+  }
+
+  function grpThreadView(st) {
+    const g = E.GROUPS_DEF.find(x => x.id === UI.grpWith);
+    if (!g) { UI.view = 'sms'; return render(); }
+    const list = (window.zmGrpData().msgs[g.id] || []);
+    const msgs = list.map(m => m.from === 'me'
+      ? `<div class="smrow me"><div class="bb me tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div>`
+      : `<div class="gm">${avHtml(m.from)}<div><div class="gn">${esc(m.from)}</div><div class="bb her">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div></div>`
+    ).join('') || `<div class="empty">点击右上角「✨ 刷群聊」看看 ${esc(g.name)} 大家正在聊什么！</div>`;
+    const body = `<div class="msgs" id="gBox">${msgs}</div>
+      <div class="sendrow"><input id="gInp" placeholder="在地方频道发言…"><button class="btn main sm" id="gSend">发送</button></div>`;
+    page(esc(g.name), `${g.members.length} 名地区角色在线`, body, { smsBody: true, back: () => { UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: '<button class="btn main sm" id="gGen">✨ 刷群聊</button>' });
+    const gb = document.getElementById('gBox'); if (gb) gb.scrollTop = gb.scrollHeight;
+    document.getElementById('gGen').onclick = async () => { toast('📡 群成员打字中…'); const r = await window.zmGrpGen(g.id); if (!r.ok) toast(r.err || '刷新失败'); };
+    document.getElementById('gSend').onclick = async () => { const i = document.getElementById('gInp'), v = (i.value || '').trim(); if (!v) return; i.value = ''; toast('📡 群成员接话中…'); await window.zmGrpGen(g.id, v); };
+  }
+
+  /* ==================== 5. 👥 她们 & 人物详细档案 ==================== */
+  function herView(st) {
+    const names = Object.keys(st.角色);
+    const maxJ = names.reduce((a, n) => Math.max(a, +(st.角色[n].醋意 || 0)), 0);
+    const attCnt = names.filter(n => st.角色[n].伴读).length;
+    const list = names.filter(n => {
+      const c = st.角色[n], d = E.CHAR_MAP[n] || {};
+      if (UI.herQ && !n.includes(UI.herQ) && !(d.series || '').includes(UI.herQ)) return false;
+      if (UI.herFilt === 'known') return c.已认识;
+      if (UI.herFilt === 'att') return !!c.伴读;
+      if (UI.herFilt === 'j') return (c.醋意 || 0) > 0;
+      return true;
+    }).sort((a, b) => st.角色[b].好感 - st.角色[a].好感);
+
+    const rows = list.map(n => {
+      const c = st.角色[n], pg = E.pendingGate(st, n);
+      return `<div class="pp" data-girl="${esc(n)}">${avHtml(n)}
+        <div class="tx"><div class="nm">${esc(n)}</div>
+          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}</span>${pg ? `<span class="dg">💌可突破${pg.at}</span>` : ''}${c.醋意 ? `<span class="dg">${'★'.repeat(c.醋意)}</span>` : ''}${c.伴读 ? '<span>📚伴读</span>' : ''}${c.签证 ? '<span>🛸签证</span>' : ''}</div>
+          <div class="gauge"><i style="width:${Math.min(100, c.好感)}%"></i></div>
+        </div>
+        <div class="fv">${c.好感}<small>好感</small></div><i class="go">›</i></div>`;
+    }).join('');
+
+    const body = `<div class="dgl ${maxJ >= 4 ? 'danger-hot' : ''}"><span>⚡ 醋意修罗场</span><div class="gauge d"><i style="width:${maxJ * 20}%"></i></div><b>${maxJ >= 4 ? '暗流汹涌' : maxJ >= 2 ? '略有吃醋' : '风平浪静'}</b></div>
+      <div class="searchbar"><input id="herQ" value="${esc(UI.herQ)}" placeholder="🔍 搜索137位角色…"></div>
+      <div class="fbar">${[['known', '已结识'], ['all', '全137人'], ['att', `📚 专属伴读(${attCnt})`], ['j', '⚡ 吃醋中']].map(([k, l]) => `<button class="fchip ${UI.herFilt === k ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}</div>
+      ${rows || '<div class="empty">暂无符合条件的角色</div>'}`;
+    page('👥 她们', '点击查看完整档案、羁绊与赠礼', body);
+
+    const hq = document.getElementById('herQ'); if (hq) hq.oninput = e => { UI.herQ = e.target.value.trim(); render(); const i = document.getElementById('herQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+    $v.querySelectorAll('[data-hf]').forEach(b => b.onclick = () => { UI.herFilt = b.dataset.hf; render(); });
+    $v.querySelectorAll('[data-girl]').forEach(el => el.onclick = () => { UI.girl = el.dataset.girl; UI.gOpen = ''; UI.view = 'girl'; render(); });
+  }
+
+  function girlView(st) {
+    const n = UI.girl, c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { series: '综漫', role: '', voice: '' };
+    const okLv = lvOk(st, c.需求等级 || 1);
+    const pg = E.pendingGate(st, n);
+    const brkCnt = c.突破 || 0;
+    const dayUsed = (st.每日好感 && st.每日好感[n]) || 0;
+    const capTxt = st.好感上限 > 0 ? `今日对话好感 +${dayUsed}/${st.好感上限}（送礼免限）` : '今日好感：无限制模式';
+    const gateCard = pg ? `<div class="gsec" style="border:1.5px solid rgba(255,95,143,.55);background:linear-gradient(135deg,rgba(255,95,143,.10),rgba(176,143,233,.08))">
+      <h4>💌 里程碑突破就绪：${pg.at} · ${esc(pg.title)}</h4>
+      <div class="note" style="margin:0 0 8px">${esc(pg.desc)}${pg.at < 100 ? ` · 当前好感已锁定在 ${pg.at}，完成突破剧情后晋升防线 ${pg.to} 并解锁上限至 ${E.GATES[brkCnt + 1]}` : ' · 触发满好感终极专属誓约剧情'}！</div>
+      <div class="ops" style="display:flex;gap:6px">
+        <button class="btn main sm" style="flex:1" id="gaGateGo">💌 触发 ${pg.at} 专属突破剧情</button>
+        <button class="btn sub sm" id="gaGateDone" title="剧情已演完但AI漏写标记时点此手动确认">✅ 确认突破</button>
+      </div>
+    </div>` : '';
+    const mileBar = `<div class="gsec"><h4>💗 好感里程碑（25 / 50 / 75 / 100）<small class="mu" style="margin-left:6px;font-weight:400">${capTxt}</small></h4>
+      <div class="dxr"><span class="dxn">已突破 ${brkCnt}/4</span>
+        ${E.GATE_INFO.map((g, idx) => `<span class="dx ${idx < brkCnt ? 'on' : (pg && pg.idx === idx ? 'H on' : '')}" title="${esc(g.title)}">${g.at}${idx < brkCnt ? '✓' : (pg && pg.idx === idx ? '!' : '')}</span>`).join('')}
+      </div>
+      <div class="note" style="margin-top:4px">${brkCnt >= 4 ? '✨ 已完成全部 4 阶段里程碑，彼此彻底交心！' : `下一节点：<b>${E.GATE_INFO[brkCnt].at} · ${esc(E.GATE_INFO[brkCnt].title)}</b>（${esc(E.GATE_INFO[brkCnt].desc)}）`}</div>
+    </div>`;
+
+    let giftBox = '';
+    if (UI.gOpen === 'gift') {
+      const TIERS = [{ n: '日常小心意', p: 150 }, { n: '用心挑的礼物', p: 800 }, { n: '奢华重礼', p: 3500 }];
+      giftBox = `<div class="gsec gp"><div class="chips">
+        <button class="chip ${UI.gSrc === 'bag' ? 'on' : ''}" data-gsrc="bag">从背包选（${st.背包.length}）</button>
+        <button class="chip ${UI.gSrc === 'custom' ? 'on' : ''}" data-gsrc="custom">自己写一件</button></div>
+        ${UI.gSrc === 'bag'
+          ? (st.背包.length ? `<div class="chips">${st.背包.map((it, k) => `<button class="chip ${UI.gBag === k ? 'on' : ''}" data-gbag="${k}">${esc(it)}</button>`).join('')}</div>` : '<div class="note">背包暂无礼物，可去「行囊 → 🛍交易 → 🎁心动盲盒」抽取或切到“自己写一件”。</div>')
+          : `<div class="chips">${TIERS.map((t, i) => `<button class="chip ${UI.gTier === i ? 'on' : ''}" data-gtier="${i}">${t.n} ¥${t.p}</button>`).join('')}</div>
+             <textarea id="gTxt" rows="2" placeholder="描述你送给她的礼物…">${esc(UI.gText)}</textarea>`}
+        <input id="gSay" value="${esc(UI.gSay)}" placeholder="想对她说的话（可选）" style="margin-top:6px">
+        <div class="actions"><button class="btn sub" id="gFill">✍️ 放进输入框</button><button class="btn main" id="gSend">💝 送给${esc(n)}</button></div></div>`;
+    }
+
+    const body = `<div class="gh">${avHtml(n)}
+        <div class="tx"><div class="nm">${esc(n)} <span class="tag">${esc(d.series)}</span></div>
+          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}·${esc(E.STAGE_LABEL[c.阶段] || '')}</span>${c.醋意 ? `<span class="dg">醋意${'★'.repeat(c.醋意)}</span>` : ''}</div>
+          <div class="gauge"><i style="width:${Math.min(100, c.好感)}%"></i></div>
+        </div>
+        <div class="fv">${c.好感}<small>好感</small></div>
+      </div>
+      <div class="gact">
+        <button class="btn main" id="gaBook" ${okLv ? '' : 'disabled'}>${okLv ? (c.阶位 === '纯血天朝' ? '📜 呈递拜帖' : '💗 指名约会') : `🔒 需Lv${c.需求等级}`}</button>
+        <button class="btn sub" id="gaSms">💬 私聊</button>
+        <button class="btn sub" id="gaGift">🎁 送礼</button>
+      </div>
+      ${giftBox}
+      ${gateCard}
+      ${mileBar}
+      <div class="gsec"><h4>📖 人物档案与人设</h4>
+        <div class="ln"><b>身份关系：</b>${esc(c.关系)} · <b>常驻地点：</b>${esc(c.位置)}</div>
+        <div class="ln"><b>性格口癖：</b>${esc(d.voice)}</div>
+        <div class="ops" style="display:flex;gap:6px;margin-top:8px">
+          <button class="btn sub sm" style="flex:1" id="gaAtt">${c.伴读 ? '解除专属伴读' : '📚 任命为专属伴读'}</button>
+          <button class="btn sub sm" style="flex:1" id="gaVisa">${c.签证 ? '收回神州签证' : '🛸 批复浮空神州签证'}</button>
+        </div>
+      </div>`;
+
+    page(esc(n), `${esc(c.阶位)} · ${esc(c.位置)}`, body, { back: () => { UI.view = UI.nav; render(); } });
+
+    document.getElementById('gaBook').onclick = () => { resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render(); };
+    document.getElementById('gaSms').onclick = () => { UI.chatWith = n; window.zmSmsRead(n); UI.view = 'chat'; render(); };
+    document.getElementById('gaGift').onclick = () => { UI.gOpen = UI.gOpen === 'gift' ? '' : 'gift'; render(); };
+    document.getElementById('gaAtt').onclick = () => { window.zmLedger([c.伴读 ? `伴读-：${n}` : `伴读+：${n}`]); toast(c.伴读 ? '已解除伴读' : `已任命 ${n} 为专属伴读`); };
+    document.getElementById('gaVisa').onclick = () => { window.zmLedger([c.签证 ? `签证-：${n}` : `签证+：${n}`, !c.签证 ? `${n}：好感+10（免限）` : ''].filter(Boolean)); toast(c.签证 ? '已收回签证' : `🛸 已为 ${n} 批复浮空神州签证（好感+10）`); };
+    if (pg) {
+      document.getElementById('gaGateGo').onclick = () => {
+        const msg = `【好感里程碑突破 · ${n}（${pg.at}·${pg.title}）】\n对象档案：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}｜常驻：${c.位置}｜当前防线${c.阶段}·好感${c.好感}）\n性格口癖：${d.voice}\n剧情方向：${pg.prompt}\n（请围绕以上设定自由发挥一段细腻、贴合人设的专属突破剧情；演完后在正文末尾输出 <里程碑完成 对象="${n}" 节点="${pg.at}"/> 并在 <状态更新> 写“突破：${n}”。）`;
+        askSheet(msg, `💌 触发 ${n} · ${pg.at} 突破剧情`);
+      };
+      document.getElementById('gaGateDone').onclick = () => {
+        window.zmLedger([`突破：${n}`]);
+        showStamp(`💞 ${n} · ${pg.at}突破完成`, true);
+        render();
+      };
+    }
+
+    if (UI.gOpen === 'gift') {
+      $v.querySelectorAll('[data-gsrc]').forEach(b => b.onclick = () => { UI.gSrc = b.dataset.gsrc; render(); });
+      $v.querySelectorAll('[data-gbag]').forEach(b => b.onclick = () => { UI.gBag = +b.dataset.gbag; render(); });
+      $v.querySelectorAll('[data-gtier]').forEach(b => b.onclick = () => { UI.gTier = +b.dataset.gtier; render(); });
+      const doGift = (fill) => {
+        const say = (document.getElementById('gSay') && document.getElementById('gSay').value || '').trim();
+        let gName = '', fav = 4, lns = [];
+        if (UI.gSrc === 'bag') {
+          if (UI.gBag < 0 || !st.背包[UI.gBag]) return toast('请先选一件背包里的礼物');
+          gName = st.背包[UI.gBag];
+          fav = /SSR/.test(gName) ? 14 : /SR/.test(gName) ? 8 : /R/.test(gName) ? 5 : 3;
+          lns = [`礼物-：${gName}`, `${n}：好感+${fav}（免限）`, `${n}：醋意-1`];
+        } else {
+          const txt = (document.getElementById('gTxt') && document.getElementById('gTxt').value || '').trim();
+          if (!txt) return toast('请写下礼物内容');
+          const pr = [150, 800, 3500][UI.gTier] || 800;
+          if (st.钱包 !== '∞' && (+st.钱包 || 0) < pr) return toast('余额不足');
+          gName = txt; fav = [3, 6, 12][UI.gTier] || 6;
+          lns = [`钱包：-${pr}（买礼物送给${n}）`, `${n}：好感+${fav}（免限）`, `${n}：醋意-1`];
+        }
+        UI.gOpen = ''; UI.gBag = -1; UI.gText = ''; UI.gSay = '';
+        const msg = `【赠送礼物】我把「${gName}」送给了${n}${say ? `，对她说：“${say}”` : ''}。`;
+        askSheet(msg, `💝 送给 ${n}`, () => window.zmLedger(lns));
+        if (fill) { window.zmLedger(lns); window.zmSendChat(msg, false); const a = document.getElementById('lr-ask'); if (a) a.remove(); }
+      };
+      document.getElementById('gSend').onclick = () => doGift(false);
+      document.getElementById('gFill').onclick = () => doGift(true);
+    }
+  }
+
+  /* ==================== 6. 🎒 行囊（极简3页签：资产 / 背包 / 交易） ==================== */
+  function bagView(st) {
+    const A = assetD(), v = extV();
+    const aucs = Array.isArray(v.zm_auc) ? v.zm_auc : [];
+    const rpItems = Array.isArray(st.剧情物品) ? st.剧情物品 : [];
+    const oddItems = Array.isArray(st.奇物) ? st.奇物 : [];
+    const giftItems = Array.isArray(st.背包) ? st.背包 : [];
+    const custEst = Array.isArray(st.自定义不动产) ? st.自定义不动产 : [];
+    const custProps = custEst.filter(x => x.type !== '车');
+    const custVehs = custEst.filter(x => x.type === '车');
+    const totalHouses = A.houses.length + custProps.length;
+    const totalCars = A.cars.length + custVehs.length;
+    const totalItems = rpItems.length + giftItems.length + oddItems.length;
+
+    if (!['asset', 'bag', 'trade'].includes(UI.bagSeg)) UI.bagSeg = 'bag';
+    const SEG = [
+      ['asset', '🏡 资产', totalHouses + totalCars],
+      ['bag', '🎒 背包', totalItems + st.优惠券.length],
+      ['trade', '🛍 交易', aucs.length]
+    ];
+    let main = '';
+
+    /* ----- TAB 1: 🏡 资产（纯不动产：8大区房产 + 6类载具 + RP自定义登记） ----- */
+    if (UI.bagSeg === 'asset') {
+      const ef = UI.estateFilt || 'all';
+      const subBar = `<div class="sysprof"><b>🏡 龙脉不动产总览</b>房产与产业 ${totalHouses} 处（含7大城区+浮空神州预设）｜ 载具 ${totalCars} 辆（跑车/长轿/直升机/浮空车/游艇/宇宙飞船）<br><small style="opacity:.75">支持直接置业，也支持 RP 剧情中口胡置业（AI 写「不动产+：名称」或「载具+：名称」，或点下方手动登记）</small></div>
+      <div style="margin-bottom:8px"><button class="btn sub sm" id="estAddBtn">${UI.estAddOpen ? '收起登记' : '+ ✍️ 登记自定义不动产 / 载具（RP口胡购入）'}</button></div>
+      ${UI.estAddOpen ? `<div class="usebox" style="margin-bottom:10px">
+        <div class="chips" style="margin-bottom:6px">
+          <button type="button" class="chip ${UI.estAddType !== '车' ? 'on' : ''}" data-estt="房">🏛️ 房产 / 商业街 / 领地</button>
+          <button type="button" class="chip ${UI.estAddType === '车' ? 'on' : ''}" data-estt="车">🛸 载具 / 游艇 / 飞船</button>
+        </div>
+        <input id="estName" placeholder="${UI.estAddType === '车' ? '载具名称（例：浮空神州私人星梭 / 暗金定制超跑）' : '不动产名称（例：银座一整条商业街 / 鸣神山顶温泉酒店）'}" style="margin-bottom:6px">
+        <input id="estDesc" placeholder="一句话特色或用途（可选，例：整条街归我名下，顶层设秘密行宫）" style="margin-bottom:6px">
+        <div class="ops"><button class="btn sub sm" id="estCan">取消</button><button class="btn main sm" id="estSave">✅ 记入名下资产</button></div>
+      </div>` : ''}
+      <div class="chips" style="margin-bottom:8px">
+        <button class="chip ${ef === 'all' ? 'on' : ''}" data-ef="all">全部不动产</button>
+        <button class="chip ${ef === 'house' ? 'on' : ''}" data-ef="house">🏠 房产与产业 (${totalHouses})</button>
+        <button class="chip ${ef === 'car' ? 'on' : ''}" data-ef="car">🚗 载具与车库 (${totalCars})</button>
+      </div>`;
+
+      const custPropCards = custProps.map(cp => `<div class="acard owned"><div class="ahd"><div class="anm">🏛️ ${esc(cp.name)}</div><div class="aprice">✨ RP自置</div></div>
+        <div class="tags" style="margin-top:4px"><span class="tag">自定义不动产 · 预约可选主场</span></div>
+        <div class="adesc">${esc(cp.desc || '你在剧情中亲手置办的专属产业，可在预约页直接选作约会主场。')}</div>
+        <div class="ops"><button class="btn main sm" data-openhouse="${esc(cp.name)}">🏠 进入据点互动</button><button class="btn sub sm" data-delest="${esc(cp.name)}" data-delestt="房">移除</button></div></div>`).join('');
+      const custVehCards = custVehs.map(cv => `<div class="acard owned"><div class="ahd"><div class="anm">🛸 ${esc(cv.name)}</div><div class="aprice">✨ RP自置</div></div>
+        <div class="tags" style="margin-top:4px"><span class="tag">自定义载具 · 预约可选出行</span></div>
+        <div class="adesc">${esc(cv.desc || '你在剧情中置办的专属座驾，可在预约页直接勾选同行。')}</div>
+        <div class="ops"><button class="btn sub sm" data-delest="${esc(cv.name)}" data-delestt="车">移除</button></div></div>`).join('');
+
+      const houseHtml = (ef === 'all' || ef === 'house') ? `<div class="vgh">🏠 全域私宅房产（已拥 ${totalHouses} 处 · 预设 ${A.houses.length}/${E.HOUSES_DEF.length}${custProps.length ? ' + 自置 ' + custProps.length : ''}）</div>` + custPropCards + E.HOUSES_DEF.map(h => {
+        const own = A.houses.includes(h.id);
+        return `<div class="acard ${own ? 'owned' : ''}"><div class="ahd"><div class="anm">${h.icon} ${esc(h.id)} <small class="mu">可住${h.cap}人</small></div><div class="aprice">${own ? '✅ 已拥有' : '¥' + fmtMoney(h.price)}</div></div>
+          <div class="tags" style="margin-top:4px"><span class="tag">${esc(h.district || '')}</span><span class="tag">${esc(h.tag)}</span></div><div class="adesc">${esc(h.desc)}</div>
+          ${own ? `<div class="ops"><button class="btn main sm" data-openhouse="${esc(h.id)}">🏠 进入私宅互动</button></div>` : `<button class="btn main sm" data-buyhouse="${esc(h.id)}">购置私宅</button>`}</div>`;
+      }).join('') : '';
+
+      const carHtml = (ef === 'all' || ef === 'car') ? `<div class="vgh">🚗 私人载具库（已拥 ${totalCars} 辆 · 预设 ${A.cars.length}/${E.CARS_DEF.length}${custVehs.length ? ' + 自置 ' + custVehs.length : ''}）</div>` + custVehCards + E.CARS_DEF.map(c => {
+        const own = A.cars.includes(c.id);
+        return `<div class="acard ${own ? 'owned' : ''}"><div class="ahd"><div class="anm">${c.icon} ${esc(c.id)} <small class="mu">限乘${c.cap}人</small></div><div class="aprice">${own ? '✅ 已拥有' : '¥' + fmtMoney(c.price)}</div></div>
+          <div class="tags" style="margin-top:4px"><span class="tag">${esc(c.kind || '载具')}</span><span class="tag">${esc(c.tag)}</span></div><div class="adesc">${esc(c.desc)}</div>
+          ${own ? '' : `<button class="btn main sm" data-buycar="${esc(c.id)}">购买${esc(c.kind || '载具')}</button>`}</div>`;
+      }).join('') : '';
+
+      main = subBar + houseHtml + carHtml;
+
+    /* ----- TAB 2: 🎒 背包（📦 统一物品栏[剧情/礼物/奇物/纪念品] + 🎟 特权券） ----- */
+    } else if (UI.bagSeg === 'bag') {
+      const btabs = [
+        ['items', `📦 物品 (${totalItems})`],
+        ['cp', `🎟 特权券 (${st.优惠券.length})`]
+      ];
+      let pane = '';
+      if (UI.bagSub === 'cp') {
+        pane = `<div class="item">${st.优惠券.length ? st.优惠券.map((cp, k) => {
+          const ci = cpInfo(cp);
+          const actBtn = ci.g === 'gacha'
+            ? `<button class="btn main sm" data-gogacha="1">🎰 去抽</button>`
+            : (ci.g === 'date' || ci.g === 'form'
+              ? `<button class="btn main sm" data-usecp="${k}">使用</button>`
+              : '<span class="tag2">自动/下单用</span>');
+          return `<div class="rowi"><div class="ri2"><span style="font-size:18px">${ci.i}</span><span class="nmx">${esc(cp)}<br><small>${esc(ci.d)}</small></span>${actBtn}</div></div>`;
+        }).join('') : '<div class="empty">暂无特权券，可去「🛍 交易 → 每日商店」购买、每日签到或完成高评分约会领取！</div>'}</div>`;
+      } else {
+        const itf = ['all', 'rp', 'gift', 'odd'].includes(UI.itemFilt) ? UI.itemFilt : 'all';
+        const known = Object.keys(st.角色).filter(x => st.角色[x].已认识).slice(0, 14);
+        const rows = [];
+
+        if (itf === 'all' || itf === 'rp') {
+          rpItems.forEach((it, k) => {
+            rows.push(`<div class="rowi"><div class="ri2">
+              <span class="rar S">剧情</span><span class="nmx">${esc(it)}</span>
+              <button class="btn sub sm" data-userp="${k}">✨ 用</button>
+              <button class="btn main sm" data-aucrp="${k}">🕶️ 卖</button>
+              <button class="btn sub sm" data-delrp="${k}" title="移除">✕</button>
+            </div></div>`);
+          });
+        }
+        if (itf === 'all' || itf === 'gift') {
+          giftItems.forEach((g, k) => {
+            const rm = g.match(/（(SSR|SR|R|N)）/), r = rm ? rm[1] : '';
+            const chooser = UI.gsK === k ? `<div class="usebox"><label>送给谁：</label><div class="chips">${known.map(nm => `<button class="chip ${UI.gsTo === nm ? 'on' : ''}" data-gst="${esc(nm)}">${esc(nm)}</button>`).join('')}</div>
+              <div class="ops"><button class="btn sub sm" id="gsCan">取消</button><button class="btn main sm" id="gsOk" ${UI.gsTo ? '' : 'disabled'}>💝 送给${esc(UI.gsTo || '…')}</button></div></div>` : '';
+            rows.push(`<div class="rowi"><div class="ri2">
+              ${r ? `<span class="rg ${r}">${r}</span>` : '<span class="rar B">礼物</span>'}<span class="nmx">${esc(g)}</span>
+              <button class="btn sub sm" data-gs="${k}">💝 送人</button>
+              <button class="btn main sm" data-aucgf="${k}">🕶️ 卖</button>
+            </div>${chooser}</div>`);
+          });
+        }
+        if (itf === 'all' || itf === 'odd') {
+          oddItems.forEach((it, k) => {
+            rows.push(`<div class="rowi"><div class="ri2">
+              <span class="rar A">奇物</span><span class="nmx">${esc(it)}</span>
+              <button class="btn sub sm" data-usest="${k}">✨ 用</button>
+              <button class="btn main sm" data-aucst="${k}">🕶️ 卖</button>
+            </div></div>`);
+          });
+        }
+
+        const fchips = [
+          ['all', `全部 (${totalItems})`],
+          ['rp', `剧情 (${rpItems.length})`],
+          ['gift', `礼物 (${giftItems.length})`],
+          ['odd', `奇物 (${oddItems.length})`]
+        ];
+        pane = `<div class="note" style="margin:0 0 8px">RP 剧情物品、盲盒礼物与商店奇物统一收在这里；点「🕶️ 卖」可直接挂到「🛍 交易 → 地下寄售」拍卖换钱。</div>
+          <div class="chips" style="margin-bottom:8px">${fchips.map(([k, l]) => `<button class="chip ${itf === k ? 'on' : ''}" data-itf="${k}">${l}</button>`).join('')}</div>
+          <div style="margin-bottom:8px"><button class="btn sub sm" id="manBtn">${UI.manual ? '收起补记' : '+ 📝 手动补记（RP物品 / 礼物 / 现金）'}</button></div>
+          ${UI.manual ? `<div class="usebox" style="margin-bottom:10px"><div class="chips" style="margin-bottom:6px">
+            <button class="chip ${UI.manual === '物' ? 'on' : ''}" data-mk="物">📦 RP物品</button>
+            <button class="chip ${UI.manual === '礼' ? 'on' : ''}" data-mk="礼">🎁 礼物</button>
+            <button class="chip ${UI.manual === '钱' ? 'on' : ''}" data-mk="钱">💰 金额</button></div>
+            ${UI.manual === '钱' ? `<div class="row" style="gap:6px"><input id="mAmt" type="number" placeholder="正数加钱/负数扣钱"><input id="mNote" placeholder="备注"></div>` : `<input id="mName" placeholder="${UI.manual === '物' ? 'RP剧情物品名称（可附估价，例：星见雅的刀穗（估价¥8000））' : '礼物名称'}">`}
+            <div class="ops" style="margin-top:6px"><button class="btn sub sm" id="mCan">取消</button><button class="btn main sm" id="mOk">存入</button></div></div>` : ''}
+          <div class="item">${rows.length ? rows.join('') : '<div class="empty">这个分类下还没有物品。<br>可在 RP 中获得，或去「🛍 交易」逛逛商店与心动盲盒！</div>'}</div>`;
+      }
+      main = `<div class="fbar">${btabs.map(([k, l]) => `<button class="fchip ${(UI.bagSub === 'cp' ? 'cp' : 'items') === k ? 'on' : ''}" data-bsub="${k}">${l}</button>`).join('')}</div>${pane}`;
+
+    /* ----- TAB 3: 🛍 交易（🛒 每日商店 / 🎁 心动盲盒 / 🕶️ 地下寄售） ----- */
+    } else {
+      const ttabs = [
+        ['shop', '🛒 每日商店'],
+        ['gacha', '🎁 心动盲盒'],
+        ['auc', `🕶️ 地下寄售${aucs.length ? ` (${aucs.length})` : ''}`]
+      ];
+      let pane = '';
+      const cfg = window.zmSmsCfg ? window.zmSmsCfg() : { source: 'follow', model: '' };
+      const apiLabel = cfg.source === 'follow' ? '跟随酒馆主API' : `独立副API（${cfg.model || '未填模型'}）`;
+      if (UI.tradeTab === 'gacha') {
+        const pity = +(v.zm_pity || 0), freeExt = +(v.zm_free_pull || 0);
+        const freeCpList = st.优惠券.filter(x => /盲盒单抽|免费盲盒/.test(x));
+        const free = freeExt + freeCpList.length;
+        const nN = giftItems.filter(g => /（N）/.test(g)).length, nR = giftItems.filter(g => /（R）/.test(g)).length;
+        const busyG = UI.aiBusy === 'gacha', busyM = UI.aiBusy === 'mix';
+        pane = `<div class="item gbx"><div class="nm2">🎰 心动盲盒<small>单抽 ¥300 ｜ 十连 ¥2,700</small></div>
+            <div class="chips" style="margin:6px 0 4px;align-items:center">
+              <button class="chip ${!UI.gachaAI ? 'on' : ''}" data-gai="0">⚡ 本地秒抽</button>
+              <button class="chip ${UI.gachaAI ? 'on' : ''}" data-gai="1">✨ AI 口胡出货</button>
+              <button class="linkbtn" id="goAiSetG" style="margin-left:auto;font-size:11px">⚙️ ${esc(apiLabel)}</button>
+            </div>
+            <div class="pity">已抽 ${pity}/50 必出SSR${free ? ` ｜ 免费抽×${free}` : ''} · ${UI.gachaAI ? '✨ AI将结合当前东京剧情现编脑洞礼物（失败自动回退本地）' : '抽到的礼物自动存入「🎒 背包 → 物品」'}</div>
+            <div class="ops" style="margin-top:8px"><button class="btn main" id="g1" ${busyG ? 'disabled' : ''}>${busyG ? '✨ AI 捏造中…' : '单抽 ¥300'}</button><button class="btn main" id="g10" ${busyG ? 'disabled' : ''}>${busyG ? '⏳ 请稍候…' : '十连 ¥2,700'}</button>${free > 0 ? `<button class="btn sub" id="gfree" ${busyG ? 'disabled' : ''}>免费抽(${free})</button>` : ''}</div>
+            <div class="gacha" id="gres">${UI.gres}</div>
+            ${UI.gres ? `<div style="margin-top:6px;text-align:right"><button class="linkbtn" id="goGiftBag">🎒 去背包查看并送人 ›</button></div>` : ''}</div>
+          <div class="item gbx"><div class="nm2">🔮 礼物合成<small>3件同级 → 进阶翻牌（22%大成功跳级！${UI.gachaAI ? ' · ✨AI融合炼成' : ''}）</small></div>
+            <div class="ops"><button class="btn main sm" id="mixN" ${nN >= 3 && !busyM ? '' : 'disabled'}>${busyM ? '✨ AI 炼成中…' : `N×3 合成（有${nN}件）`}</button><button class="btn main sm" id="mixR" ${nR >= 3 && !busyM ? '' : 'disabled'}>${busyM ? '⏳ 请稍候…' : `R×3 合成（有${nR}件）`}</button></div>
+            <div class="gacha">${UI.mres}</div></div>`;
+      } else if (UI.tradeTab === 'auc') {
+        pane = `<div class="note" style="margin:0 0 8px">🕶️ <b>东京地下二手秘密拍卖</b>：把背包里的物品、礼物或奇物匿名挂网竞拍，成交价通常为原价 <b>1.6×～3.2×</b>！</div>`
+          + (aucs.length ? aucs.map((it, idx) => `<div class="item auc-war"><div class="nm2"><span>🕶️</span>${esc(it.name)}<b style="margin-left:auto;color:#d97706">¥${fmtMoney(it.bid)}</b></div>
+            <div class="note" style="margin:-2px 0 6px"><span class="live-dot"></span>实时出价中 · 原估价 ¥${fmtMoney(it.base)}</div>
+            <div class="lr-auc-log">${(it.logs || []).map(l => `<div><b>${esc(l.who)}</b>：${esc(l.msg)}</div>`).join('')}</div>
+            <div class="ops"><button class="btn sub sm" data-aucbump="${idx}">⚡ 刷新竞价</button><button class="btn main sm" data-aucclaim="${idx}">💰 结拍收款 ¥${fmtMoney(it.bid)}</button></div></div>`).join('') : '<div class="empty">暂无寄售物品。去「🎒 背包 → 物品」对任意藏品点「🕶️ 卖」即可上架！</div>');
+      } else {
+        const D = ensureDailyShop(st);
+        const busyO = UI.aiBusy === 'odd', busyB = UI.aiBusy === 'bag';
+        const cpCards = D.items.map((x, i) => {
+          const ci = cpInfo(x.n), sold = (D.bought || []).includes(i);
+          return `<div class="item ${x.prem ? 'prem' : ''}"><div class="nm2"><span style="font-size:19px">${ci.i}</span>${esc(x.n)}<b style="margin-left:auto;color:#ff5f8f">¥${fmtMoney(x.p)}</b></div>
+            <div class="note" style="margin:-4px 0 8px">${esc(ci.d)}</div>
+            <div class="ops"><button class="btn ${sold ? 'sub' : 'main'}" data-buycp="${i}" ${sold ? 'disabled' : ''}>${sold ? '已买下' : '买下进背包'}</button></div></div>`;
+        }).join('');
+        const oddCards = (D.odd || []).map((x, i) => {
+          const sold = (D.oddBought || []).includes(i);
+          return `<div class="item"><div class="nm2"><span style="font-size:19px">✨</span>${esc(x.n)}${x.ai ? '<span class="tag" style="margin-left:4px">AI口胡</span>' : ''}<small class="mu">${esc(x.c)}·${esc(x.k)}</small><b style="margin-left:auto;color:#ff5f8f">¥${fmtMoney(x.p)}</b></div>
+            <div class="note" style="margin:-4px 0 8px">${esc(x.e)}</div>
+            <div class="ops"><button class="btn ${sold ? 'sub' : 'main'}" data-buyodd="${i}" ${sold ? 'disabled' : ''}>${sold ? '已买下' : '买下进物品'}</button></div></div>`;
+        }).join('');
+        const B = D.bag;
+        const bagCard = `<div class="item"><div class="nm2"><span style="font-size:19px">🎒</span>神秘盲袋${B && B.ai ? '<span class="tag" style="margin-left:4px">AI口胡</span>' : ''}<b style="margin-left:auto;color:#ff5f8f">¥1,000</b></div>
+          <div class="note" style="margin:-4px 0 8px">每日限拆1次，开出的趣味/脑洞奇物自动进入「🎒 背包 → 物品」！可选本地秒拆或让 AI 现编。</div>
+          ${B ? `<div class="gacha"><div class="gcard flip"><div class="gin"><div class="gf">?</div><div class="gb ${B.k === '稀有' ? 'SSR' : B.k === '普通' ? 'R' : 'N'}"><span>${esc(B.k)}<small>${esc(B.n)}</small></span></div></div></div></div><div class="note">✨ ${esc(B.n)}：${esc(B.e)}（估价 ¥${fmtMoney(B.val)}）</div>` : ''}
+          <div class="ops">${B
+            ? '<button class="btn sub" disabled>今天已拆过</button>'
+            : `<button class="btn main" id="buyBag" ${busyB ? 'disabled' : ''}>⚡ ¥1,000 秒拆</button><button class="btn sub" id="buyBagAI" ${busyB ? 'disabled' : ''}>${busyB ? '✨ AI 现编中…' : '✨ ¥1,000 AI 拆袋'}</button>`}</div></div>`;
+        pane = `<div class="note" style="margin:0 0 8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>每天刷新特权券与趣味奇物；奇物与盲袋支持 AI 口胡现编。</span><button class="linkbtn" id="goAiSetS" style="margin-left:auto;font-size:11px">⚙️ ${esc(apiLabel)}</button></div>
+          ${cpCards}
+          <div class="vgh" style="display:flex;align-items:center;justify-content:space-between"><span>✨ 今日奇物（使用时摇命运判定）</span><button class="btn main sm" id="aiGenOdd" ${busyO ? 'disabled' : ''}>${busyO ? '✨ AI 进货中…' : '✨ AI 脑洞进货'}</button></div>
+          ${oddCards}${bagCard}`;
+      }
+      main = `<div class="fbar">${ttabs.map(([k, l]) => `<button class="fchip ${(UI.tradeTab || 'shop') === k ? 'on' : ''}" data-ttab="${k}">${l}</button>`).join('')}</div>${pane}`;
+    }
+
+    page('🎒 龙脉行囊', `余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, `<div class="seg">${SEG.map(([k, l, n]) => `<button data-seg="${k}" class="${UI.bagSeg === k ? 'on' : ''}">${l}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>${main}`);
+
+    $v.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { UI.bagSeg = b.dataset.seg; UI.gsK = -1; render(); });
+    $v.querySelectorAll('[data-bsub]').forEach(b => b.onclick = () => { UI.bagSub = b.dataset.bsub; UI.gsK = -1; render(); });
+    $v.querySelectorAll('[data-itf]').forEach(b => b.onclick = () => { UI.itemFilt = b.dataset.itf; UI.gsK = -1; render(); });
+    $v.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { UI.tradeTab = b.dataset.ttab; render(); });
+    $v.querySelectorAll('[data-gai]').forEach(b => b.onclick = () => { UI.gachaAI = b.dataset.gai === '1'; render(); });
+    $v.querySelectorAll('[data-gogacha]').forEach(b => b.onclick = () => { UI.bagSeg = 'trade'; UI.tradeTab = 'gacha'; render(); });
+    const goAiS = document.getElementById('goAiSetS'); if (goAiS) goAiS.onclick = () => { UI.setBack = 'bag'; UI.view = 'smsset'; render(); };
+    const goAiG = document.getElementById('goAiSetG'); if (goAiG) goAiG.onclick = () => { UI.setBack = 'bag'; UI.view = 'smsset'; render(); };
+    const ggb = document.getElementById('goGiftBag'); if (ggb) ggb.onclick = () => { UI.bagSeg = 'bag'; UI.bagSub = 'items'; UI.itemFilt = 'gift'; render(); };
+
+    // 资产绑定（8大区私宅 + 6类载具 + 自定义口胡不动产）
+    $v.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { UI.estateFilt = b.dataset.ef; render(); });
+    const estBtn = document.getElementById('estAddBtn'); if (estBtn) estBtn.onclick = () => { UI.estAddOpen = !UI.estAddOpen; render(); };
+    $v.querySelectorAll('[data-estt]').forEach(b => b.onclick = () => { UI.estAddType = b.dataset.estt; render(); });
+    const estCan = document.getElementById('estCan'); if (estCan) estCan.onclick = () => { UI.estAddOpen = false; render(); };
+    const estSave = document.getElementById('estSave'); if (estSave) estSave.onclick = () => {
+      const nm = (document.getElementById('estName') && document.getElementById('estName').value || '').trim();
+      const ds = (document.getElementById('estDesc') && document.getElementById('estDesc').value || '').trim();
+      if (!nm) return toast('请填写不动产或载具名称');
+      const key = UI.estAddType === '车' ? '载具+' : '不动产+';
+      window.zmLedger([`${key}：${nm}${ds ? '｜' + ds : ''}`]);
+      if (UI.estAddType === '车') checkAchieve(st, 'first_car'); else checkAchieve(st, 'first_house');
+      UI.estAddOpen = false; showStamp(`${UI.estAddType === '车' ? '🛸' : '🏛️'} 资产入库`, true); render();
+    };
+    $v.querySelectorAll('[data-delest]').forEach(b => b.onclick = () => {
+      const nm = b.dataset.delest, tp = b.dataset.delestt;
+      window.zmLedger([`${tp === '车' ? '载具-' : '不动产-'}：${nm}`]);
+      toast(`已移除「${nm}」`); render();
+    });
+    $v.querySelectorAll('[data-buycar]').forEach(b => b.onclick = () => {
+      const c = E.CARS_DEF.find(x => x.id === b.dataset.buycar); if (!c) return;
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < c.price) return toast(`⚠️ 余额不足（需 ¥${fmtMoney(c.price)}）`);
+      patchExt(vv => { const a = vv.zm_assets || { cars: [], houses: [], keys: {} }; if (!a.cars.includes(c.id)) a.cars.push(c.id); vv.zm_assets = a; });
+      window.zmLedger([`钱包：-${c.price}（购入${c.kind || '载具'}：${c.id}）`]);
+      checkAchieve(st, 'first_car'); if (c.mirror || c.id.includes('魔镜')) checkAchieve(st, 'mirror_car');
+      showStamp(`${c.icon} 提车成功 · ${c.kind || '载具'}`, true); render();
+    });
+    $v.querySelectorAll('[data-buyhouse]').forEach(b => b.onclick = () => {
+      const h = E.HOUSES_DEF.find(x => x.id === b.dataset.buyhouse); if (!h) return;
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < h.price) return toast(`⚠️ 余额不足（需 ¥${fmtMoney(h.price)}）`);
+      patchExt(vv => { const a = vv.zm_assets || { cars: [], houses: [], keys: {} }; if (!a.houses.includes(h.id)) a.houses.push(h.id); vv.zm_assets = a; });
+      window.zmLedger([`钱包：-${h.price}（置业：${h.id}）`]);
+      checkAchieve(st, 'first_house'); if (h.id.includes('浮空神州')) checkAchieve(st, 'celestial_palace');
+      showStamp(`🏠 置业成功`, true); render();
+    });
+    $v.querySelectorAll('[data-openhouse]').forEach(b => b.onclick = () => { UI.houseId = b.dataset.openhouse; UI.view = 'house'; render(); });
+
+    // 商店绑定
+    $v.querySelectorAll('[data-buycp]').forEach(b => b.onclick = () => {
+      const D = ensureDailyShop(st), i = +b.dataset.buycp, x = D.items[i]; if (!x) return;
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < x.p) return toast('⚠️ 余额不足');
+      patchExt(vv => { if (vv.zm_daily_shop) vv.zm_daily_shop.bought = (vv.zm_daily_shop.bought || []).concat([i]); });
+      window.zmLedger([`钱包：-${x.p}（商店购入${x.n}）`, `优惠券+：${x.n}`]);
+      toast(`🛍 已购入「${x.n}」，放入背包→特权券`); render();
+    });
+    $v.querySelectorAll('[data-buyodd]').forEach(b => b.onclick = () => {
+      const D = ensureDailyShop(st), i = +b.dataset.buyodd, x = D.odd[i]; if (!x) return;
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < x.p) return toast('⚠️ 余额不足');
+      patchExt(vv => { if (vv.zm_daily_shop) vv.zm_daily_shop.oddBought = (vv.zm_daily_shop.oddBought || []).concat([i]); });
+      window.zmLedger([`钱包：-${x.p}（今日奇物：${x.n}）`, `奇物+：${x.n}（${x.e}）`]);
+      if (x.ai) checkAchieve(st, 'ai_curio');
+      toast(`✨ 已购入「${x.n}」，放入背包→物品`); render();
+    });
+    const aiOddBtn = document.getElementById('aiGenOdd');
+    if (aiOddBtn) aiOddBtn.onclick = async () => {
+      if (UI.aiBusy) return;
+      if (typeof window.zmAiGenOdds !== 'function') return toast('⚠️ 当前环境不支持 AI 进货');
+      UI.aiBusy = 'odd'; render();
+      const r = await window.zmAiGenOdds();
+      UI.aiBusy = '';
+      if (r && r.ok && Array.isArray(r.items) && r.items.length) {
+        ensureDailyShop(st);
+        patchExt(vv => { if (vv.zm_daily_shop) { vv.zm_daily_shop.odd = r.items; vv.zm_daily_shop.oddBought = []; } });
+        showStamp('✨ AI 奇物上架', true);
+        toast(`✨ AI 已现编 ${r.items.length} 件脑洞奇物上架！`);
+      } else {
+        toast(`⚠️ AI 进货失败（${(r && r.err) || '未知错误'}），保持本地货架`);
+      }
+      render();
+    };
+    const openMysteryBag = async (useAI) => {
+      if (UI.aiBusy) return;
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < 1000) return toast('⚠️ 余额不足 ¥1,000');
+      const r = Math.random(), k = r < 0.14 ? '稀有' : r < 0.5 ? '普通' : '整活';
+      let item = null, usedAI = false;
+      if (useAI && typeof window.zmAiGenBag === 'function') {
+        UI.aiBusy = 'bag'; render();
+        const ar = await window.zmAiGenBag(k);
+        UI.aiBusy = '';
+        if (ar && ar.ok && ar.item) { item = ar.item; usedAI = true; }
+        else toast(`⚠️ AI 拆袋失败（${(ar && ar.err) || '未知错误'}），自动回退本地池`);
+      }
+      if (!item) {
+        const it = pick(E.BAG_LOCAL[k]);
+        const val = k === '稀有' ? rnd(3000, 6000) : k === '普通' ? rnd(600, 1200) : rnd(150, 400);
+        item = { k, n: it[0], e: it[1], val, ai: false };
+      }
+      ensureDailyShop(st);
+      patchExt(vv => { if (vv.zm_daily_shop) vv.zm_daily_shop.bag = item; });
+      window.zmLedger([`钱包：-1000（${usedAI ? 'AI脑洞' : ''}拆开神秘盲袋）`, `奇物+：${item.n}（${item.e}）`]);
+      if (usedAI) checkAchieve(st, 'ai_curio');
+      if (k === '稀有') showStamp('✨ 稀有奇物 · JACKPOT', true);
+      toast(`🎒 ${usedAI ? 'AI现编' : ''}拆出[${k}] ${item.n}，已放入背包→物品！`);
+      render();
+    };
+    const bb = document.getElementById('buyBag'); if (bb) bb.onclick = () => openMysteryBag(false);
+    const bbAI = document.getElementById('buyBagAI'); if (bbAI) bbAI.onclick = () => openMysteryBag(true);
+
+    // 盲盒抽奖 + 合成（支持本地秒抽 / AI口胡出货 + 自动兜底）
+    const doPull = async (cnt, isFree) => {
+      if (UI.aiBusy) return;
+      const cost = isFree ? 0 : (cnt === 10 ? 2700 : 300);
+      if (cost && st.钱包 !== '∞' && (+st.钱包 || 0) < cost) return toast('⚠️ 余额不足');
+      let pity = +(extV().zm_pity || 0), totalPulls = +(extV().zm_pulls || 0);
+      const rarities = [];
+      for (let i = 0; i < cnt; i++) {
+        pity++; totalPulls++;
+        let g = 'N'; const r = Math.random();
+        if (pity >= 50 || r < 0.04) { g = 'SSR'; pity = 0; } else if (r < 0.20) g = 'SR'; else if (r < 0.52) g = 'R';
+        rarities.push(g);
+      }
+      let res = null, usedAI = false;
+      if (UI.gachaAI && typeof window.zmAiGenGacha === 'function') {
+        UI.aiBusy = 'gacha'; render();
+        const ar = await window.zmAiGenGacha(rarities);
+        UI.aiBusy = '';
+        if (ar && ar.ok && Array.isArray(ar.items) && ar.items.length === rarities.length) {
+          res = ar.items; usedAI = ar.items.some(x => x.ai);
+        } else {
+          toast(`⚠️ AI 口胡出货失败（${(ar && ar.err) || '未知错误'}），已自动回退本地池`);
+        }
+      }
+      if (!res) res = rarities.map(g => ({ g, nm: pick(E.GIFT_POOL[g]), ai: false }));
+
+      const freeExt = +(extV().zm_free_pull || 0);
+      const useCouponName = (isFree && freeExt <= 0) ? (st.优惠券.find(x => /盲盒单抽|免费盲盒/.test(x)) || '') : '';
+      patchExt(vv => {
+        vv.zm_pity = pity; vv.zm_pulls = totalPulls;
+        if (isFree && freeExt > 0) vv.zm_free_pull = Math.max(0, (+vv.zm_free_pull || 0) - 1);
+      });
+      UI.gres = res.map(x => `<div class="gcard flip"><div class="gin"><div class="gf">?</div><div class="gb ${x.g}"><span>${x.ai ? '✨' : ''}${x.g}<small>${esc(x.short || x.nm)}</small></span></div></div></div>`).join('');
+      const lns = res.map(x => `礼物+：${x.nm}（${x.g}）`);
+      if (useCouponName) lns.unshift(`优惠券-：${useCouponName}`);
+      if (cost) lns.unshift(`钱包：-${cost}（心动盲盒${cnt}连${usedAI ? '·AI口胡' : ''}）`);
+      window.zmLedger(lns);
+      if (totalPulls >= 10) checkAchieve(st, 'gacha_10');
+      if (usedAI) checkAchieve(st, 'ai_curio');
+      if (res.some(x => x.g === 'SSR')) showStamp('✨ SSR 金光出货！', true);
+      else if (usedAI) toast(`✨ AI 已现场捏造 ${cnt} 件脑洞礼物存入背包！`);
+      render();
+    };
+    const g1 = document.getElementById('g1'); if (g1) g1.onclick = () => doPull(1, false);
+    const g10 = document.getElementById('g10'); if (g10) g10.onclick = () => doPull(10, false);
+    const gf = document.getElementById('gfree'); if (gf) gf.onclick = () => doPull(1, true);
+    const doMix = async (fromG, toG, bigG) => {
+      if (UI.aiBusy) return;
+      const items = giftItems.filter(g => g.includes(`（${fromG}）`)).slice(0, 3);
+      if (items.length < 3) return;
+      const big = Math.random() < 0.22;
+      const outG = big ? bigG : toG;
+      let nm = '', shortNm = '', usedAI = false;
+      if (UI.gachaAI && typeof window.zmAiGenGacha === 'function') {
+        UI.aiBusy = 'mix'; render();
+        const ar = await window.zmAiGenGacha([outG], items);
+        UI.aiBusy = '';
+        if (ar && ar.ok && ar.items && ar.items[0] && ar.items[0].nm) {
+          nm = ar.items[0].nm; shortNm = ar.items[0].short || nm; usedAI = !!ar.items[0].ai;
+        } else {
+          toast(`⚠️ AI 融合失败（${(ar && ar.err) || '未知错误'}），自动回退本地合成`);
+        }
+      }
+      if (!nm) { nm = pick(E.GIFT_POOL[outG]); shortNm = nm; }
+      UI.mres = `<div class="gcard flip"><div class="gin"><div class="gf">?</div><div class="gb ${outG}"><span>${big ? '✨大成功 ' : ''}${usedAI ? 'AI·' : ''}${outG}<small>${esc(shortNm)}</small></span></div></div></div>`;
+      window.zmLedger([...items.map(x => `礼物-：${x}`), `礼物+：${nm}（${outG}）`]);
+      if (usedAI) checkAchieve(st, 'ai_curio');
+      toast(big ? `✨ 合成大成功！跳级获得 [${outG}] ${nm}！` : `🔮 ${usedAI ? 'AI融合' : ''}合成成功：获得 [${outG}] ${nm}`);
+      render();
+    };
+    const mn = document.getElementById('mixN'); if (mn) mn.onclick = () => doMix('N', 'R', 'SR');
+    const mr = document.getElementById('mixR'); if (mr) mr.onclick = () => doMix('R', 'SR', 'SSR');
+
+    // 背包物品统一操作（送礼 / 使用 / 寄售 / 删除 / 手动补记 / 优惠券）
+    $v.querySelectorAll('[data-gs]').forEach(b => b.onclick = () => { UI.gsK = UI.gsK === +b.dataset.gs ? -1 : +b.dataset.gs; UI.gsTo = ''; render(); });
+    $v.querySelectorAll('[data-gst]').forEach(b => b.onclick = () => { UI.gsTo = b.dataset.gst; render(); });
+    const gsc = document.getElementById('gsCan'); if (gsc) gsc.onclick = () => { UI.gsK = -1; render(); };
+    const gso = document.getElementById('gsOk'); if (gso) gso.onclick = () => {
+      const g = giftItems[UI.gsK], n = UI.gsTo; if (!g || !n) return;
+      const fav = /SSR/.test(g) ? 14 : /SR/.test(g) ? 8 : /R/.test(g) ? 5 : 3;
+      UI.gsK = -1; UI.gsTo = '';
+      askSheet(`【赠送礼物】我把「${g}」送给了${n}。`, `💝 送给 ${n}`, () => window.zmLedger([`礼物-：${g}`, `${n}：好感+${fav}（免限）`]));
+    };
+
+    const listAuc = (name, base) => {
+      const mul = 1.6 + Math.random() * 1.4, bid = Math.round(base * mul / 50) * 50;
+      const item = { id: 'a' + Date.now(), name, base, bid, logs: [{ who: '东京暗网神秘买家', msg: `起拍即加价至 ¥${fmtMoney(bid)}！` }] };
+      patchExt(vv => { vv.zm_auc = (Array.isArray(vv.zm_auc) ? vv.zm_auc : []).concat([item]); });
+      UI.bagSeg = 'trade'; UI.tradeTab = 'auc'; toast(`🕶️ 「${name}」已匿名上架地下寄售！`); render();
+    };
+    $v.querySelectorAll('[data-userp]').forEach(b => b.onclick = () => {
+      const it = rpItems[+b.dataset.userp]; if (!it) return;
+      askSheet(`【使用物品】我拿出随身收着的「${it}」并在当下情境中使用或展示。`, '📦 使用物品');
+    });
+    $v.querySelectorAll('[data-delrp]').forEach(b => b.onclick = () => {
+      const it = rpItems[+b.dataset.delrp]; if (!it) return;
+      window.zmLedger([`物品-：${it}`]);
+      toast(`已移除「${it.split('（')[0]}」`); render();
+    });
+    $v.querySelectorAll('[data-aucrp]').forEach(b => b.onclick = () => {
+      const it = rpItems[+b.dataset.aucrp]; if (!it) return;
+      const vm = it.match(/[¥￥]\s*([0-9,，]+)/);
+      const base = vm ? (parseInt(vm[1].replace(/[,，]/g, ''), 10) || 1000) : 1000;
+      window.zmLedger([`物品-：${it}`]);
+      listAuc(it.split('（')[0], base);
+    });
+    $v.querySelectorAll('[data-aucgf]').forEach(b => b.onclick = () => {
+      const g = giftItems[+b.dataset.aucgf]; if (!g) return;
+      const base = /SSR/.test(g) ? 4500 : /SR/.test(g) ? 1500 : /R/.test(g) ? 500 : 200;
+      window.zmLedger([`礼物-：${g}`]);
+      listAuc(g.split('（')[0], base);
+    });
+    $v.querySelectorAll('[data-usest]').forEach(b => b.onclick = () => {
+      const it = oddItems[+b.dataset.usest]; if (!it) return;
+      const r = Math.random();
+      const fate = r < 0.12 ? '💥 小意外（效果略微走偏，制造出让人脸红心跳的小插曲）' : r < 0.4 ? '✨ 命运大成功（效果翻倍，极大拉近气氛与好感！）' : '✅ 正常生效';
+      askSheet(`【使用奇物】我拿出了「${it}」。\n🎲 命运判定：${fate}\n（请按道具说明与命运判定写出自然有趣的互动场面）`, '✨ 使用奇物');
+    });
+    $v.querySelectorAll('[data-aucst]').forEach(b => b.onclick = () => {
+      const it = oddItems[+b.dataset.aucst]; if (!it) return;
+      window.zmLedger([`奇物-：${it}`]);
+      listAuc(it.split('（')[0], 900);
+    });
+    $v.querySelectorAll('[data-aucbump]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.aucbump;
+      patchExt(vv => {
+        const it = (vv.zm_auc || [])[i]; if (!it) return;
+        const add = Math.round(it.base * (0.25 + Math.random() * 0.55) / 50) * 50;
+        it.bid += add;
+        it.logs.push({ who: pick(['银座匿名收藏家', '秋叶原神豪', '群玉阁特派买手', '重樱秘宝商']), msg: `再次加价 +¥${fmtMoney(add)} → ¥${fmtMoney(it.bid)}！` });
+      });
+      render();
+    });
+    $v.querySelectorAll('[data-aucclaim]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.aucclaim, it = (extV().zm_auc || [])[i]; if (!it) return;
+      patchExt(vv => { vv.zm_auc.splice(i, 1); });
+      window.zmLedger([`钱包：+${it.bid}（地下寄售成交：${it.name}）`]);
+      floatMoney(it.bid, '寄售成交'); render();
+    });
+    const mb = document.getElementById('manBtn'); if (mb) mb.onclick = () => { UI.manual = UI.manual ? '' : '物'; render(); };
+    $v.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { UI.manual = b.dataset.mk; render(); });
+    const mc = document.getElementById('mCan'); if (mc) mc.onclick = () => { UI.manual = ''; render(); };
+    const mo = document.getElementById('mOk'); if (mo) mo.onclick = () => {
+      if (UI.manual === '钱') {
+        const a = parseInt(document.getElementById('mAmt').value, 10), nt = document.getElementById('mNote').value.trim() || '手动补记';
+        if (!a) return toast('请填写非零金额');
+        window.zmLedger([`钱包：${a > 0 ? '+' : '-'}${Math.abs(a)}（${nt}）`]);
+      } else {
+        const nm = document.getElementById('mName').value.trim(); if (!nm) return toast('请填写名称');
+        window.zmLedger([`${UI.manual === '物' ? '物品+' : '礼物+'}：${nm}`]);
+      }
+      UI.manual = ''; toast('✅ 已存入背包'); render();
+    };
+    $v.querySelectorAll('[data-usecp]').forEach(b => b.onclick = () => {
+      const cp = st.优惠券[+b.dataset.usecp]; if (!cp) return;
+      askSheet(`【使用特权券】我使用了一张「${cp}」（${cpInfo(cp).d}），请立即在当前剧情中生效！`, `🎟 使用 ${cp}`, () => {
+        const lns = [`优惠券-：${cp}`];
+        if (cp.includes('平息') || cp.includes('掩护')) lns.push('清醋意：1');
+        window.zmLedger(lns);
+      });
+    });
+  }
+
+  /* ==================== 7. 🏠 私宅据点互动页 ==================== */
+  function houseView(st) {
+    const custH = (st.自定义不动产 || []).find(x => x.name === UI.houseId);
+    const h = E.HOUSES_DEF.find(x => x.id === UI.houseId) || (custH ? { id: custH.name, icon: '🏛️', tag: '✨ RP自置不动产', desc: custH.desc || '你在剧情中亲手置办的专属产业与私人主场。' } : E.HOUSES_DEF[0]);
+    const A = assetD();
+    const ks = A.keys[h.id] || [];
+    const known = Object.keys(st.角色).filter(n => st.角色[n].已认识).sort((a, b) => st.角色[b].好感 - st.角色[a].好感);
+    const regulars = known.filter(n => ks.includes(n) || st.角色[n].伴读 || st.角色[n].好感 >= 60);
+    const body = `<div class="sysprof"><b>${h.icon} ${esc(h.id)}</b>${esc(h.desc)}<br>🔑 有钥匙 / 常来私宅的佳人（${regulars.length}人）：${regulars.length ? regulars.map(n => `<span class="hchip">💕 ${esc(n)}</span>`).join('') : '暂无（可在下方配备用钥匙，或直接邀请任意已结识角色做客）'}</div>
+      <div class="acard"><div class="anm">🏠 私宅私密日常</div><div class="adesc">回到名下私宅安全屋，与持有钥匙或高好感的她共度不受外界打扰的时光。</div>
+        <div class="ops"><button class="btn main sm" id="hHome">🏠 回家看看（私宅日常）</button><button class="btn sub sm" id="hWard">👗 私人衣帽间换装</button></div></div>
+      <div class="acard"><div class="anm">👀 邀请她来私宅做客</div><div class="adesc">邀请已结识的她来名下私宅私会，可触发「🙈 藏猫猫偷情」或「🔥 多人修罗场观摩」！</div>
+        ${known.length ? `<select id="hGuest" style="margin-bottom:8px">${known.map(n => `<option value="${esc(n)}">${esc(n)}（好感${st.角色[n].好感}）</option>`).join('')}</select>
+        <div class="ops"><button class="btn main sm" id="hHide">🙈 藏猫猫偷情</button><button class="btn sub sm" id="hShow">🔥 多人齐聚修罗场</button></div>` : '<div class="note">暂无可邀请的已结识角色</div>'}</div>
+      <div class="acard"><div class="anm">🔑 备用钥匙管理（配钥匙修罗场）</div><div class="adesc">把这套私宅的备用钥匙配给她，她会随时上门等你，撞见别人将触发高危争宠修罗场！</div>
+        <div class="chips" style="margin-top:6px">${known.slice(0, 16).map(n => `<button class="chip ${ks.includes(n) ? 'on' : ''}" data-keyg="${esc(n)}">${ks.includes(n) ? '🔑 ' : ''}${esc(n)}</button>`).join('') || '<span class="note">暂无可选角色</span>'}</div></div>`;
+    page(`${h.icon} ${esc(h.id)}`, h.tag, body, { back: () => { UI.view = 'bag'; UI.nav = 'bag'; UI.bagSeg = 'asset'; render(); } });
+    document.getElementById('hHome').onclick = () => askSheet(`【🏠 回到私宅 · 安全屋日常】\n地点：${h.id}\n常驻/有钥匙成员：${regulars.length ? regulars.join('、') : '独自回家（或偶遇恰好来访的佳人）'}\n（请写出回到私宅后的私密互动与温馨/旖旎氛围）`, '🏠 回家看看');
+    document.getElementById('hWard').onclick = () => askSheet(`【👗 私宅衣帽间 · 专属换装秀】\n地点：${h.id}私人衣帽间\n在场对象：${regulars.length ? regulars.join('、') : '今日同行的她'}\n（我挑选收藏的高定穿搭让她当面一件件试穿给我看）`, '👗 私宅换装');
+    const gVal = () => document.getElementById('hGuest') && document.getElementById('hGuest').value;
+    const hh = document.getElementById('hHide'); if (hh) hh.onclick = () => { const g = gVal(); if (g) askSheet(`【🙈 私宅做客 · 藏猫猫偷情】地点：${h.id}｜受邀客人：${g}｜屋里另有藏在衣帽间/门后偷听的佳人：${regulars.filter(x => x !== g).join('、') || '持有备用钥匙的她'}\n（请写出极致紧张感与暗处成员按性格做出的大胆小动作）`, '🙈 藏猫猫偷情'); };
+    const hs = document.getElementById('hShow'); if (hs) hs.onclick = () => { const g = gVal(); if (g) askSheet(`【🔥 私宅做客 · 多人齐聚修罗场】地点：${h.id}｜受邀客人：${g}｜在场其他佳人：${regulars.filter(x => x !== g).join('、') || '恰好拿着钥匙推门而入的她'}\n（请按各自人设写出争宠、暗中较劲与贴身拉扯的张力）`, '🔥 多人修罗场'); };
+    $v.querySelectorAll('[data-keyg]').forEach(b => b.onclick = () => {
+      const g = b.dataset.keyg;
+      patchExt(vv => { const a = vv.zm_assets || { cars: [], houses: [], keys: {} }; const arr = a.keys[h.id] || []; const ix = arr.indexOf(g); if (ix >= 0) arr.splice(ix, 1); else arr.push(g); a.keys[h.id] = arr; vv.zm_assets = a; });
+      render();
+    });
+  }
+
+  /* ==================== 8. ⚙️ 更多中心 & 子页面（地图/娱乐城/日程/成就/钱包/资料/金手指） ==================== */
+  function moreView(st) {
+    const tm = window.__zmThemeMode ? window.__zmThemeMode() : 'auto';
+    const rows = [
+      ['cal', '日程表', '答应的私约 · 添加日程 · 赴约管理'],
+      ['map', '东京全图', '7大城区 · 22子分区 · 137角色定位与传送'],
+      ['sg', '地下娱乐城 & 抽签', '老虎机 / 轮盘 / 骰子 / 21点 / 鸣神大社求签'],
+      ['ach', '成就中心', '16项隐藏成就与人民币赏金'],
+      ['wallet', '钱包明细', '查看近期每一笔人民币收支流水'],
+      ['me', '我的龙脉资料', 'Lv1～Lv5 完整权限阶梯与战绩统计'],
+      ['smsset', 'AI 接口设置', '私聊 / 群聊 / 朋友圈 / 商店与盲盒共用'],
+      ['theme', '显示模式', '当前：' + ({ auto: '跟随系统', dark: '暗夜黑金', light: '樱粉浅色' }[tm] || tm)],
+      ['cheat', '龙傲天金手指', '无限黑卡∞ · 一键满级Lv5 · 全员/全玩法解锁']
+    ];
+    const body = rows.map(([k, l, s]) => {
+      const tc = MICO_TINT[k] || ['#fff0f5', '#ff5f8f', 'rgba(255,95,143,.16)', '#ff9ec0'];
+      return `<button class="mrow" data-m="${k}"><i class="mico" style="--mc:${tc[0]};--mcf:${tc[1]};--mcd:${tc[2]};--mcfd:${tc[3]}">${SVG_IC[k] || '✨'}</i><span>${l}<small>${s}</small></span><b class="go">›</b></button>`;
+    }).join('');
+    page('⚙️ 更多功能', '综漫东京2050 · 龙脉终端 OS v3', body, { back: () => { UI.view = UI.nav; render(); } });
+    $v.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+      const k = b.dataset.m;
+      if (k === 'theme') {
+        const order = ['auto', 'dark', 'light'];
+        const nx = order[(order.indexOf(tm) + 1) % 3];
+        if (window.__zmSetTheme) window.__zmSetTheme(nx);
+        return render();
+      }
+      UI.view = k; render();
+    });
+  }
+
+  function mapView(st) {
+    const a = E.MAP_DEF.find(x => x.id === UI.mapArea) || E.MAP_DEF[0];
+    const grid = `<div class="tokyo-map-grid">${E.MAP_DEF.map((d, idx) => `<button class="d ${d.id === a.id ? 'on' : ''} ${idx === 6 ? 'wide' : ''}" data-ma="${esc(d.id)}"><i>${d.icon}</i><span>${esc(d.name)}</span><small>${d.subs.length}分区</small></button>`).join('')}</div>`;
+    const subs = a.subs.map(s => `<div class="pl"><div class="t"><span>${esc(s.name)}</span><button class="btn main sm" data-goto="${esc(a.name)}·${esc(s.name)}">🚀 前往</button></div>
+      <div class="dd">${esc(s.desc)}</div>
+      <div class="spots">${s.chars.map(cn => `<button class="chip" data-openchar="${esc(cn)}">${esc(cn)} ♥${(st.角色[cn] && st.角色[cn].好感) || 0}</button>`).join('')}</div></div>`).join('');
+    page('🗺️ 2050 东京全图', '7大城区 · 22子分区 · 137角色', grid + subs, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    $v.querySelectorAll('[data-ma]').forEach(b => b.onclick = () => { UI.mapArea = b.dataset.ma; render(); });
+    $v.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => askSheet(`我动身前往「${b.dataset.goto}」。`, '🚀 前往地点'));
+    $v.querySelectorAll('[data-openchar]').forEach(b => b.onclick = () => { UI.girl = b.dataset.openchar; UI.view = 'girl'; render(); });
+  }
+
+  /* 🎰 娱乐城 & 鸣神大社抽签（真正可玩的4+1款小游戏！） */
+  function sgView(st) {
+    const tabs = [['slot', '🍒 拉霸'], ['rou', '🎡 轮盘'], ['dice', '🎲 骰子'], ['omi', '⛩️ 神社求签']];
+    const bets = [100, 300, 1000, 3000];
+    let gameHtml = '';
+    if (UI.sgTab === 'omi') {
+      gameHtml = `<div class="casino"><div class="bal">⛩️ 鸣神大社 · 灵脉御神签（香火钱 ¥50/次）</div>
+        <div class="res">${esc(UI.sgMsg)}</div>
+        <div class="ops"><button class="btn main" id="sgPlay">🎋 摇一支御神签（¥50）</button></div></div>`;
+    } else {
+      gameHtml = `<div class="casino"><div class="bal">当前筹码余额：${st.钱包 === '∞' ? '∞ 黑卡' : '¥' + fmtMoney(st.钱包)}</div>
+        <div class="res">${esc(UI.sgMsg)}</div>
+        <div class="chips">${bets.map(bt => `<button class="chip ${UI.sgBet === bt ? 'on' : ''}" data-bet="${bt}">¥${bt}</button>`).join('')}</div>
+        <div class="ops" style="margin-top:8px">
+          ${UI.sgTab === 'slot' ? '<button class="btn main" id="sgPlay">🎰 拉动摇杆！</button>' :
+            UI.sgTab === 'rou' ? '<button class="btn main" data-pick="red">🔴 押红 (×2)</button><button class="btn sub" data-pick="blk">⚫ 押黑 (×2)</button><button class="btn main" data-pick="grn">🟢 押0 (×12)</button>' :
+            '<button class="btn main" data-pick="big">🎲 押大 11-18 (×2)</button><button class="btn sub" data-pick="sml">🎲 押小 3-10 (×2)</button>'}
+        </div>
+        <div class="log" style="margin-top:8px">${UI.sgLog.slice(0, 6).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
+    }
+    page('🎰 翡翠沙龙娱乐城', '东京暗网小游戏 · 赢钱直接入账', `<div class="tabs">${tabs.map(([k, l]) => `<button class="btn ${UI.sgTab === k ? 'main' : 'sub'}" data-sgt="${k}">${l}</button>`).join('')}</div>${gameHtml}`, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    $v.querySelectorAll('[data-sgt]').forEach(b => b.onclick = () => { UI.sgTab = b.dataset.sgt; UI.sgMsg = '祝华夏大人好运连连！'; render(); });
+    $v.querySelectorAll('[data-bet]').forEach(b => b.onclick = () => { UI.sgBet = +b.dataset.bet; render(); });
+
+    const runPlay = (choice) => {
+      if (UI.sgTab === 'omi') {
+        if (st.钱包 !== '∞' && (+st.钱包 || 0) < 50) return toast('余额不足 ¥50');
+        const list = [['大吉', '🐉 龙脉大吉！气运爆棚，今日遇佳人必得欢心（附赠 ¥300 福缘）', 250], ['中吉', '🌸 鸣神中吉：微风拂面，适合带少女逛街吃甜品', -50], ['小吉', '🍡 小吉：平淡温馨，记得买一份油豆腐或蜜瓜', -50], ['凶', '⚡ 凶签：小心修罗场撞见熟人，不过大吉大利化解即可', -50]];
+        const r = pick(list);
+        UI.sgMsg = `【${r[0]}】${r[1]}`;
+        window.zmLedger([`钱包：${r[2] >= 0 ? '+' : ''}${r[2]}（鸣神大社求签：${r[0]}）`]);
+        render(); return;
+      }
+      const bet = UI.sgBet;
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < bet) return toast('余额不足！');
+      let delta = -bet, msg = '';
+      if (UI.sgTab === 'slot') {
+        const syms = ['🍒', '🍋', '🔔', '💎', '🐉'];
+        const a = pick(syms), b = pick(syms), c = pick(syms);
+        if (a === b && b === c) { const m = a === '🐉' ? 10 : a === '💎' ? 6 : 4; delta = bet * (m - 1); msg = `${a}${b}${c} 🎉 大奖 ×${m}！净赚 ¥${fmtMoney(delta)}`; }
+        else if (a === b || b === c || a === c) { delta = Math.round(bet * 0.5); msg = `${a}${b}${c} ✨ 小奖！净赚 ¥${fmtMoney(delta)}`; }
+        else msg = `${a}${b}${c} 差一点，损失 ¥${bet}`;
+      } else if (UI.sgTab === 'rou') {
+        const n = rnd(0, 36), col = n === 0 ? 'grn' : (n % 2 === 1 ? 'red' : 'blk');
+        if (col === choice) { const m = col === 'grn' ? 12 : 2; delta = bet * (m - 1); msg = `开出 ${n}号(${col === 'grn' ? '🟢' : col === 'red' ? '🔴' : '⚫'}) 🎉 押中！净赚 ¥${fmtMoney(delta)}`; }
+        else msg = `开出 ${n}号(${col === 'grn' ? '🟢' : col === 'red' ? '🔴' : '⚫'})，未中 -¥${bet}`;
+      } else {
+        const d1 = rnd(1, 6), d2 = rnd(1, 6), d3 = rnd(1, 6), sum = d1 + d2 + d3, res = sum >= 11 ? 'big' : 'sml';
+        if (res === choice) { delta = bet; msg = `🎲 ${d1}+${d2}+${d3}=${sum}（${sum >= 11 ? '大' : '小'}）🎉 赢 +¥${fmtMoney(bet)}`; }
+        else msg = `🎲 ${d1}+${d2}+${d3}=${sum}（${sum >= 11 ? '大' : '小'}）未中 -¥${bet}`;
+      }
+      UI.sgMsg = msg; UI.sgLog.unshift(msg);
+      if (delta !== 0) { window.zmLedger([`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙娱乐城）`]); if (delta > 0) floatMoney(delta, '娱乐城'); }
+      render();
+    };
+    const sp = document.getElementById('sgPlay'); if (sp) sp.onclick = () => runPlay('');
+    $v.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => runPlay(b.dataset.pick));
+  }
+
+  function calView(st) {
+    const list = st.日程 || [];
+    const body = `<div class="gsec"><h4>📅 待赴日程（${list.filter(x => !x.done).length}）<button class="btn main sm" id="calAddBtn" style="float:right">+ 记一条</button></h4>
+      ${UI.calAdd ? `<div class="usebox" style="margin-top:10px"><input id="cWho" placeholder="角色名" style="margin-bottom:6px"><input id="cDay" placeholder="哪天（如 明天）" style="margin-bottom:6px"><input id="cSlot" placeholder="时段（如 晚上）" style="margin-bottom:6px"><input id="cPlc" placeholder="地点" style="margin-bottom:6px"><input id="cWhat" placeholder="约定内容" style="margin-bottom:6px"><div class="ops"><button class="btn sub sm" id="cCan">取消</button><button class="btn main sm" id="cSave">保存日程</button></div></div>` : ''}
+      ${list.length ? list.map((x, i) => `<div class="calit"><div><b>${esc(x.who)}</b> ${x.done ? '<span class="tag2">已赴约</span>' : ''}<small>${esc(x.day)} ${esc(x.slot)} · ${esc(x.place || '待定')} · ${esc(x.what)}</small></div>
+        ${x.done ? '' : `<span><button class="btn main sm" data-cgo="${i}">赴约</button><button class="btn sub sm" data-cdel="${i}">取消</button></span>`}</div>`).join('') : '<div class="empty">暂无约定日程，点右上角可手动记一条。</div>'}</div>`;
+    page('📅 密约日程表', '记录你答应过的所有私约', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    document.getElementById('calAddBtn').onclick = () => { UI.calAdd = !UI.calAdd; render(); };
+    const cc = document.getElementById('cCan'); if (cc) cc.onclick = () => { UI.calAdd = false; render(); };
+    const cs = document.getElementById('cSave'); if (cs) cs.onclick = () => {
+      const w = document.getElementById('cWho').value.trim(); if (!w) return toast('请填角色名');
+      window.zmLedger([`日程+：${w}｜${document.getElementById('cDay').value.trim() || st.日期}｜${document.getElementById('cSlot').value.trim() || '晚上'}｜${document.getElementById('cPlc').value.trim() || '风情街'}｜${document.getElementById('cWhat').value.trim() || '私会'}`]);
+      UI.calAdd = false; toast('📅 日程已记录');
+    };
+    $v.querySelectorAll('[data-cgo]').forEach(b => b.onclick = () => { const x = list[+b.dataset.cgo]; askSheet(`【日程·赴约】我按约前往${x.place || '约定地点'}赴${x.who}的约（${x.what}）。`, '📅 赴约', () => window.zmLedger([`赴约：${x.who}`])); });
+    $v.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { const x = list[+b.dataset.cdel]; window.zmLedger([`日程-：${x.who}`]); toast('已取消该日程'); });
+  }
+
+  function achView(st) {
+    const got = Array.isArray(extV().zm_ach) ? extV().zm_ach : [];
+    const cards = E.ACHIEVEMENTS_DEF.map(a => {
+      const ok = got.includes(a.id);
+      return `<div class="ach-card t-${a.tier} ${ok ? '' : 'lk'}"><span class="ach-tag t-${a.tier}">${a.tier} · ¥${fmtMoney(a.reward)}</span>
+        <b style="font-size:13px">${ok ? '🏆 ' : '🔒 '}${esc(a.name)}</b><small style="font-size:11px;color:#8a6a78">${esc(a.desc)}</small></div>`;
+    }).join('');
+    page('🏆 成就中心', `已解锁 ${got.length}/${E.ACHIEVEMENTS_DEF.length} 项`, `<div class="ach-grid">${cards}</div>`, { back: () => { UI.view = 'more'; render(); } });
+  }
+
+  function walletView(st) {
+    const logs = (st.收支 || []).slice().reverse();
+    const body = `<div class="hero"><div class="mv">${st.钱包 === '∞' ? '∞ 无限黑卡' : '¥' + fmtMoney(st.钱包)}</div><div class="ml">2050 人民币实时余额</div></div>
+      <div class="item">${logs.length ? logs.map(x => `<div class="rowi"><div class="ri2"><b class="${x.d >= 0 ? 'plus' : 'minus'}">${x.d >= 0 ? '+' : '-'}¥${fmtMoney(Math.abs(x.d))}</b><span class="nmx">${esc(x.why || '收支记录')}</span></div></div>`).join('') : '<div class="empty">暂无收支记录</div>'}</div>`;
+    page('💰 钱包明细', '每一笔人民币进出流水', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+  }
+
+  function meView(st) {
+    const body = `<div class="hero"><div class="mv">Lv${st.等级} · ${esc(st.称号)}</div>
+        <div class="ml">累计龙脉经验：${st.经验}${st.下一级 ? `（距 Lv${st.等级 + 1} 还差 ${Math.max(0, st.下一级 - st.经验)} XP）` : '（已登顶九天真龙）'}</div></div>
+      <div class="gsec"><h4>👑 Lv1 ～ Lv5 权限阶梯与解锁总览</h4>
+        ${E.LV_NAME.map((nm, i) => `<div class="perk ${st.等级 >= i + 1 ? 'ok' : ''}"><b>Lv${i + 1}</b> ${esc(nm)}（需 ${E.LV_XP[i]} XP）${st.等级 >= i + 1 ? ' ✅' : ''}<div class="note" style="margin:2px 0 6px">${esc(E.LV_DESC[i])}</div></div>`).join('')}
+      </div>`;
+    page('👤 我的龙脉资料', '成长路线与已解锁特权', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+  }
+
+  function smsSetView() {
+    const cfg = window.zmSmsCfg();
+    const body = `<div class="gsec"><h4>⚙️ 手机全功能 AI 接口（私聊 / 群聊 / 朋友圈 / 商店奇物 / 盲盒口胡）</h4>
+      <select id="cfgSrc" style="margin-bottom:8px">
+        <option value="follow" ${cfg.source === 'follow' ? 'selected' : ''}>跟随酒馆当前主对话 API</option>
+        <option value="deepseek" ${cfg.source === 'deepseek' ? 'selected' : ''}>独立 DeepSeek API</option>
+        <option value="custom" ${cfg.source === 'custom' ? 'selected' : ''}>自定义 OpenAI 兼容接口</option>
+      </select>
+      <div id="cfgBox" style="display:${cfg.source === 'follow' ? 'none' : 'block'}">
+        <input id="cfgUrl" value="${esc(cfg.apiUrl)}" placeholder="API Base URL" style="margin-bottom:6px">
+        <input id="cfgKey" type="password" value="${esc(cfg.apiKey)}" placeholder="API Key" style="margin-bottom:6px">
+        <input id="cfgMdl" value="${esc(cfg.model)}" placeholder="模型名（如 deepseek-chat）" style="margin-bottom:6px">
+      </div>
+      <textarea id="cfgExt" rows="2" placeholder="附加提示词（可选）" style="margin-bottom:8px">${esc(cfg.extra)}</textarea>
+      <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button></div>`;
+    page('💬 AI 接口设置', '控制私聊、群聊、朋友圈、补写状态与商店/盲盒 AI 脑洞生成', body, { back: () => { const bk = UI.setBack || 'more'; UI.setBack = 'more'; UI.view = bk; render(); } });
+    document.getElementById('cfgSrc').onchange = e => { document.getElementById('cfgBox').style.display = e.target.value === 'follow' ? 'none' : 'block'; };
+    document.getElementById('cfgSave').onclick = () => {
+      window.zmSmsSaveCfg({ source: document.getElementById('cfgSrc').value, apiUrl: document.getElementById('cfgUrl').value.trim(), apiKey: document.getElementById('cfgKey').value.trim(), model: document.getElementById('cfgMdl').value.trim(), extra: document.getElementById('cfgExt').value.trim() });
+      toast('✅ 接口设置已保存');
+    };
+  }
+
+  function cheatView(st) {
+    const ch = cheatD();
+    const curCap = typeof ch.favCap === 'number' ? ch.favCap : 10;
+    const row = (id, title, sub, on) => `<div class="sdrow"><div><b>${title}</b><small>${sub}</small></div><button class="chip ${on ? 'on' : ''}" id="${id}">${on ? '已开启' : '开启'}</button></div>`;
+    const body = `<div class="gsec"><h4>🔒 好感度限制器 & 破防卡点</h4>
+      <div class="note" style="margin:0 0 8px">防止单回合直接攻略：每名角色每天通过对话/剧情最多上涨以下上限（手机送礼与签证不占每日额度）；到 25 / 50 / 75 / 100 节点需触发突破剧情升阶。</div>
+      <div class="chips" style="margin-bottom:8px">
+        ${[[5, '5（慢热）'], [10, '10（标准）'], [20, '20（轻松）'], [0, '无限制']].map(([v, l]) => `<button class="chip ${curCap === v ? 'on' : ''}" data-fcap="${v}">${l}</button>`).join('')}
+      </div>
+      ${row('cSkipGate', '无视 25/50/75 破防卡点', '开启后好感不会卡在 25/50/75，可直接一路冲满', !!ch.skipGate)}
+    </div>
+    <div class="gsec"><h4>🔑 龙傲天模式（原版金手指开关）</h4>
+      ${row('cMoney', '无限真龙黑卡（余额 ∞）', '约会、包场、买房买车、盲盒全部免单', ch.infMoney)}
+      ${row('cLv', '一键直通满级 Lv5', '立即解锁纯血拜帖、四阶主母与多人同场', ch.maxLv)}
+      ${row('cMenu', '全服装 / 全侍奉无视等级', 'Lv1 也能立刻解锁全部 107 套整装、203 款混搭与 96 项侍奉', ch.unlockAllMenu)}
+      ${row('cAll', '全 137 名角色立即结识', '全部角色加入可私信与档案列表', ch.unlockAll)}
+    </div>
+    <div class="gsec"><h4>⚡ 一键快捷发放</h4>
+      <div class="cgrid">
+        <button class="ccard" id="cAdd1w"><b>💰 +¥10,000</b><small>发一笔小钱</small></button>
+        <button class="ccard" id="cAdd10w"><b>💎 +¥100,000</b><small>买车买房启动金</small></button>
+        <button class="ccard" id="cAddXp"><b>✨ +200 经验</b><small>快速提升龙脉等级</small></button>
+        <button class="ccard" id="cFree10"><b>🎰 +10次免费抽</b><small>心动盲盒十连畅抽</small></button>
+        <button class="ccard" id="cClearJ"><b>🕊️ 清全员醋意</b><small>平息所有修罗场</small></button>
+        <button class="ccard" id="cRepair"><b>🛠️ 补写最新楼层</b><small>AI漏写状态更新时点此</small></button>
+      </div>
+    </div>`;
+    page('🔑 金手指与节奏设置', '随时调整好感节奏，体验慢热养成或无双爽玩', body, { back: () => { UI.view = 'more'; render(); } });
+    $v.querySelectorAll('[data-fcap]').forEach(b => b.onclick = () => {
+      const v = +b.dataset.fcap;
+      window.zmCheatSave({ favCap: v });
+      toast(`🔒 每日好感上限已设为：${v === 0 ? '无限制' : '+' + v + '/天'}`);
+    });
+    document.getElementById('cSkipGate').onclick = () => window.zmCheatSave({ skipGate: !ch.skipGate });
+    document.getElementById('cMoney').onclick = () => window.zmCheatSave({ infMoney: !ch.infMoney });
+    document.getElementById('cLv').onclick = () => window.zmCheatSave({ maxLv: !ch.maxLv });
+    document.getElementById('cMenu').onclick = () => window.zmCheatSave({ unlockAllMenu: !ch.unlockAllMenu });
+    document.getElementById('cAll').onclick = () => window.zmCheatSave({ unlockAll: !ch.unlockAll });
+    document.getElementById('cAdd1w').onclick = () => { window.zmLedger(['钱包：+10000（龙傲天特拨）']); floatMoney(10000, '特拨'); };
+    document.getElementById('cAdd10w').onclick = () => { window.zmLedger(['钱包：+100000（天朝御赐经费）']); floatMoney(100000, '御赐'); };
+    document.getElementById('cAddXp').onclick = () => { window.zmLedger(['经验：200']); toast('✨ 经验 +200'); };
+    document.getElementById('cFree10').onclick = () => { patchExt(vv => { vv.zm_free_pull = (+vv.zm_free_pull || 0) + 10; }); toast('🎰 已发放 10 次免费盲盒抽！'); render(); };
+    document.getElementById('cClearJ').onclick = () => { window.zmLedger(['清醋意：1']); toast('🕊️ 全员醋意已清空'); };
+    document.getElementById('cRepair').onclick = () => window.zmRepairLast();
+  }
+
+  /* ===== 顶栏状态按钮绑定（主题/动效/收起） ===== */
+  function bindNotch() {
+    const xb = document.getElementById('xbtn');
+    if (xb && !xb._b) { xb._b = 1; xb.onclick = () => window.__ZM_close && window.__ZM_close(); }
+    const tb = document.getElementById('thbtn');
+    if (tb && !tb._b) {
+      tb._b = 1;
+      tb.onclick = () => {
+        const cur = window.__zmThemeMode ? window.__zmThemeMode() : 'auto';
+        const nx = ['auto', 'dark', 'light'][(['auto', 'dark', 'light'].indexOf(cur) + 1) % 3];
+        if (window.__zmSetTheme) window.__zmSetTheme(nx);
+        tb.innerHTML = SVG_IC['th_' + nx] || SVG_IC.th_auto;
+        toast('显示模式：' + ({ auto: '跟随系统', dark: '暗夜黑金', light: '樱粉浅色' }[nx]));
+      };
+    }
+    const ab = document.getElementById('animbtn');
+    if (ab && !ab._b) {
+      ab._b = 1;
+      ab.onclick = () => {
+        const off = document.documentElement.classList.toggle('no-anim');
+        ab.textContent = off ? '⚡' : '✨';
+        toast(off ? '⚡ 极简流畅模式' : '✨ 完整动效模式');
+      };
+    }
+  }
+
+  /* ===== 主渲染入口 ===== */
+  function render() {
+    bindNotch();
+    if (!E) { $v.innerHTML = '<div class="empty">龙脉引擎加载中……</div>'; return; }
+    const st = window.zmState();
+    autoAchieves(st);
+    const tb = document.getElementById('thbtn');
+    if (tb && window.__zmThemeMode) tb.innerHTML = SVG_IC['th_' + window.__zmThemeMode()] || SVG_IC.th_auto;
+
+    if (UI.view === 'home') homeView(st);
+    else if (UI.view === 'date') dateView(st);
+    else if (UI.view === 'book') bookView(st);
+    else if (UI.view === 'sms') smsListView(st);
+    else if (UI.view === 'chat') chatThreadView(st);
+    else if (UI.view === 'grp') grpThreadView(st);
+    else if (UI.view === 'her') herView(st);
+    else if (UI.view === 'girl') girlView(st);
+    else if (UI.view === 'bag') bagView(st);
+    else if (UI.view === 'house') houseView(st);
+    else if (UI.view === 'more') moreView(st);
+    else if (UI.view === 'map') mapView(st);
+    else if (UI.view === 'sg') sgView(st);
+    else if (UI.view === 'cal') calView(st);
+    else if (UI.view === 'ach') achView(st);
+    else if (UI.view === 'wallet') walletView(st);
+    else if (UI.view === 'me') meView(st);
+    else if (UI.view === 'smsset') smsSetView();
+    else if (UI.view === 'cheat') cheatView(st);
+    else homeView(st);
+
+    updNav(st);
+  }
+
+  window.__ZM_refresh = render;
+  render();
+})();
+"""

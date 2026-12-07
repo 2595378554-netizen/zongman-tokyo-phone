@@ -1,0 +1,12 @@
+{
+  "repo": "2595378554-netizen/zongman-tokyo-phone",
+  "branch": "main",
+  "bases": [
+    "https://cdn.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
+    "https://fastly.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
+    "https://raw.githubusercontent.com/2595378554-netizen/zongman-tokyo-phone/main/avatars/"
+  ],
+  "count": 0,
+  "total_chars": 137,
+  "files": {}
+}
