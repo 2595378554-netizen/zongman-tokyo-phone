@@ -90,7 +90,13 @@ PHONE_UI_JS = r"""
     herFilt: 'known', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
-    mapArea: 'academy', sgTab: 'slot', sgBet: 200, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], bj: null,
+    mapArea: 'academy', sgTab: 'slot', sgBet: 100, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
+    sgFx: {
+      slot: { reels: ['🍒', '💎', '🐉'], win: '', hi: [0, 0, 0] },
+      rou: { deg: 0, num: null, col: '', win: false },
+      dice: { vals: [4, 5, 3], sum: 12, win: false, rolled: false },
+      omi: { state: 'idle', rank: '', desc: '', delta: 0 }
+    },
     achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false, grpAtOpen: false, grpDraft: '', chatMemoOpen: false, grpMemoOpen: false
   };
 
@@ -2117,61 +2123,470 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-openchar]').forEach(b => b.onclick = () => { UI.girl = b.dataset.openchar; UI.view = 'girl'; render(); });
   }
 
-  /* 🎰 娱乐城 & 鸣神大社抽签（真正可玩的4+1款小游戏！） */
+  /* 🎰 娱乐城 & 鸣神大社抽签（4款带完整物理/动效小游戏，兼容 no-anim 极简模式） */
+  const SG_SYMS = ['🍒', '🍋', '🔔', '💎', '🐉'];
+  const SG_PIP_MAP = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const SG_ROU_STEP = 360 / 37;
+  const SG_ROU_BG = 'conic-gradient(' + Array.from({ length: 37 }, (_, i) => {
+    const c = i === 0 ? '#16a34a' : (i % 2 === 1 ? '#cf2935' : '#1b1d23');
+    return `${c} ${(i * SG_ROU_STEP).toFixed(3)}deg ${((i + 1) * SG_ROU_STEP).toFixed(3)}deg`;
+  }).join(',') + ')';
+  let sgTimers = [], sgIntervals = [], sgPending = null, sgSeq = 0, sgFlushing = false, sgDidRender = false;
+
+  function sgClearTimers() {
+    sgTimers.forEach(t => clearTimeout(t));
+    sgIntervals.forEach(t => clearInterval(t));
+    sgTimers = []; sgIntervals = [];
+  }
+  function sgLater(fn, ms) { const id = setTimeout(fn, ms); sgTimers.push(id); return id; }
+  function sgEvery(fn, ms) { const id = setInterval(fn, ms); sgIntervals.push(id); return id; }
+  function sgConfetti(n) {
+    if (!animOn() || typeof document === 'undefined' || !document.body) return;
+    const layer = document.createElement('div');
+    layer.className = 'sg-confetti-layer';
+    const cols = ['#ffd66b', '#ff5f8f', '#48ecd2', '#a855f7', '#fb923c', '#ffffff'];
+    for (let i = 0; i < (n || 16); i++) {
+      const p = document.createElement('i');
+      p.className = 'sg-cf';
+      const ang = (Math.PI * 2 * i) / (n || 16) + (Math.random() - 0.5) * 0.45;
+      const dist = 68 + Math.random() * 96;
+      const tx = Math.round(Math.cos(ang) * dist);
+      const ty = Math.round(Math.sin(ang) * dist - 28);
+      const rot = Math.round((Math.random() > 0.5 ? 1 : -1) * (240 + Math.random() * 360));
+      p.style.background = cols[i % cols.length];
+      if (p.style.setProperty) {
+        p.style.setProperty('--tx', tx + 'px');
+        p.style.setProperty('--ty', ty + 'px');
+        p.style.setProperty('--rot', rot + 'deg');
+        p.style.setProperty('--dur', (0.78 + Math.random() * 0.38).toFixed(2) + 's');
+      }
+      layer.appendChild(p);
+    }
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 1250);
+  }
+  function sgDiePipsHtml(val) {
+    const on = SG_PIP_MAP[val] || SG_PIP_MAP[1];
+    const red = val === 1 || val === 4;
+    let out = '';
+    for (let i = 0; i < 9; i++) {
+      out += `<span class="sg-pip${on.includes(i) ? (red ? ' on red' : ' on') : ''}"></span>`;
+    }
+    return out;
+  }
+  function sgDieHtml(val, idx, extraCls) {
+    return `<div class="sg-die-slot"><div class="sg-die v${val}${extraCls ? ' ' + extraCls : ''}" id="sgDie${idx}" data-die="${idx}">${sgDiePipsHtml(val)}</div><div class="sg-die-sh"></div></div>`;
+  }
+  function sgCommitOutcome(p, showEffects) {
+    if (!p) return;
+    sgPending = null;
+    sgClearTimers();
+    UI.sgBusy = false;
+    UI.sgMsg = p.msg;
+    UI.sgResCls = p.resCls || '';
+    if (p.applyFx) p.applyFx();
+    if (p.log) UI.sgLog.unshift(p.log);
+    if (p.ledger && p.ledger.length) {
+      sgFlushing = true; sgDidRender = false;
+      try { window.zmLedger(p.ledger); } finally { sgFlushing = false; }
+      if (!sgDidRender) render();
+    } else {
+      render();
+    }
+    if (showEffects && animOn()) {
+      if (p.floatAmt) floatMoney(p.floatAmt, p.floatTag || '娱乐城');
+      if (p.stamp) showStamp(p.stamp, !!p.stampHot);
+      if (p.confetti) sgConfetti(p.confetti);
+    }
+  }
+  function sgFlushPending() {
+    if (!sgPending || sgFlushing) return;
+    const p = sgPending;
+    sgSeq++;
+    sgCommitOutcome(p, false);
+  }
+
   function sgView(st) {
     const tabs = [['slot', '🍒 拉霸'], ['rou', '🎡 轮盘'], ['dice', '🎲 骰子'], ['omi', '⛩️ 神社求签']];
     const bets = [100, 300, 1000, 3000];
-    let gameHtml = '';
-    if (UI.sgTab === 'omi') {
-      gameHtml = `<div class="casino"><div class="bal">⛩️ 鸣神大社 · 灵脉御神签（香火钱 ¥50/次）</div>
-        <div class="res">${esc(UI.sgMsg)}</div>
-        <div class="ops"><button class="btn main" id="sgPlay">🎋 摇一支御神签（¥50）</button></div></div>`;
-    } else {
-      gameHtml = `<div class="casino"><div class="bal">当前筹码余额：${st.钱包 === '∞' ? '∞ 黑卡' : '¥' + fmtMoney(st.钱包)}</div>
-        <div class="res">${esc(UI.sgMsg)}</div>
-        <div class="chips">${bets.map(bt => `<button class="chip ${UI.sgBet === bt ? 'on' : ''}" data-bet="${bt}">¥${bt}</button>`).join('')}</div>
-        <div class="ops" style="margin-top:8px">
-          ${UI.sgTab === 'slot' ? '<button class="btn main" id="sgPlay">🎰 拉动摇杆！</button>' :
-            UI.sgTab === 'rou' ? '<button class="btn main" data-pick="red">🔴 押红 (×2)</button><button class="btn sub" data-pick="blk">⚫ 押黑 (×2)</button><button class="btn main" data-pick="grn">🟢 押0 (×12)</button>' :
-            '<button class="btn main" data-pick="big">🎲 押大 11-18 (×2)</button><button class="btn sub" data-pick="sml">🎲 押小 3-10 (×2)</button>'}
+    if (!bets.includes(UI.sgBet)) UI.sgBet = bets[0];
+    const isOmi = UI.sgTab === 'omi';
+    const fx = UI.sgFx;
+    const stageCls = (UI.sgResCls === 'win-big' ? ' win-big' : UI.sgResCls === 'win' ? ' win-glow' : '');
+    const resCls = UI.sgResCls === 'win-big' || UI.sgResCls === 'win' ? ' win' : UI.sgResCls === 'lose' ? ' lose' : '';
+    const dis = UI.sgBusy ? ' disabled' : '';
+
+    let stageHtml = '';
+    if (UI.sgTab === 'slot') {
+      const sl = fx.slot;
+      const lights = '<i></i>'.repeat(9);
+      stageHtml = `<div class="sg-stage${stageCls}" id="sgStage">
+        <div class="sg-slot-wrap${sl.win ? ' win' : ''}" id="sgSlotWrap">
+          <div class="sg-lights">${lights}</div>
+          <div class="sg-reels" id="sgReels">
+            ${sl.reels.map((s, i) => `<div class="sg-reel${sl.hi && sl.hi[i] ? ' hit' : ''}" id="sgReel${i}" data-reel="${i}"><div class="sg-strip" id="sgStrip${i}"><div class="sg-cell">${s}</div></div></div>`).join('')}
+          </div>
         </div>
-        <div class="log" style="margin-top:8px">${UI.sgLog.slice(0, 6).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
+        <div class="sg-payline">🐉×10 ｜ 💎×6 ｜ 🍒🍋🔔×4 ｜ 双连×1.5</div>
+      </div>`;
+    } else if (UI.sgTab === 'rou') {
+      const r = fx.rou;
+      const colTxt = r.col === 'grn' ? '🟢 零号' : r.col === 'red' ? '🔴 红' : r.col === 'blk' ? '⚫ 黑' : '待开奖';
+      stageHtml = `<div class="sg-stage${stageCls}" id="sgStage">
+        <div class="sg-rou-wrap">
+          <div class="sg-rou-ptr" id="sgRouPtr"></div>
+          <div class="sg-rou-bezel">
+            <div class="sg-rou-wheel" id="sgRouWheel" style="background:${SG_ROU_BG};transform:rotate(${r.deg.toFixed(2)}deg)"></div>
+          </div>
+          <div class="sg-rou-hub${r.col ? ' ' + r.col : ''}" id="sgRouHub">
+            <span class="sg-rou-num" id="sgRouNum">${r.num === null ? '🎡' : r.num}</span>
+            <span class="sg-rou-col" id="sgRouCol">${colTxt}</span>
+          </div>
+        </div>
+        <div class="sg-rou-hint">0号绿(×12) ｜ 奇数红(×2) ｜ 偶数黑(×2)</div>
+      </div>`;
+    } else if (UI.sgTab === 'dice') {
+      const d = fx.dice;
+      const sumCls = d.rolled ? (d.sum >= 11 ? ' big' : ' sml') : '';
+      const sumTxt = d.rolled ? `总点数 ${d.sum} · ${d.sum >= 11 ? '大 (11-18)' : '小 (3-10)'}` : '选筹码并押大小开始摇骰';
+      stageHtml = `<div class="sg-stage${stageCls}" id="sgStage">
+        <div class="sg-dice-row" id="sgDiceRow">${d.vals.map((v, i) => sgDieHtml(v, i, '')).join('')}</div>
+        <div class="sg-dice-sum${sumCls}" id="sgDiceSum">${sumTxt}</div>
+      </div>`;
+    } else {
+      const o = fx.omi;
+      const slipCls = o.rank === '大吉' ? ' daji' : o.rank === '凶' ? ' xiong' : '';
+      const rightHtml = o.state === 'reveal' && o.rank
+        ? `<div class="sg-omi-slip unfurl${slipCls}" id="sgOmiSlip"><div class="sg-omi-hd"><span class="sg-omi-rank">${esc(o.rank)}</span><span class="sg-omi-seal">鸣神灵脉</span></div><div class="sg-omi-txt">${esc(o.desc)}</div></div>`
+        : `<div class="sg-omi-idle" id="sgOmiIdle"><b>⛩️ 鸣神大社 · 御神签</b>摇动红木签筒祈福求运，大吉可获灵脉福缘 ¥300。</div>`;
+      stageHtml = `<div class="sg-stage${stageCls}" id="sgStage">
+        <div class="sg-omi-box">
+          <div class="sg-shaker-wrap">
+            <div class="sg-stick${o.state === 'reveal' ? ' out' : ''}" id="sgStick">${o.rank ? esc(o.rank.slice(0, 1)) : '吉'}</div>
+            <div class="sg-shaker" id="sgShaker"><span class="sg-shaker-lbl">御神籤</span></div>
+          </div>
+          ${rightHtml}
+        </div>
+      </div>`;
     }
-    page('🎰 翡翠沙龙娱乐城', '东京暗网小游戏 · 赢钱直接入账', `<div class="tabs">${tabs.map(([k, l]) => `<button class="btn ${UI.sgTab === k ? 'main' : 'sub'}" data-sgt="${k}">${l}</button>`).join('')}</div>${gameHtml}`, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
-    $v.querySelectorAll('[data-sgt]').forEach(b => b.onclick = () => { UI.sgTab = b.dataset.sgt; UI.sgMsg = '祝华夏大人好运连连！'; render(); });
-    $v.querySelectorAll('[data-bet]').forEach(b => b.onclick = () => { UI.sgBet = +b.dataset.bet; render(); });
+
+    let gameHtml = '';
+    if (isOmi) {
+      gameHtml = `<div class="casino omi-theme">
+        <div class="bal"><span>⛩️ 鸣神大社 · 灵脉御神签</span><b>${st.钱包 === '∞' ? '∞ 黑卡' : '¥' + fmtMoney(st.钱包)}</b></div>
+        ${stageHtml}
+        <div class="res${resCls}" id="sgRes">${esc(UI.sgMsg)}</div>
+        <div class="ops"><button class="btn main" id="sgPlay"${dis}>🎋 摇一支御神签（¥50）</button></div>
+      </div>`;
+    } else {
+      gameHtml = `<div class="casino">
+        <div class="bal"><span>🎰 当前筹码余额</span><b>${st.钱包 === '∞' ? '∞ 黑卡' : '¥' + fmtMoney(st.钱包)}</b></div>
+        ${stageHtml}
+        <div class="res${resCls}" id="sgRes">${esc(UI.sgMsg)}</div>
+        <div class="chips">${bets.map(bt => `<button class="chip ${UI.sgBet === bt ? 'on' : ''}" data-bet="${bt}"${dis}>¥${bt}</button>`).join('')}</div>
+        <div class="ops" style="margin-top:8px">
+          ${UI.sgTab === 'slot' ? `<button class="btn main" id="sgPlay"${dis}>🎰 拉动摇杆！</button>` :
+            UI.sgTab === 'rou' ? `<button class="btn main" data-pick="red"${dis}>🔴 押红 (×2)</button><button class="btn sub" data-pick="blk"${dis}>⚫ 押黑 (×2)</button><button class="btn main" data-pick="grn"${dis}>🟢 押0 (×12)</button>` :
+            `<button class="btn main" data-pick="big"${dis}>🎲 押大 11-18 (×2)</button><button class="btn sub" data-pick="sml"${dis}>🎲 押小 3-10 (×2)</button>`}
+        </div>
+        <div class="log" style="margin-top:8px">${UI.sgLog.slice(0, 6).map(l => `<div>${esc(l)}</div>`).join('')}</div>
+      </div>`;
+    }
+
+    page('🎰 翡翠沙龙娱乐城', '东京暗网小游戏 · 赢钱直接入账', `<div class="tabs">${tabs.map(([k, l]) => `<button class="btn ${UI.sgTab === k ? 'main' : 'sub'}" data-sgt="${k}">${l}</button>`).join('')}</div>${gameHtml}`, {
+      back: () => { sgFlushPending(); UI.view = 'home'; UI.nav = 'home'; render(); }
+    });
+
+    $v.querySelectorAll('[data-sgt]').forEach(b => b.onclick = () => {
+      if (b.dataset.sgt === UI.sgTab) return;
+      sgFlushPending();
+      UI.sgTab = b.dataset.sgt;
+      UI.sgResCls = '';
+      UI.sgMsg = b.dataset.sgt === 'omi' ? '诚心默念心愿，摇一支鸣神御神签吧！' : '祝华夏大人好运连连！';
+      render();
+    });
+    $v.querySelectorAll('[data-bet]').forEach(b => b.onclick = () => {
+      if (UI.sgBusy) return;
+      UI.sgBet = +b.dataset.bet; render();
+    });
+
+    const lockBtns = (busy) => {
+      $v.querySelectorAll('#sgPlay,[data-pick],[data-bet]').forEach(el => { el.disabled = busy; });
+    };
 
     const runPlay = (choice) => {
+      if (UI.sgBusy) return;
+      const curSt = window.zmState();
+      const seq = ++sgSeq;
+
+      /* --- 4. 鸣神大社求签 --- */
       if (UI.sgTab === 'omi') {
-        if (st.钱包 !== '∞' && (+st.钱包 || 0) < 50) return toast('余额不足 ¥50');
-        const list = [['大吉', '🐉 龙脉大吉！气运爆棚，今日遇佳人必得欢心（附赠 ¥300 福缘）', 250], ['中吉', '🌸 鸣神中吉：微风拂面，适合带少女逛街吃甜品', -50], ['小吉', '🍡 小吉：平淡温馨，记得买一份油豆腐或蜜瓜', -50], ['凶', '⚡ 凶签：小心修罗场撞见熟人，不过大吉大利化解即可', -50]];
+        if (curSt.钱包 !== '∞' && (+curSt.钱包 || 0) < 50) return toast('余额不足 ¥50');
+        const list = [
+          ['大吉', '🐉 龙脉大吉！气运爆棚，今日遇佳人必得欢心（附赠 ¥300 福缘）', 250],
+          ['中吉', '🌸 鸣神中吉：微风拂面，适合带少女逛街吃甜品', -50],
+          ['小吉', '🍡 小吉：平淡温馨，记得买一份油豆腐或蜜瓜', -50],
+          ['凶', '⚡ 凶签：小心修罗场撞见熟人，不过大吉大利化解即可', -50]
+        ];
         const r = pick(list);
-        UI.sgMsg = `【${r[0]}】${r[1]}`;
-        window.zmLedger([`钱包：${r[2] >= 0 ? '+' : ''}${r[2]}（鸣神大社求签：${r[0]}）`]);
-        render(); return;
+        const isDaji = r[0] === '大吉';
+        const outcome = {
+          msg: `【${r[0]}】${r[1]}`,
+          resCls: isDaji ? 'win-big' : (r[0] === '凶' ? 'lose' : ''),
+          ledger: [`钱包：${r[2] >= 0 ? '+' : ''}${r[2]}（鸣神大社求签：${r[0]}）`],
+          floatAmt: r[2] > 0 ? r[2] : 0,
+          floatTag: '鸣神福缘',
+          stamp: isDaji ? '🐉 龙脉大吉' : '',
+          stampHot: isDaji,
+          confetti: isDaji ? 18 : 0,
+          applyFx: () => { UI.sgFx.omi = { state: 'reveal', rank: r[0], desc: r[1], delta: r[2] }; }
+        };
+        if (!animOn()) { sgCommitOutcome(outcome, false); return; }
+
+        UI.sgBusy = true; sgPending = outcome; lockBtns(true);
+        const shaker = document.getElementById('sgShaker');
+        const stick = document.getElementById('sgStick');
+        const resEl = document.getElementById('sgRes');
+        const slipEl = document.getElementById('sgOmiSlip');
+        const stageEl = document.getElementById('sgStage');
+        if (stageEl) stageEl.className = 'sg-stage';
+        if (slipEl) slipEl.style.opacity = '0.28';
+        if (stick) { stick.classList.remove('out'); stick.textContent = r[0].slice(0, 1); }
+        if (shaker) shaker.classList.add('shaking');
+        if (resEl) { resEl.className = 'res'; resEl.textContent = '🎋 晃动签筒，祈求灵脉指引…'; }
+
+        sgLater(() => {
+          if (sgSeq !== seq) return;
+          if (shaker) shaker.classList.remove('shaking');
+          if (stick) stick.classList.add('out');
+          if (resEl) resEl.textContent = '✨ 灵签已出，正在展开签文…';
+        }, 680);
+        sgLater(() => {
+          if (sgSeq !== seq) return;
+          sgCommitOutcome(outcome, true);
+        }, 1160);
+        return;
       }
+
       const bet = UI.sgBet;
-      if (st.钱包 !== '∞' && (+st.钱包 || 0) < bet) return toast('余额不足！');
-      let delta = -bet, msg = '';
+      if (curSt.钱包 !== '∞' && (+curSt.钱包 || 0) < bet) return toast('余额不足！');
+
+      /* --- 1. 老虎机拉霸 --- */
       if (UI.sgTab === 'slot') {
-        const syms = ['🍒', '🍋', '🔔', '💎', '🐉'];
-        const a = pick(syms), b = pick(syms), c = pick(syms);
-        if (a === b && b === c) { const m = a === '🐉' ? 10 : a === '💎' ? 6 : 4; delta = bet * (m - 1); msg = `${a}${b}${c} 🎉 大奖 ×${m}！净赚 ¥${fmtMoney(delta)}`; }
-        else if (a === b || b === c || a === c) { delta = Math.round(bet * 0.5); msg = `${a}${b}${c} ✨ 小奖！净赚 ¥${fmtMoney(delta)}`; }
-        else msg = `${a}${b}${c} 差一点，损失 ¥${bet}`;
-      } else if (UI.sgTab === 'rou') {
-        const n = rnd(0, 36), col = n === 0 ? 'grn' : (n % 2 === 1 ? 'red' : 'blk');
-        if (col === choice) { const m = col === 'grn' ? 12 : 2; delta = bet * (m - 1); msg = `开出 ${n}号(${col === 'grn' ? '🟢' : col === 'red' ? '🔴' : '⚫'}) 🎉 押中！净赚 ¥${fmtMoney(delta)}`; }
-        else msg = `开出 ${n}号(${col === 'grn' ? '🟢' : col === 'red' ? '🔴' : '⚫'})，未中 -¥${bet}`;
-      } else {
-        const d1 = rnd(1, 6), d2 = rnd(1, 6), d3 = rnd(1, 6), sum = d1 + d2 + d3, res = sum >= 11 ? 'big' : 'sml';
-        if (res === choice) { delta = bet; msg = `🎲 ${d1}+${d2}+${d3}=${sum}（${sum >= 11 ? '大' : '小'}）🎉 赢 +¥${fmtMoney(bet)}`; }
-        else msg = `🎲 ${d1}+${d2}+${d3}=${sum}（${sum >= 11 ? '大' : '小'}）未中 -¥${bet}`;
+        const a = pick(SG_SYMS), b = pick(SG_SYMS), c = pick(SG_SYMS);
+        let delta = -bet, msg = '', winKind = '', hi = [0, 0, 0], stamp = '';
+        if (a === b && b === c) {
+          const m = a === '🐉' ? 10 : a === '💎' ? 6 : 4;
+          delta = bet * (m - 1);
+          msg = `${a}${b}${c} 🎉 大奖 ×${m}！净赚 ¥${fmtMoney(delta)}`;
+          winKind = 'big'; hi = [1, 1, 1];
+          stamp = `🎰 JACKPOT ×${m}`;
+        } else if (a === b || b === c || a === c) {
+          delta = Math.round(bet * 0.5);
+          msg = `${a}${b}${c} ✨ 小奖！净赚 ¥${fmtMoney(delta)}`;
+          winKind = 'sm';
+          hi = [a === b || a === c ? 1 : 0, a === b || b === c ? 1 : 0, a === c || b === c ? 1 : 0];
+        } else {
+          msg = `${a}${b}${c} 差一点，损失 ¥${bet}`;
+        }
+        const outcome = {
+          msg, log: msg,
+          resCls: winKind === 'big' ? 'win-big' : (winKind === 'sm' ? 'win' : 'lose'),
+          ledger: [`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙娱乐城）`],
+          floatAmt: delta > 0 ? delta : 0,
+          floatTag: winKind === 'big' ? '拉霸大奖' : '娱乐城',
+          stamp, stampHot: winKind === 'big',
+          confetti: winKind === 'big' ? 22 : (winKind === 'sm' ? 10 : 0),
+          applyFx: () => { UI.sgFx.slot = { reels: [a, b, c], win: winKind, hi }; }
+        };
+        if (!animOn()) { sgCommitOutcome(outcome, false); return; }
+
+        UI.sgBusy = true; sgPending = outcome; lockBtns(true);
+        const near = a === b;
+        const targets = [a, b, c];
+        const prev = UI.sgFx.slot.reels || ['🍒', '💎', '🐉'];
+        const counts = [11, 16, near ? 24 : 20];
+        const durs = [920, 1340, near ? 2020 : 1680];
+        const wrap = document.getElementById('sgSlotWrap');
+        const stageEl = document.getElementById('sgStage');
+        const resEl = document.getElementById('sgRes');
+        if (stageEl) stageEl.className = 'sg-stage';
+        if (wrap) { wrap.classList.remove('win'); wrap.classList.add('spinning'); }
+        if (resEl) { resEl.className = 'res'; resEl.textContent = '🎰 滚轮疾转中，祝您好运…'; }
+
+        targets.forEach((tgt, idx) => {
+          const reel = document.getElementById('sgReel' + idx);
+          const strip = document.getElementById('sgStrip' + idx);
+          if (reel && strip) {
+            reel.classList.remove('hit', 'near', 'pop');
+            const items = [prev[idx] || SG_SYMS[0]];
+            for (let k = 0; k < counts[idx] - 1; k++) items.push(pick(SG_SYMS));
+            items.push(tgt);
+            strip.style.transition = 'none';
+            strip.style.transform = 'translateY(0px)';
+            strip.innerHTML = items.map(s => `<div class="sg-cell">${s}</div>`).join('');
+            void strip.offsetHeight;
+            strip.style.transition = `transform ${durs[idx]}ms cubic-bezier(.12,.86,.22,1)`;
+            strip.style.transform = `translateY(-${(items.length - 1) * 66}px)`;
+          }
+
+          sgLater(() => {
+            if (sgSeq !== seq) return;
+            if (reel) reel.classList.add('pop');
+            if (idx === 1 && near) {
+              const r3 = document.getElementById('sgReel2');
+              if (r3) r3.classList.add('near');
+              if (resEl) resEl.textContent = `🔥 听牌！前两轮都是 ${a}，就差最后一轮！`;
+            }
+          }, durs[idx]);
+        });
+
+        sgLater(() => {
+          if (sgSeq !== seq) return;
+          sgCommitOutcome(outcome, true);
+        }, durs[2] + 140);
+        return;
       }
-      UI.sgMsg = msg; UI.sgLog.unshift(msg);
-      if (delta !== 0) { window.zmLedger([`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙娱乐城）`]); if (delta > 0) floatMoney(delta, '娱乐城'); }
-      render();
+
+      /* --- 2. 欧式轮盘 --- */
+      if (UI.sgTab === 'rou') {
+        const n = rnd(0, 36);
+        const col = n === 0 ? 'grn' : (n % 2 === 1 ? 'red' : 'blk');
+        const won = col === choice;
+        const m = col === 'grn' ? 12 : 2;
+        const delta = won ? bet * (m - 1) : -bet;
+        const icon = col === 'grn' ? '🟢' : col === 'red' ? '🔴' : '⚫';
+        const msg = won
+          ? `开出 ${n}号(${icon}) 🎉 押中！净赚 ¥${fmtMoney(delta)}`
+          : `开出 ${n}号(${icon})，未中 -¥${bet}`;
+
+        const curDeg = UI.sgFx.rou.deg || 0;
+        // Slice n spans [n*step, (n+1)*step], center at (n+0.5)*step clockwise from 12 o'clock.
+        // Rotating wheel clockwise by targetMod aligns slice n's center directly under the 12 o'clock pointer.
+        const jitter = (Math.random() - 0.5) * SG_ROU_STEP * 0.42;
+        const targetMod = (360 - ((n + 0.5) * SG_ROU_STEP + jitter) % 360 + 360) % 360;
+        const curMod = ((curDeg % 360) + 360) % 360;
+        const extra = (targetMod - curMod + 360) % 360;
+        const finalDeg = curDeg + 360 * 5 + extra;
+
+        const outcome = {
+          msg, log: msg,
+          resCls: won ? (col === 'grn' ? 'win-big' : 'win') : 'lose',
+          ledger: [`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙娱乐城）`],
+          floatAmt: won ? delta : 0,
+          floatTag: col === 'grn' ? '轮盘零号×12' : '娱乐城',
+          stamp: won && col === 'grn' ? '🟢 零号奇迹 ×12' : '',
+          stampHot: won && col === 'grn',
+          confetti: won ? (col === 'grn' ? 24 : 14) : 0,
+          applyFx: () => { UI.sgFx.rou = { deg: finalDeg, num: n, col, win: won }; }
+        };
+        if (!animOn()) { sgCommitOutcome(outcome, false); return; }
+
+        UI.sgBusy = true; sgPending = outcome; lockBtns(true);
+        const wheel = document.getElementById('sgRouWheel');
+        const hub = document.getElementById('sgRouHub');
+        const numEl = document.getElementById('sgRouNum');
+        const colEl = document.getElementById('sgRouCol');
+        const ptr = document.getElementById('sgRouPtr');
+        const resEl = document.getElementById('sgRes');
+        const stageEl = document.getElementById('sgStage');
+        if (stageEl) stageEl.className = 'sg-stage';
+        if (hub) hub.className = 'sg-rou-hub';
+        if (numEl) numEl.textContent = '?';
+        if (colEl) colEl.textContent = '旋转中…';
+        if (resEl) { resEl.className = 'res'; resEl.textContent = '🎡 轮盘飞转，悬念揭晓中…'; }
+        if (wheel) {
+          wheel.style.transition = 'none';
+          wheel.style.transform = `rotate(${curDeg.toFixed(2)}deg)`;
+          void wheel.offsetHeight;
+          wheel.style.transition = 'transform 2.55s cubic-bezier(.11,.84,.18,1)';
+          wheel.style.transform = `rotate(${finalDeg.toFixed(2)}deg)`;
+        }
+        [450, 950, 1500, 2000, 2320].forEach(ms => {
+          sgLater(() => {
+            if (sgSeq !== seq || !ptr) return;
+            ptr.classList.remove('tick'); void ptr.offsetWidth; ptr.classList.add('tick');
+          }, ms);
+        });
+        sgLater(() => {
+          if (sgSeq !== seq) return;
+          if (hub) hub.className = `sg-rou-hub ${col} pop`;
+          if (numEl) numEl.textContent = String(n);
+          if (colEl) colEl.textContent = col === 'grn' ? '🟢 零号' : col === 'red' ? '🔴 红' : '⚫ 黑';
+        }, 2560);
+        sgLater(() => {
+          if (sgSeq !== seq) return;
+          sgCommitOutcome(outcome, true);
+        }, 2720);
+        return;
+      }
+
+      /* --- 3. 立体投骰子 --- */
+      const d1 = rnd(1, 6), d2 = rnd(1, 6), d3 = rnd(1, 6);
+      const sum = d1 + d2 + d3;
+      const res = sum >= 11 ? 'big' : 'sml';
+      const won = res === choice;
+      const delta = won ? bet : -bet;
+      const isTriple = d1 === d2 && d2 === d3;
+      const msg = won
+        ? `🎲 ${d1}+${d2}+${d3}=${sum}（${sum >= 11 ? '大' : '小'}）🎉 赢 +¥${fmtMoney(bet)}`
+        : `🎲 ${d1}+${d2}+${d3}=${sum}（${sum >= 11 ? '大' : '小'}）未中 -¥${bet}`;
+      const outcome = {
+        msg, log: msg,
+        resCls: won ? (isTriple ? 'win-big' : 'win') : 'lose',
+        ledger: [`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙娱乐城）`],
+        floatAmt: won ? delta : 0,
+        floatTag: '娱乐城',
+        stamp: won && isTriple ? `🎲 豹子 ${d1}-${d2}-${d3}!` : '',
+        stampHot: won && isTriple,
+        confetti: won ? 14 : 0,
+        applyFx: () => { UI.sgFx.dice = { vals: [d1, d2, d3], sum, win: won, rolled: true }; }
+      };
+      if (!animOn()) { sgCommitOutcome(outcome, false); return; }
+
+      UI.sgBusy = true; sgPending = outcome; lockBtns(true);
+      const finals = [d1, d2, d3];
+      const landed = [false, false, false];
+      const diceEls = [0, 1, 2].map(i => document.getElementById('sgDie' + i));
+      const sumEl = document.getElementById('sgDiceSum');
+      const resEl = document.getElementById('sgRes');
+      const stageEl = document.getElementById('sgStage');
+      if (stageEl) stageEl.className = 'sg-stage';
+      if (sumEl) { sumEl.className = 'sg-dice-sum'; sumEl.textContent = '🎲 骰子翻滚中…'; }
+      if (resEl) { resEl.className = 'res'; resEl.textContent = '🎲 哗啦哗啦——买定离手！'; }
+      diceEls.forEach(el => { if (el) { el.classList.remove('land'); el.classList.add('rolling'); } });
+
+      sgEvery(() => {
+        if (sgSeq !== seq) return;
+        diceEls.forEach((el, i) => {
+          if (!el || landed[i]) return;
+          const v = rnd(1, 6);
+          el.className = `sg-die v${v} rolling`;
+          el.innerHTML = sgDiePipsHtml(v);
+        });
+      }, 80);
+
+      [680, 880, 1080].forEach((ms, i) => {
+        sgLater(() => {
+          if (sgSeq !== seq) return;
+          landed[i] = true;
+          const el = diceEls[i];
+          if (el) {
+            el.className = `sg-die v${finals[i]} land`;
+            el.innerHTML = sgDiePipsHtml(finals[i]);
+          }
+          if (i === 2 && sumEl) {
+            sumEl.className = `sg-dice-sum ${sum >= 11 ? 'big' : 'sml'}`;
+            sumEl.textContent = `总点数 ${sum} · ${sum >= 11 ? '大 (11-18)' : '小 (3-10)'}`;
+          }
+        }, ms);
+      });
+      sgLater(() => {
+        if (sgSeq !== seq) return;
+        sgCommitOutcome(outcome, true);
+      }, 1260);
     };
+
     const sp = document.getElementById('sgPlay'); if (sp) sp.onclick = () => runPlay('');
     $v.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => runPlay(b.dataset.pick));
   }
@@ -2520,6 +2935,8 @@ PHONE_UI_JS = r"""
 
   /* ===== 主渲染入口 ===== */
   function render() {
+    if (sgPending && !sgFlushing) { sgFlushPending(); return; }
+    sgDidRender = true;
     bindNotch();
     if (!E) { $v.innerHTML = '<div class="empty">龙脉引擎加载中……</div>'; return; }
     const st = window.zmState();
