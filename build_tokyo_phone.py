@@ -9,6 +9,7 @@ sys.path.insert(0, HERE)
 import tokyo_data as td
 import phone_css as pcss
 import phone_ui as pui
+import phone_regex as pregex
 
 GITHUB_REPO = "2595378554-netizen/zongman-tokyo-phone"
 GITHUB_BRANCH = "main"
@@ -2125,10 +2126,13 @@ def main():
         with open(p, "w", encoding="utf-8") as f:
             json.dump(wb_entries, f, ensure_ascii=False, indent=2)
 
+    regex_paths = pregex.write_regex_pack(HERE)
+
     print("Generated bundle:", out_bundle, os.path.getsize(out_bundle), "bytes | avatars:", len(avatar_map))
     print("Generated online:", out_online, os.path.getsize(out_online), "bytes")
     print("Generated offline:", out_script, os.path.getsize(out_script), "bytes")
     print("Generated wb:", out_wb, os.path.getsize(out_wb), "bytes")
+    print("Generated regex:", len(regex_paths), "files in", os.path.join(HERE, "regex"))
 
 
 if __name__ == "__main__":

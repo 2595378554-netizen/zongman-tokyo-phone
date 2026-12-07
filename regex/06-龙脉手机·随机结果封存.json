@@ -1,0 +1,17 @@
+{
+    "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0006",
+    "scriptName": "龙脉手机·随机结果封存",
+    "disabled": false,
+    "runOnEdit": true,
+    "findRegex": "/<抽取>[\\s\\S]*?<\\/抽取>/g",
+    "trimStrings": [],
+    "replaceString": "🎲 （盲盒/随机匹配结果已封存，见面揭晓）",
+    "placement": [
+        1
+    ],
+    "substituteRegex": 0,
+    "minDepth": null,
+    "maxDepth": null,
+    "markdownOnly": true,
+    "promptOnly": false
+}

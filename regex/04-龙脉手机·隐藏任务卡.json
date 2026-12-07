@@ -1,0 +1,17 @@
+{
+    "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0004",
+    "scriptName": "龙脉手机·隐藏任务卡",
+    "disabled": false,
+    "runOnEdit": true,
+    "findRegex": "/<隐藏任务>([\\s\\S]*?)<\\/隐藏任务>/gi",
+    "trimStrings": [],
+    "replaceString": "```html\n<html><head><meta charset=\"utf-8\"><style>\n*{box-sizing:border-box;margin:0;padding:0}\nbody{background:transparent;font-family:-apple-system,\"PingFang SC\",\"Hiragino Sans GB\",\"Microsoft YaHei\",sans-serif;color:#3a2a33;font-size:14px;line-height:1.55}\n.wrap{width:100%;max-width:420px;margin:6px auto}\n.box{background:#fff;border:1px solid #ffe0ea;border-radius:18px;padding:14px 16px;box-shadow:0 6px 18px rgba(255,95,143,.12)}\n.hd{font-weight:800;font-size:15px;color:#ff5f8f;margin-bottom:8px;display:flex;align-items:center;gap:6px}\n.ln{display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed #ffe0ea;font-size:13px}\n.ln:last-child{border-bottom:none}\n.k{color:#b48a9b;flex:0 0 auto;min-width:4.5em}\n.v{flex:1;word-break:break-all}\n.ft{margin-top:8px;padding-top:7px;border-top:1px dashed #ffe0ea;font-size:12px;color:#b4748f;text-align:center}\n.g{display:inline-block;font-weight:800;border-radius:8px;padding:0 8px;color:#fff}\n.g.S{background:linear-gradient(135deg,#f5b942,#ff5f8f)}\n.g.A{background:#4a8fd8}\n.g.B{background:#8b97a4}\n.g.C{background:#7a6a72}\n.box{border:2px solid #b08fe9;background:linear-gradient(180deg,#fff,#f7f2ff);animation:glow 2.2s ease-in-out infinite}\n@keyframes glow{0%,100%{box-shadow:0 0 0 rgba(176,143,233,0)}50%{box-shadow:0 0 18px rgba(176,143,233,.55)}}\n.hd{color:#8a5ad8}\n.ln{border-color:#e8ddfb}\n.k{color:#9a85bc}\n@media (prefers-color-scheme: dark){\n  body{color:#f2ecff}\n  .box{background:linear-gradient(180deg,#2d2440,#231c33);border-color:#9b7be0}\n  .hd{color:#cdb6ff}\n  .ln{border-color:#4b3d66}\n  .k{color:#b9a7da}\n}\n</style></head><body>\n<div class=\"wrap\"><div class=\"box\">\n  <div class=\"hd\">🔔 叮！密约隐藏任务发布</div>\n  <div id=\"rows\"></div>\n</div></div>\n<textarea id=\"raw\" hidden>$1</textarea>\n<script>\nfunction fit(){try{var fe=window.frameElement;if(fe){var h=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight);fe.style.height=h+'px';fe.style.minHeight=h+'px';}}catch(e){}}\ntry{new ResizeObserver(fit).observe(document.body);}catch(e){}\nwindow.addEventListener('load',fit);setTimeout(fit,40);setTimeout(fit,260);\nfunction esc(s){return String(s==null?'':s).replace(/[&<>\"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c];});}\nfunction parseKV(raw){return String(raw||'').split(/\\r?\\n/).map(function(l){return l.trim();}).filter(Boolean).map(function(l){var m=l.match(/^([^：:]+)[：:]\\s*([\\s\\S]*)$/);return m?[m[1].trim(),m[2].trim()]:['',l];});}\n(function(){\nvar kv=parseKV(document.getElementById('raw').value);\ndocument.getElementById('rows').innerHTML=kv.map(function(p){\n  return '<div class=\"ln\">'+(p[0]?'<span class=\"k\">'+esc(p[0])+'</span>':'')+'<span class=\"v\">'+esc(p[1])+'</span></div>';\n}).join('');\nsetTimeout(fit,30);\n})();\n</script></body></html>\n```",
+    "placement": [
+        2
+    ],
+    "substituteRegex": 0,
+    "minDepth": null,
+    "maxDepth": null,
+    "markdownOnly": true,
+    "promptOnly": false
+}

@@ -1,0 +1,18 @@
+{
+    "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0002",
+    "scriptName": "龙脉手机·裁掉旧状态更新（发给AI时）",
+    "disabled": false,
+    "runOnEdit": true,
+    "findRegex": "/(?:```[a-zA-Z]*\\s*\\n)?(?:<\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>[\\s\\S]*?(?:<\\s*\\/\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>(?:\\s*\\n```)?|(?=<dream_option>|<\\/dream_plot>|<options>|<选项>|$))|<\\s*里程碑完成\\s+[^>]*\\/?>)/gi",
+    "trimStrings": [],
+    "replaceString": "",
+    "placement": [
+        1,
+        2
+    ],
+    "substituteRegex": 0,
+    "minDepth": 4,
+    "maxDepth": null,
+    "markdownOnly": false,
+    "promptOnly": true
+}
