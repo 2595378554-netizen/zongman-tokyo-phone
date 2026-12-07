@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""综漫东京2050 · 龙脉密约手机 v3 完整前端 UI（完整复刻原版高质感界面 + 6部位混搭 + 55+侍奉 + 盲盒/资产/拍卖/娱乐城）"""
+"""综漫东京2077 · 龙脉密约手机 v3 完整前端 UI（完整复刻原版高质感界面 + 6部位混搭 + 55+侍奉 + 盲盒/资产/拍卖/娱乐城）"""
 
 PHONE_UI_JS = r"""
 (function () {
@@ -410,7 +410,7 @@ PHONE_UI_JS = r"""
       ${UI.homeFolds.recent ? `<div class="fb"><div class="recent">${rc.map(x => `<span>${esc(x)}</span>`).join('')}</div></div>` : ''}
     </div>` : '';
 
-    page('🐉 龙脉密约', '综漫东京2050 · 你的专属掌控终端', hero + orderCard + gatesHtml + schDue + recHtml + (questsHtml ? '<div class="ibh">📜 悬赏委托</div>' + questsHtml : '') + recentFold, {
+    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + orderCard + gatesHtml + schDue + recHtml + (questsHtml ? '<div class="ibh">📜 悬赏委托</div>' + questsHtml : '') + recentFold, {
       right: '<button class="icon-btn" id="topMore" title="更多">⚙️</button>'
     });
 
@@ -472,11 +472,11 @@ PHONE_UI_JS = r"""
   }
 
   function dateView(st) {
-    const attCnt = Object.keys(st.角色).filter(n => st.角色[n].伴读).length;
+    const attCnt = Object.keys(st.角色).filter(n => st.角色[n].学伴).length;
     const filts = [
       ['ok', '✨ 当前可约'], ['all', '全部 (137)'], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
       ['二阶·银印', '二阶银印'], ['三阶·金印', '三阶金印'], ['四阶', '四阶主母'],
-      ['纯血天朝', '📜 纯血天朝'], ['att', `📚 专属伴读 (${attCnt})`]
+      ['纯血天朝', '📜 纯血天朝'], ['att', `📚 专属学伴 (${attCnt})`]
     ];
     const allNames = Object.keys(st.角色);
     const okCount = allNames.filter(n => lvOk(st, st.角色[n].需求等级 || 1)).length;
@@ -484,7 +484,7 @@ PHONE_UI_JS = r"""
       const c = st.角色[n], d = E.CHAR_MAP[n] || {};
       if (UI.dateQ && !n.includes(UI.dateQ) && !(d.series || '').includes(UI.dateQ) && !(c.位置 || '').includes(UI.dateQ)) return false;
       if (UI.dateFilt === 'ok') return lvOk(st, c.需求等级 || 1);
-      if (UI.dateFilt === 'att') return !!c.伴读;
+      if (UI.dateFilt === 'att') return !!c.学伴;
       if (UI.dateFilt !== 'all') return (c.阶位 || '').includes(UI.dateFilt);
       return true;
     }).sort((a, b) => {
@@ -496,8 +496,8 @@ PHONE_UI_JS = r"""
 
     const cards = list.map(n => {
       const c = st.角色[n], d = E.CHAR_MAP[n] || { color: '#777', series: '综漫', role: '' };
-      const ok = lvOk(st, c.需求等级 || 1), isCel = c.阶位 === '纯血天朝', isAtt = !!c.伴读, isSel = UI.multi && UI.sel.includes(n);
-      const badge = !ok ? `<span class="fbadge lk">🔒 Lv${c.需求等级}</span>` : isAtt ? '<span class="fbadge hm">📚 专属伴读</span>' : isCel ? '<span class="fbadge cel">📜 私人拜帖</span>' : c.好感 >= 60 ? '<span class="fbadge hot">常约指名</span>' : '<span class="fbadge">本日可约</span>';
+      const ok = lvOk(st, c.需求等级 || 1), isCel = c.阶位 === '纯血天朝', isAtt = !!c.学伴, isSel = UI.multi && UI.sel.includes(n);
+      const badge = !ok ? `<span class="fbadge lk">🔒 Lv${c.需求等级}</span>` : isAtt ? '<span class="fbadge hm">📚 专属学伴</span>' : isCel ? '<span class="fbadge cel">📜 私人拜帖</span>' : c.好感 >= 60 ? '<span class="fbadge hot">常约指名</span>' : '<span class="fbadge">本日可约</span>';
       const pImg = avImgTag(n);
       return `<div class="card fcard ${ok ? '' : 'lk'} ${isSel ? 'sel' : ''}" data-pick="${esc(n)}">
         <div class="ck">✓</div>
@@ -627,13 +627,13 @@ PHONE_UI_JS = r"""
         <div class="sec"><label>外貌与禁忌风味</label><input id="fLook" value="${esc(UI.fLook)}" placeholder="如：黑长直、黑丝、眼镜、反差人妻"></div>`;
     } else if (one) {
       const n = names[0], c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { color: '#666', series: '', role: '', voice: '' };
-      const isAtt = !!c.伴读;
-      const tone = isAtt ? '📚 你的专属伴读，随时随地贴身侍候' : c.好感 >= 70 ? '防线已近瓦解，私下对你极度顺从' : c.好感 >= 35 ? '芳心已有隐秘动摇，越界时嘴硬心软' : '尚存礼教与矜持，但难抗纯血龙脉威压';
+      const isAtt = !!c.学伴;
+      const tone = isAtt ? '📚 你的专属学伴，随时随地贴身侍候' : c.好感 >= 70 ? '防线已近瓦解，私下对你极度顺从' : c.好感 >= 35 ? '芳心已有隐秘动摇，越界时嘴硬心软' : '尚存礼教与矜持，但难抗纯血龙脉威压';
       const bImg = avImgTag(n);
       head = `<div class="bhero">
         <div class="bhero-img" style="background:linear-gradient(145deg,${d.color},#1b1424)">${bImg ? `${bImg}<span class="av-fb">${esc(n[0])}</span>` : esc(n[0])}</div>
         <div class="bhero-info">
-          <div><div class="bhero-nm">${esc(n)} <span class="fbadge ${isAtt ? 'hm' : isCel ? 'cel' : 'hot'}" style="position:static">${isAtt ? '📚 伴读' : isCel ? '📜 拜帖' : '指名中'}</span></div>
+          <div><div class="bhero-nm">${esc(n)} <span class="fbadge ${isAtt ? 'hm' : isCel ? 'cel' : 'hot'}" style="position:static">${isAtt ? '📚 学伴' : isCel ? '📜 拜帖' : '指名中'}</span></div>
             <div class="bhero-sub">${esc(d.series)} · ${esc(c.关系)}</div>
             <div class="tags" style="margin-top:4px"><span class="tag">${esc(c.阶位)}</span><span class="tag">防线${esc(c.阶段)}</span></div>
           </div>
@@ -819,7 +819,7 @@ PHONE_UI_JS = r"""
       syncInputs();
       if (st.钱包 !== '∞' && (+st.钱包 || 0) < total) return toast(`⚠️ 余额不足（需 ¥${fmtMoney(total)}，可签到/开箱或开启龙傲天黑卡）`);
       if (UI.pmOn && !UI.pmVenue) return toast('💎 请先选一个高级包场地点');
-      const finalPlace = (UI.pmOn || hasPremCp) ? premDesc : (UI.bPlace.trim() || '华夏风情街·夜市与甜品摊');
+      const finalPlace = (UI.pmOn || hasPremCp) ? premDesc : (UI.bPlace.trim() || '星汉不夜城·夜市与甜品摊');
       const actNames = pickedActs.map(x => x.custom ? (UI.aCustom.trim() || x.n) : x.n);
       const pmAddNames = UI.pmAdds.map(an => { const ad = E.PREM_ADDS.find(x => x.n === an); return ad && ad.custom ? (UI.pmAddC.trim() || an) : an; });
 
@@ -934,7 +934,7 @@ PHONE_UI_JS = r"""
       });
       const composeHtml = UI.momCompose ? `<div class="mom-compose">
         <textarea id="momText" placeholder="分享此刻的东京见闻、约会心情或日常…发布后好友们会自动来点赞评论"></textarea>
-        <input id="momLoc" placeholder="📍 定位（留空默认：${esc(st.地点 || '东京2050')}）">
+        <input id="momLoc" placeholder="📍 定位（留空默认：${esc(st.地点 || '东京2077')}）">
         <input id="momPhoto" placeholder="📷 配图画面文字描述（选填，例如：雨夜落地窗外的浮空神州霓虹）">
         <div class="ops" style="display:flex;gap:6px">
           <button class="btn sub sm" id="momCancel" style="flex:1">取消</button>
@@ -953,7 +953,7 @@ PHONE_UI_JS = r"""
           ? `<div class="av" style="background:linear-gradient(135deg,#f5b942,#ff5f8f)">🐉</div>`
           : avHtml(p.author, `data-mgirl="${esc(p.author)}"`);
         const metaTag = isMe
-          ? '<span class="tag">纯血至尊</span>'
+          ? '<span class="tag">真龙序列</span>'
           : (c ? `<span class="tag">${esc(c.阶位 || '')}</span>${c.已认识 ? `<span class="tag">♥${c.好感}</span>` : ''}` : '');
         const subTxt = isMe ? esc(p.time || '') : `${d.series ? esc(d.series) + ' · ' : ''}${esc(p.time || '')}`;
         const boxShow = lkNames.length || cmts.length || isBusy;
@@ -1138,12 +1138,12 @@ PHONE_UI_JS = r"""
   function herView(st) {
     const names = Object.keys(st.角色);
     const maxJ = names.reduce((a, n) => Math.max(a, +(st.角色[n].醋意 || 0)), 0);
-    const attCnt = names.filter(n => st.角色[n].伴读).length;
+    const attCnt = names.filter(n => st.角色[n].学伴).length;
     const list = names.filter(n => {
       const c = st.角色[n], d = E.CHAR_MAP[n] || {};
       if (UI.herQ && !n.includes(UI.herQ) && !(d.series || '').includes(UI.herQ)) return false;
       if (UI.herFilt === 'known') return c.已认识;
-      if (UI.herFilt === 'att') return !!c.伴读;
+      if (UI.herFilt === 'att') return !!c.学伴;
       if (UI.herFilt === 'j') return (c.醋意 || 0) > 0;
       return true;
     }).sort((a, b) => st.角色[b].好感 - st.角色[a].好感);
@@ -1152,7 +1152,7 @@ PHONE_UI_JS = r"""
       const c = st.角色[n], pg = E.pendingGate(st, n);
       return `<div class="pp" data-girl="${esc(n)}">${avHtml(n)}
         <div class="tx"><div class="nm">${esc(n)}</div>
-          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}</span>${pg ? `<span class="dg">💌可突破${pg.at}</span>` : ''}${c.醋意 ? `<span class="dg">${'★'.repeat(c.醋意)}</span>` : ''}${c.伴读 ? '<span>📚伴读</span>' : ''}${c.签证 ? '<span>🛸签证</span>' : ''}</div>
+          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}</span>${pg ? `<span class="dg">💌可突破${pg.at}</span>` : ''}${c.醋意 ? `<span class="dg">${'★'.repeat(c.醋意)}</span>` : ''}${c.学伴 ? '<span>📚学伴</span>' : ''}${c.签证 ? '<span>🛸签证</span>' : ''}</div>
           <div class="gauge"><i style="width:${Math.min(100, c.好感)}%"></i></div>
         </div>
         <div class="fv">${c.好感}<small>好感</small></div><i class="go">›</i></div>`;
@@ -1160,7 +1160,7 @@ PHONE_UI_JS = r"""
 
     const body = `<div class="dgl ${maxJ >= 4 ? 'danger-hot' : ''}"><span>⚡ 醋意修罗场</span><div class="gauge d"><i style="width:${maxJ * 20}%"></i></div><b>${maxJ >= 4 ? '暗流汹涌' : maxJ >= 2 ? '略有吃醋' : '风平浪静'}</b></div>
       <div class="searchbar"><input id="herQ" value="${esc(UI.herQ)}" placeholder="🔍 搜索137位角色…"></div>
-      <div class="fbar">${[['known', '已结识'], ['all', '全137人'], ['att', `📚 专属伴读(${attCnt})`], ['j', '⚡ 吃醋中']].map(([k, l]) => `<button class="fchip ${UI.herFilt === k ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}</div>
+      <div class="fbar">${[['known', '已结识'], ['all', '全137人'], ['att', `📚 专属学伴(${attCnt})`], ['j', '⚡ 吃醋中']].map(([k, l]) => `<button class="fchip ${UI.herFilt === k ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}</div>
       ${rows || '<div class="empty">暂无符合条件的角色</div>'}`;
     page('👥 她们', '点击查看完整档案、羁绊与赠礼', body);
 
@@ -1224,7 +1224,7 @@ PHONE_UI_JS = r"""
         <div class="ln"><b>身份关系：</b>${esc(c.关系)} · <b>常驻地点：</b>${esc(c.位置)}</div>
         <div class="ln"><b>性格口癖：</b>${esc(d.voice)}</div>
         <div class="ops" style="display:flex;gap:6px;margin-top:8px">
-          <button class="btn sub sm" style="flex:1" id="gaAtt">${c.伴读 ? '解除专属伴读' : '📚 任命为专属伴读'}</button>
+          <button class="btn sub sm" style="flex:1" id="gaAtt">${c.学伴 ? '解除专属学伴' : '📚 任命为专属学伴'}</button>
           <button class="btn sub sm" style="flex:1" id="gaVisa">${c.签证 ? '收回神州签证' : '🛸 批复浮空神州签证'}</button>
         </div>
       </div>`;
@@ -1234,7 +1234,7 @@ PHONE_UI_JS = r"""
     document.getElementById('gaBook').onclick = () => { resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render(); };
     document.getElementById('gaSms').onclick = () => { UI.chatWith = n; window.zmSmsRead(n); UI.view = 'chat'; render(); };
     document.getElementById('gaGift').onclick = () => { UI.gOpen = UI.gOpen === 'gift' ? '' : 'gift'; render(); };
-    document.getElementById('gaAtt').onclick = () => { window.zmLedger([c.伴读 ? `伴读-：${n}` : `伴读+：${n}`]); toast(c.伴读 ? '已解除伴读' : `已任命 ${n} 为专属伴读`); };
+    document.getElementById('gaAtt').onclick = () => { window.zmLedger([c.学伴 ? `学伴-：${n}` : `学伴+：${n}`]); toast(c.学伴 ? '已解除学伴' : `已任命 ${n} 为专属学伴`); };
     document.getElementById('gaVisa').onclick = () => { window.zmLedger([c.签证 ? `签证-：${n}` : `签证+：${n}`, !c.签证 ? `${n}：好感+10（免限）` : ''].filter(Boolean)); toast(c.签证 ? '已收回签证' : `🛸 已为 ${n} 批复浮空神州签证（好感+10）`); };
     if (pg) {
       document.getElementById('gaGateGo').onclick = () => {
@@ -1763,7 +1763,7 @@ PHONE_UI_JS = r"""
     const A = assetD();
     const ks = A.keys[h.id] || [];
     const known = Object.keys(st.角色).filter(n => st.角色[n].已认识).sort((a, b) => st.角色[b].好感 - st.角色[a].好感);
-    const regulars = known.filter(n => ks.includes(n) || st.角色[n].伴读 || st.角色[n].好感 >= 60);
+    const regulars = known.filter(n => ks.includes(n) || st.角色[n].学伴 || st.角色[n].好感 >= 60);
     const body = `<div class="sysprof"><b>${h.icon} ${esc(h.id)}</b>${esc(h.desc)}<br>🔑 有钥匙 / 常来私宅的佳人（${regulars.length}人）：${regulars.length ? regulars.map(n => `<span class="hchip">💕 ${esc(n)}</span>`).join('') : '暂无（可在下方配备用钥匙，或直接邀请任意已结识角色做客）'}</div>
       <div class="acard"><div class="anm">🏠 私宅私密日常</div><div class="adesc">回到名下私宅安全屋，与持有钥匙或高好感的她共度不受外界打扰的时光。</div>
         <div class="ops"><button class="btn main sm" id="hHome">🏠 回家看看（私宅日常）</button><button class="btn sub sm" id="hWard">👗 私人衣帽间换装</button></div></div>
@@ -1803,7 +1803,7 @@ PHONE_UI_JS = r"""
       const tc = MICO_TINT[k] || ['#fff0f5', '#ff5f8f', 'rgba(255,95,143,.16)', '#ff9ec0'];
       return `<button class="mrow" data-m="${k}"><i class="mico" style="--mc:${tc[0]};--mcf:${tc[1]};--mcd:${tc[2]};--mcfd:${tc[3]}">${SVG_IC[k] || '✨'}</i><span>${l}<small>${s}</small></span><b class="go">›</b></button>`;
     }).join('');
-    page('⚙️ 更多功能', '综漫东京2050 · 龙脉终端 OS v3', body, { back: () => { UI.view = UI.nav; render(); } });
+    page('⚙️ 更多功能', '综漫东京2077 · 龙脉终端 OS v3', body, { back: () => { UI.view = UI.nav; render(); } });
     $v.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
       const k = b.dataset.m;
       if (k === 'theme') {
@@ -1822,7 +1822,7 @@ PHONE_UI_JS = r"""
     const subs = a.subs.map(s => `<div class="pl"><div class="t"><span>${esc(s.name)}</span><button class="btn main sm" data-goto="${esc(a.name)}·${esc(s.name)}">🚀 前往</button></div>
       <div class="dd">${esc(s.desc)}</div>
       <div class="spots">${s.chars.map(cn => `<button class="chip" data-openchar="${esc(cn)}">${esc(cn)} ♥${(st.角色[cn] && st.角色[cn].好感) || 0}</button>`).join('')}</div></div>`).join('');
-    page('🗺️ 2050 东京全图', '7大城区 · 22子分区 · 137角色', grid + subs, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    page('🗺️ 2077 东京全图', '7大城区 · 22子分区 · 137角色', grid + subs, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
     $v.querySelectorAll('[data-ma]').forEach(b => b.onclick = () => { UI.mapArea = b.dataset.ma; render(); });
     $v.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => askSheet(`我动身前往「${b.dataset.goto}」。`, '🚀 前往地点'));
     $v.querySelectorAll('[data-openchar]').forEach(b => b.onclick = () => { UI.girl = b.dataset.openchar; UI.view = 'girl'; render(); });
@@ -1898,7 +1898,7 @@ PHONE_UI_JS = r"""
     const cc = document.getElementById('cCan'); if (cc) cc.onclick = () => { UI.calAdd = false; render(); };
     const cs = document.getElementById('cSave'); if (cs) cs.onclick = () => {
       const w = document.getElementById('cWho').value.trim(); if (!w) return toast('请填角色名');
-      window.zmLedger([`日程+：${w}｜${document.getElementById('cDay').value.trim() || st.日期}｜${document.getElementById('cSlot').value.trim() || '晚上'}｜${document.getElementById('cPlc').value.trim() || '风情街'}｜${document.getElementById('cWhat').value.trim() || '私会'}`]);
+      window.zmLedger([`日程+：${w}｜${document.getElementById('cDay').value.trim() || st.日期}｜${document.getElementById('cSlot').value.trim() || '晚上'}｜${document.getElementById('cPlc').value.trim() || '星汉不夜城'}｜${document.getElementById('cWhat').value.trim() || '私会'}`]);
       UI.calAdd = false; toast('📅 日程已记录');
     };
     $v.querySelectorAll('[data-cgo]').forEach(b => b.onclick = () => { const x = list[+b.dataset.cgo]; askSheet(`【日程·赴约】我按约前往${x.place || '约定地点'}赴${x.who}的约（${x.what}）。`, '📅 赴约', () => window.zmLedger([`赴约：${x.who}`])); });
@@ -1917,7 +1917,7 @@ PHONE_UI_JS = r"""
 
   function walletView(st) {
     const logs = (st.收支 || []).slice().reverse();
-    const body = `<div class="hero"><div class="mv">${st.钱包 === '∞' ? '∞ 无限黑卡' : '¥' + fmtMoney(st.钱包)}</div><div class="ml">2050 人民币实时余额</div></div>
+    const body = `<div class="hero"><div class="mv">${st.钱包 === '∞' ? '∞ 无限黑卡' : '¥' + fmtMoney(st.钱包)}</div><div class="ml">2077 人民币实时余额</div></div>
       <div class="item">${logs.length ? logs.map(x => `<div class="rowi"><div class="ri2"><b class="${x.d >= 0 ? 'plus' : 'minus'}">${x.d >= 0 ? '+' : '-'}¥${fmtMoney(Math.abs(x.d))}</b><span class="nmx">${esc(x.why || '收支记录')}</span></div></div>`).join('') : '<div class="empty">暂无收支记录</div>'}</div>`;
     page('💰 钱包明细', '每一笔人民币进出流水', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
   }

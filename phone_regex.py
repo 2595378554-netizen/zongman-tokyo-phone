@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 综漫东京2050·龙脉密约手机 专用 SillyTavern 正则包（6 条标准单文件 JSON）"""
+"""生成 综漫东京2077·龙脉密约手机 专用 SillyTavern 正则包（6 条标准单文件 JSON）"""
 import json
 import os
 
@@ -164,7 +164,7 @@ def build_regex_scripts():
         (
             "01-龙脉手机·隐藏状态更新（显示）.json",
             {
-                "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0001",
+                "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0001",
                 "scriptName": "龙脉手机·隐藏状态更新（显示）",
                 "disabled": False,
                 "runOnEdit": True,
@@ -182,7 +182,7 @@ def build_regex_scripts():
         (
             "02-龙脉手机·裁掉旧状态更新（发给AI时）.json",
             {
-                "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0002",
+                "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0002",
                 "scriptName": "龙脉手机·裁掉旧状态更新（发给AI时）",
                 "disabled": False,
                 "runOnEdit": True,
@@ -200,7 +200,7 @@ def build_regex_scripts():
         (
             "03-龙脉手机·约会结算卡.json",
             {
-                "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0003",
+                "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0003",
                 "scriptName": "龙脉手机·约会结算卡",
                 "disabled": False,
                 "runOnEdit": True,
@@ -218,7 +218,7 @@ def build_regex_scripts():
         (
             "04-龙脉手机·隐藏任务卡.json",
             {
-                "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0004",
+                "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0004",
                 "scriptName": "龙脉手机·隐藏任务卡",
                 "disabled": False,
                 "runOnEdit": True,
@@ -236,7 +236,7 @@ def build_regex_scripts():
         (
             "05-龙脉手机·里程碑突破卡.json",
             {
-                "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0005",
+                "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0005",
                 "scriptName": "龙脉手机·里程碑突破卡",
                 "disabled": False,
                 "runOnEdit": True,
@@ -254,7 +254,7 @@ def build_regex_scripts():
         (
             "06-龙脉手机·随机结果封存.json",
             {
-                "id": "a101e510-2050-4d8a-9f3c-7a1e5b6d0006",
+                "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0006",
                 "scriptName": "龙脉手机·随机结果封存",
                 "disabled": False,
                 "runOnEdit": True,

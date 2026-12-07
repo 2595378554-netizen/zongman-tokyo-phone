@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 综漫东京2050·龙脉密约手机 v3（完整移植原版高质感前端UI + 6部位180款混搭 + 55+侍奉玩法 + 盲盒/资产/拍卖/娱乐城/7区群聊）"""
+"""生成 综漫东京2077·龙脉密约手机 v3（完整移植原版高质感前端UI + 6部位180款混搭 + 55+侍奉玩法 + 盲盒/资产/拍卖/娱乐城/7区群聊）"""
 import json
 import os
 import sys
@@ -27,7 +27,7 @@ CHARS_COMPACT = [
 ]
 
 ENGINE_JS = r"""
-/* ===== 综漫东京2050 · 龙脉密约手机引擎 v3（5级权限/6部位混搭/55+侍奉/盲盒/资产/拍卖/娱乐城） ===== */
+/* ===== 综漫东京2077 · 龙脉密约手机引擎 v3（5级权限/6部位混搭/55+侍奉/盲盒/资产/拍卖/娱乐城） ===== */
 const ZM_ENGINE = (function () {
   const CHARS_DEF = __CHARS_JSON__;
   const NAME_ALIAS = __ALIAS_JSON__;
@@ -121,15 +121,15 @@ const ZM_ENGINE = (function () {
     CHARS_DEF.forEach(x => {
       角色[x[0]] = {
         关系: x[4], 好感: 0, 阶段: '①', 突破: 0, 阶位: x[2], 位置: x[1],
-        已认识: !!x[6], 伴读: false, 签证: x[2] === '纯血天朝',
+        已认识: !!x[6], 学伴: false, 签证: x[2] === '纯血天朝',
         醋意: 0, 约会次数: 0, 需求等级: x[9], 时薪: x[10]
       };
     });
     const cap = (opts && typeof opts.favCap === 'number') ? opts.favCap : 10;
     return {
-      日期: '2050年4月12日（周二）',
+      日期: '2077年4月12日（周二）',
       时刻: '下午 15:30',
-      地点: '月桂冠学院·天朝国际部',
+      地点: '天枢联合学园·天朝国际部',
       钱包: START_WALLET,
       收支: [{ d: START_WALLET, why: '天朝户籍初始生活津贴' }],
       经验: 0,
@@ -143,8 +143,8 @@ const ZM_ENGINE = (function () {
       订单: null,
       优惠券: ['免费密约券', '服装券'],
       同行: [],
-      伴读: [],
-      背包: ['风情街糖炒栗子（N）', '静冈温室顶级蜜瓜（R）'],
+      学伴: [],
+      背包: ['星汉不夜城糖炒栗子（N）', '静冈温室顶级蜜瓜（R）'],
       奇物: [],
       剧情物品: [],
       自定义不动产: [],
@@ -152,11 +152,11 @@ const ZM_ENGINE = (function () {
       S结算次数: 0,
       撞见记录: [],
       悬赏: [
-        { id: 'q1', title: '巡视月桂冠学院伴读名录', reward: 1500, xp: 20, desc: '前往研讨会或学生会室核查伴读候补名单。', done: false },
-        { id: 'q2', title: '夜访风情街·丽都大剧院', reward: 3000, xp: 25, desc: '了解华夏风情街夜场演艺或约一位一阶/未入会少女同行。', done: false }
+        { id: 'q1', title: '巡视天枢联合学园学伴名录', reward: 1500, xp: 20, desc: '前往研讨会或学生会室核查学伴候补名单。', done: false },
+        { id: 'q2', title: '夜访星汉不夜城·丽都大剧院', reward: 3000, xp: 25, desc: '了解星汉不夜城夜场演艺或约一位一阶/未入会少女同行。', done: false }
       ],
       情报: [
-        '【龙脉简报】近地轨道「浮空神州」本周向东京特对局下发新一轮高纯度以太源石配额。',
+        '【龙脉简报】近地轨道「浮空神州」本周向东京镇抚司下发新一轮高纯度以太源石配额。',
         '【暗网动态】媚华国际「龙脉密约」终端 v3.4 已上线：商店奇物/盲袋与心动盲盒支持 AI 脑洞口胡出货，约会结算直发赏金与特权券！'
       ],
       最近: [],
@@ -169,11 +169,11 @@ const ZM_ENGINE = (function () {
       const d = CHAR_MAP[n];
       st.角色[n] = d ? {
         关系: d.role, 好感: 0, 阶段: '①', 突破: 0, 阶位: d.tier,
-        位置: d.loc, 已认识: d.known0, 伴读: false, 签证: d.tier === '纯血天朝',
+        位置: d.loc, 已认识: d.known0, 学伴: false, 签证: d.tier === '纯血天朝',
         醋意: 0, 约会次数: 0, 需求等级: d.reqLv, 时薪: d.rate
       } : {
         关系: '初识', 好感: 0, 阶段: '①', 突破: 0, 阶位: '未入会',
-        位置: st.地点 || '东京', 已认识: true, 伴读: false, 签证: false,
+        位置: st.地点 || '东京', 已认识: true, 学伴: false, 签证: false,
         醋意: 0, 约会次数: 0, 需求等级: 1, 时薪: 200
       };
     }
@@ -290,7 +290,7 @@ const ZM_ENGINE = (function () {
   function applyChar(st, rawName, val, log) {
     const n = canonName(st, rawName);
     if (!n || n.length > 14) return;
-    if (!st.角色[n] && !/好感|阶段|关系|阶位|位置|认识|伴读|签证|醋意|危险/.test(String(val))) return;
+    if (!st.角色[n] && !/好感|阶段|关系|阶位|位置|认识|学伴|伴读|签证|醋意|危险/.test(String(val))) return;
     const c = ensureChar(st, n);
     c.已认识 = true;
     String(val).split(/[｜|；;，,]/).map(T).filter(Boolean).forEach(tok => {
@@ -339,10 +339,10 @@ const ZM_ENGINE = (function () {
         if (v) c.位置 = v;
       } else if (/^签证/.test(tok)) {
         c.签证 = !/取消|无|收回/.test(tok);
-      } else if (/^伴读/.test(tok)) {
-        c.伴读 = !/取消|解除|无/.test(tok);
-        if (c.伴读 && !st.伴读.includes(n)) st.伴读.push(n);
-        if (!c.伴读) st.伴读 = st.伴读.filter(x => x !== n);
+      } else if (/^(?:学伴|伴读)/.test(tok)) {
+        c.学伴 = !/取消|解除|无/.test(tok);
+        if (c.学伴 && !st.学伴.includes(n)) st.学伴.push(n);
+        if (!c.学伴) st.学伴 = st.学伴.filter(x => x !== n);
       }
     });
   }
@@ -426,12 +426,12 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    if (key === '伴读') {
+    if (key === '学伴' || key === '伴读') {
       splitList(val).forEach(x => {
         const cn = canonName(st, x); if (!cn) return;
         const c = ensureChar(st, cn); c.已认识 = true;
-        if (op === '-') { c.伴读 = false; st.伴读 = st.伴读.filter(y => y !== cn); }
-        else { c.伴读 = true; if (!st.伴读.includes(cn)) st.伴读.push(cn); }
+        if (op === '-') { c.学伴 = false; st.学伴 = st.学伴.filter(y => y !== cn); }
+        else { c.学伴 = true; if (!st.学伴.includes(cn)) st.学伴.push(cn); }
       });
       return;
     }
@@ -629,7 +629,7 @@ const ZM_ENGINE = (function () {
       const favTag = pg ? `好感${c.好感}[💌待触发${pg.at}突破]` : (st.好感上限 > 0 && dayUsed >= st.好感上限 ? `好感${c.好感}[今日已达上限+${st.好感上限}]` : `好感${c.好感}`);
       const tags = [c.阶位, `防线${c.阶段}(${STAGE_LABEL[c.阶段] || ''})`, favTag];
       if (c.醋意) tags.push(`醋意★${c.醋意}`);
-      if (c.伴读) tags.push('专属伴读');
+      if (c.学伴) tags.push('专属学伴');
       if (c.签证 && c.阶位 !== '纯血天朝') tags.push('神州签证');
       return `${n}（${c.关系}｜${tags.join('·')}｜所在:${c.位置}）`;
     }).join('；');
@@ -644,7 +644,7 @@ const ZM_ENGINE = (function () {
       `【龙脉密约终端 · 当前状态（严禁在小说正文复读以下标签）】`,
       `· 时间：${st.日期}｜${st.时刻}｜地点：${st.地点}`,
       `· 龙脉权限：Lv${st.等级}·${st.称号}（经验${st.经验}${st.下一级 ? '/' + st.下一级 : ' 已满级'}）｜钱包：${wal}${st.刚升级 ? `｜【刚刚升级到Lv${st.刚升级}！】` : ''}`,
-      `· 同行女伴：${st.同行.length ? st.同行.join('、') : '独行'}｜专属伴读：${st.伴读.length ? st.伴读.join('、') : '暂无'}`,
+      `· 同行女伴：${st.同行.length ? st.同行.join('、') : '独行'}｜专属学伴：${st.学伴.length ? st.学伴.join('、') : '暂无'}`,
       `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${st.优惠券.join('、')}` : ''}`,
       ...(st.自定义不动产 && st.自定义不动产.length ? [`· 名下自置不动产/载具：${st.自定义不动产.map(x => `${x.type === '车' ? '[载具]' : '[产业]'}${x.name}${x.desc ? '（' + x.desc + '）' : ''}`).join('、')}`] : [])
     ];
@@ -678,7 +678,7 @@ const ZM_ENGINE = (function () {
 """
 
 HOST_JS = r"""
-/* ===== 综漫东京2050 · 龙脉密约手机 v3.5 酒馆助手宿主页桥接 ===== */
+/* ===== 综漫东京2077 · 龙脉密约手机 v3.5 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
   const ZM_VER = '3.5.0', ZM_ID = Math.random().toString(36).slice(2);
@@ -697,7 +697,7 @@ HOST_JS = r"""
    - 手机内置每日好感上涨限制器与 25 / 50 / 75 / 100 里程碑卡点：角色到瓶颈时由玩家触发专属突破剧情，剧情演完请在回复末尾输出 <里程碑完成 对象="角色名" 节点="25"/>（或在 <状态更新> 中写“突破：角色名”）。
 2. 每条剧情回复的最末尾，必须附带一个 <状态更新>...</状态更新> 块（只写本回合实际发生的变化，时间务必写清）：
 <状态更新>
-时间：2050年X月X日（周X）｜时段 HH:MM｜当前所在具体地点
+时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点
 钱包：-金额（消费缘由） 或 +金额（来源）
 认识+：新结识的角色名
 同行+：开始伴行的角色名（或 同行-：离开的角色名）
@@ -992,9 +992,9 @@ HOST_JS = r"""
     try {
       const d = smsData();
       const th = (d.threads[name] || []).slice(-10).map(m => `${m.from === 'me' ? '{{user}}' : name}: ${m.text}`).join('\n');
-      const sys = `你正在扮演「综漫东京2050」里的 ${name}（《${def.series}》，身份：${def.role}，媚华阶位：${c.阶位}）。
+      const sys = `你正在扮演「综漫东京2077」里的 ${name}（《${def.series}》，身份：${def.role}，媚华阶位：${c.阶位}）。
 性格与口癖：${def.voice}
-当前与{{user}}（纯血华夏至尊）关系：${c.关系}，好感度 ${c.好感}/100，防线阶段 ${c.阶段}（①洁身自好 ②心弦微澜 ③倾心依恋 ④彻底认主）。
+当前与{{user}}（纯血天朝真龙序列精英）关系：${c.关系}，好感度 ${c.好感}/100，防线阶段 ${c.阶段}（①洁身自好 ②心弦微澜 ③倾心依恋 ④彻底认主）。
 请用手机聊天口吻回复1～3句，贴合语境与人设，不写长篇旁白。`;
       const ctx = `当前时间：${st.日期} ${st.时刻}\n${name}所在：${c.位置}\n{{user}}所在：${st.地点}\n\n近期聊天：\n${th || '（刚开启对话）'}`;
       const reply = await callAI(sys, ctx, `以 ${name} 的口吻回复最新消息：`);
@@ -1086,7 +1086,7 @@ HOST_JS = r"""
     smsSave(d => { d.pending = name; d.failed = ''; }); refreshPhone();
     try {
       const story = recentStoryCtx(420);
-      const sys = `你是「综漫东京2050」里的 ${name}（《${def.series}》，${def.role}，阶位：${c.阶位}）。性格口癖：${def.voice}。与{{user}}关系：${c.关系}，好感${c.好感}/100，防线${c.阶段}。请主动给{{user}}发1～2句手机私信；若近期主线剧情与你或你所在城区有关可自然顺带提起，无关则聊你的日常或找理由联系{{user}}。`;
+      const sys = `你是「综漫东京2077」里的 ${name}（《${def.series}》，${def.role}，阶位：${c.阶位}）。性格口癖：${def.voice}。与{{user}}关系：${c.关系}，好感${c.好感}/100，防线${c.阶段}。请主动给{{user}}发1～2句手机私信；若近期主线剧情与你或你所在城区有关可自然顺带提起，无关则聊你的日常或找理由联系{{user}}。`;
       const ctx = `当前时间：${st.日期} ${st.时刻}，${name}所在：${c.位置}，{{user}}所在：${st.地点}。${story ? '\n近期主线参考：\n' + story : ''}`;
       const msg = await callAI(sys, ctx, `写出 ${name} 主动发的私信：`);
       if (!msg) throw new Error('空回复');
@@ -1112,7 +1112,7 @@ HOST_JS = r"""
       const pool = g.members.slice().sort(() => Math.random() - 0.5).slice(0, 12);
       const memInfo = pool.map(n => { const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {}; return `${n}（${c.阶位 || def.tier || ''}｜好感${c.好感 ?? 0}｜${def.voice || ''}）`; }).join('\n');
       const story = recentStoryCtx(380);
-      const sys = `你正在模拟「综漫东京2050」地方加密群聊「${g.name}」（${g.desc}）。活跃成员：\n${memInfo}\n请生成3～4条不同角色之间的接龙群聊（每条严格一行：角色名：消息内容）；若{{user}}发了言，大家立刻热情或敬畏地接话；若近期主线有相关传闻也可顺口八卦。`;
+      const sys = `你正在模拟「综漫东京2077」地方加密群聊「${g.name}」（${g.desc}）。活跃成员：\n${memInfo}\n请生成3～4条不同角色之间的接龙群聊（每条严格一行：角色名：消息内容）；若{{user}}发了言，大家立刻热情或敬畏地接话；若近期主线有相关传闻也可顺口八卦。`;
       const raw = await callAI(sys, `近期消息：\n${hist || '（暂无消息）'}${story ? '\n\n近期东京动向参考：\n' + story : ''}`, '输出3～4行群聊对话（角色名：消息）：');
       const parsed = [];
       raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(l => {
@@ -1145,7 +1145,7 @@ HOST_JS = r"""
         const c = st.角色[n], d = ZM_ENGINE.CHAR_MAP[n] || {};
         return `${n}(${d.series || '综漫'}·${c.阶位 || ''})`;
       }).join('、');
-    return `时间：${st.日期} ${st.时刻}｜当前地点：${st.地点}｜近期活跃角色：${known || '月桂冠学院/华夏风情街/特对局诸位少女'}`;
+    return `时间：${st.日期} ${st.时刻}｜当前地点：${st.地点}｜近期活跃角色：${known || '天枢联合学园/星汉不夜城/镇抚司诸位少女'}`;
   }
 
   function cleanTxt(s, maxLen) {
@@ -1225,16 +1225,16 @@ HOST_JS = r"""
     try {
       const recentEv = (st.最近 || []).slice(-5).join('；');
       const story = recentStoryCtx(420);
-      const sys = `你是「综漫东京2050 × 华夏霸权」手机朋友圈动态引擎。请为下方指定的 ${authors.length} 位角色各生成 1 条生动贴人设的朋友圈动态。
+      const sys = `你是「综漫东京2077 · 龙脉纪元」手机朋友圈动态引擎。请为下方指定的 ${authors.length} 位角色各生成 1 条生动贴人设的朋友圈动态。
 指定发动态的角色：
 ${momCastBrief(st, authors)}
 
 要求：
-1. 每条动态严格对应上面 1 位角色，口吻高度还原原著性格与 2050 综漫东京世界观（浮空神州、月桂冠学院、华夏风情街、鸣神大社、赛博霓虹、隐性媚华等）；
+1. 每条动态严格对应上面 1 位角色，口吻高度还原原著性格与 2077 综漫东京世界观（浮空神州、天枢联合学园、星汉不夜城、鸣神大社、赛博霓虹、星海慕强与龙脉生态等）；
 2. 已与{{user}}结识且好感较高者，可自然流露暗戳戳的想念、炫耀或微醋；若近期主线剧情与角色有关可自然呼应；尚未结识者则展现其鲜活日常、高冷吐槽或名媛/校园/神社生活；
 3. 每条配 1 句有画面感的配图文字描述（photo，10~28字）、定位（loc）、2~5位围观点赞的综漫角色（likes）、1~2条同作品或同城区熟人的趣味互评（comments）；
 4. 只输出严格 JSON 数组，不要任何多余文字：
-[{"author":"角色名","text":"25~90字朋友圈正文","photo":"配图画面简述","loc":"东京2050地标","likes":["点赞角色1","点赞角色2"],"comments":[{"who":"评论角色名","text":"8~32字评论"}]}]`;
+[{"author":"角色名","text":"25~90字朋友圈正文","photo":"配图画面简述","loc":"东京2077地标","likes":["点赞角色1","点赞角色2"],"comments":[{"who":"评论角色名","text":"8~32字评论"}]}]`;
       const ctx = `当前时间：${st.日期} ${st.时刻}｜{{user}}所在：${st.地点}${recentEv ? '\n近期状态：' + recentEv : ''}${story ? '\n近期主线参考：\n' + story : ''}`;
       const raw = await callAI(sys, ctx, `按顺序输出恰好 ${authors.length} 条朋友圈的JSON数组：`);
       const arr = parseJsonLoose(raw);
@@ -1265,7 +1265,7 @@ ${momCastBrief(st, authors)}
             isMe: false,
             text,
             photo: momClean(x && x.photo, 60),
-            loc: momClean(x && x.loc, 28) || (cObj.位置 || '东京2050'),
+            loc: momClean(x && x.loc, 28) || (cObj.位置 || '东京2077'),
             time: `${st.日期} ${st.时刻}`,
             likes: likes.slice(0, 6),
             comments
@@ -1303,7 +1303,7 @@ ${momCastBrief(st, authors)}
         isMe: true,
         text: cleanText,
         photo: momClean(photo, 60),
-        loc: momClean(loc, 28) || st.地点 || '东京2050',
+        loc: momClean(loc, 28) || st.地点 || '东京2077',
         time: `${st.日期} ${st.时刻}`,
         likes: [],
         comments: []
@@ -1317,7 +1317,7 @@ ${momCastBrief(st, authors)}
       if (cands.length < 6) {
         momShuffle(all.filter(n => !cands.includes(n))).slice(0, 6 - cands.length).forEach(n => cands.push(n));
       }
-      const sys = `你是「综漫东京2050」朋友圈互动引擎。{{user}}（纯血华夏至尊）刚发了一条朋友圈动态，请从下列候选角色里选出 2~5 人点赞、2~4 人留言互动：
+      const sys = `你是「综漫东京2077」朋友圈互动引擎。{{user}}（纯血天朝真龙序列精英）刚发了一条朋友圈动态，请从下列候选角色里选出 2~5 人点赞、2~4 人留言互动：
 ${momCastBrief(st, cands)}
 
 要求：
@@ -1376,7 +1376,7 @@ ${momCastBrief(st, cands)}
         momPickAuthors(st, 'mix', 2).forEach(n => responders.push(n));
       }
       const hist = (targetPost.comments || []).slice(-8).map(c => `${c.isMe ? '{{user}}' : c.who}${c.replyTo ? ' 回复 ' + (c.replyTo === '__ME__' ? '{{user}}' : c.replyTo) : ''}：${c.text}`).join('\n');
-      const sys = `你是「综漫东京2050」朋友圈回复引擎。{{user}}刚在一条朋友圈下留言评论，请让角色自然回复（${targetPost.isMe ? '1~2条角色接话' : `必须由发动态的 ${targetPost.author} 亲自回复，可额外附0~1条熟人插话`}）。
+      const sys = `你是「综漫东京2077」朋友圈回复引擎。{{user}}刚在一条朋友圈下留言评论，请让角色自然回复（${targetPost.isMe ? '1~2条角色接话' : `必须由发动态的 ${targetPost.author} 亲自回复，可额外附0~1条熟人插话`}）。
 相关角色设定：
 ${momCastBrief(st, responders)}
 
@@ -1431,9 +1431,9 @@ ${momCastBrief(st, responders)}
 
   async function aiGenShopOdds() {
     const st = curState();
-    const sys = `你是「综漫东京2050 × 华夏霸权」手机商店的奇物策划师。请现编 3 件风格混合（日常暧昧整活 ＋ 2050赛博黑科技/综漫超凡梗）的有趣奇物道具。
+    const sys = `你是「综漫东京2077 · 龙脉纪元」手机商店的奇物策划师。请现编 3 件风格混合（日常暧昧整活 ＋ 2077赛博黑科技/综漫超凡梗）的有趣奇物道具。
 要求：
-1. 必须紧贴综漫东京2050（浮空神州、灵脉/源石/赛博霓虹、华夏风情街、月桂冠学院、鸣神大社等）与男女约会互动；
+1. 必须紧贴综漫东京2077（浮空神州、灵脉/源石/赛博霓虹、星汉不夜城、天枢联合学园、鸣神大社等）与男女约会互动；
 2. 名称有梗好记（4~14字），效果说明生动好玩适合RP里现场使用（14~36字，不要逗号顿号）；
 3. 只输出严格 JSON 数组，不要多余解释：
 [{"c":"破冰|暧昧|黑科技|整活","k":"小|普通|稀有","p":350到2600之间的整数,"n":"道具名","e":"一句话趣味效果说明"}]`;
@@ -1461,8 +1461,8 @@ ${momCastBrief(st, responders)}
   async function aiGenMysteryBag(tier) {
     const st = curState();
     const tk = ['整活', '普通', '稀有'].includes(tier) ? tier : '普通';
-    const sys = `你是「综漫东京2050」神秘盲袋策划师。玩家刚花¥1000拆开神秘盲袋，摇出档位：【${tk}】。
-请按【${tk}】档位现编 1 件脑洞奇物（融合日常暧昧整活 ＋ 2050赛博黑科技/综漫超凡梗），名称4~14字，效果说明14~38字（适合RP使用，不用逗号顿号）。
+    const sys = `你是「综漫东京2077」神秘盲袋策划师。玩家刚花¥1000拆开神秘盲袋，摇出档位：【${tk}】。
+请按【${tk}】档位现编 1 件脑洞奇物（融合日常暧昧整活 ＋ 2077赛博黑科技/综漫超凡梗），名称4~14字，效果说明14~38字（适合RP使用，不用逗号顿号）。
 只输出严格 JSON 对象，不要多余文字：
 {"n":"道具名","e":"一句话趣味效果说明"}`;
     try {
@@ -1483,7 +1483,7 @@ ${momCastBrief(st, responders)}
     const st = curState();
     const list = Array.isArray(rarities) && rarities.length ? rarities : ['R'];
     const isSynth = Array.isArray(synthFrom) && synthFrom.length >= 2;
-    const sys = `你是「综漫东京2050 × 华夏霸权」心动盲盒礼物设计师。风格要求：混合【日常暧昧好礼】与【2050赛博黑科技/综漫超凡梗】（如浮空神州特供、灵脉/源石、星环霓虹、女仆/学园/神社/名流元素）。
+    const sys = `你是「综漫东京2077 · 龙脉纪元」心动盲盒礼物设计师。风格要求：混合【日常暧昧好礼】与【2077赛博黑科技/综漫超凡梗】（如浮空神州特供、灵脉/源石、星环霓虹、女仆/学园/神社/名流元素）。
 稀有度对应价值感：N=街头精致小礼、R=轻奢/有梗定制好物、SR=限量高定/黑科技珍品、SSR=神州秘宝/顶奢稀世奇珍。
 ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFrom.join(' + ')}」的脑洞元素融合成 1 件更高阶的全新神仙礼物！` : `请严格按给定稀有度顺序生成 ${list.length} 件不重复的脑洞礼物。`}
 要求每件名称 4~14字、附一句 6~18字亮眼简述（不要出现逗号、顿号或括号）。
@@ -1946,7 +1946,7 @@ def scan_avatars():
 
 def build_online_loader():
     return (
-        f"/* 综漫东京2050 · 龙脉密约手机（GitHub 在线秒开缓存 + 后台静默更新版） */\n"
+        f"/* 综漫东京2077 · 龙脉密约手机（GitHub 在线秒开缓存 + 后台静默更新版） */\n"
         f"(async function () {{\n"
         f"  const REPO = {json.dumps(GITHUB_REPO)};\n"
         f"  const FILE = 'dist/tokyo_phone.bundle.js';\n"
@@ -2052,13 +2052,13 @@ def main():
     with open(out_bundle, "w", encoding="utf-8", newline="\n") as f:
         f.write(full_script)
 
-    script_info = "综漫东京2050专用 v3.5（聊天朋友圈 + GitHub在线自动更新与高清头像版）：全员0好感起步 + 每日好感限制器 + 25/50/75/100里程碑破防 + 约会结算直发赏金/经验/特权券 + 私聊/7区群聊/AI朋友圈 + AI脑洞商店与盲盒 + 5级权限137角色 + 107套整装 & 6部位203款混搭 + 96项分级侍奉 + 精简3页签行囊 + 龙傲天金手指。"
+    script_info = "综漫东京2077专用 v3.5（聊天朋友圈 + GitHub在线自动更新与高清头像版）：全员0好感起步 + 每日好感限制器 + 25/50/75/100里程碑破防 + 约会结算直发赏金/经验/特权券 + 私聊/7区群聊/AI朋友圈 + AI脑洞商店与盲盒 + 5级权限137角色 + 107套整装 & 6部位203款混搭 + 96项分级侍奉 + 精简3页签行囊 + 龙傲天金手指。"
 
     script_json = {
         "type": "script",
         "enabled": True,
         "name": "综漫东京·龙脉密约手机",
-        "id": "8b4c9e21-2050-4d8a-9f3c-7a1e5b6d2050",
+        "id": "8b4c9e21-2077-4d8a-9f3c-7a1e5b6d2077",
         "content": full_script,
         "info": script_info,
         "button": {
@@ -2073,7 +2073,7 @@ def main():
         "type": "script",
         "enabled": True,
         "name": "综漫东京·龙脉密约手机（在线版）",
-        "id": "8b4c9e21-2050-4d8a-9f3c-7a1e5b6d2050",
+        "id": "8b4c9e21-2077-4d8a-9f3c-7a1e5b6d2077",
         "content": build_online_loader(),
         "info": f"GitHub 在线秒开缓存 + 后台静默更新壳脚本（仓库：{GITHUB_REPO}）。导入一次后本地缓存 0 延迟秒开，后台自动检查 5 路 CDN 拉取最新版并在下次刷新生效。",
         "button": {
@@ -2114,7 +2114,7 @@ def main():
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
                 "position": 4, "role": 0, "depth": 1, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略）：\n- 所有人好感从 0 起步，上涨务必克制：普通日常互动 0～+2，真心开心的约会 +2～+4，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器与 25/50/75/100 里程碑卡点：角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2050年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n</状态更新>\n3. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略）：\n- 所有人好感从 0 起步，上涨务必克制：普通日常互动 0～+2，真心开心的约会 +2～+4，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器与 25/50/75/100 里程碑卡点：角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n</状态更新>\n3. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }
