@@ -91,7 +91,7 @@ PHONE_UI_JS = r"""
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
     mapArea: 'academy', sgTab: 'slot', sgBet: 200, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], bj: null,
-    achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false, grpAtOpen: false, grpDraft: ''
+    achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false, grpAtOpen: false, grpDraft: '', chatMemoOpen: false, grpMemoOpen: false
   };
 
   /* ===== 辅助读取/保存扩展数据 ===== */
@@ -981,8 +981,10 @@ PHONE_UI_JS = r"""
       body = E.GROUPS_DEF.map(g => {
         const last = (gd.msgs[g.id] || []).slice(-1)[0];
         const gun = (gd.unread && gd.unread[g.id]) || 0;
+        const gm = (gd.memos && gd.memos[g.id]) || {};
+        const pinTag = gm.pin ? '📌 ' : (gm.text ? '📝 ' : '');
         return `<div class="th" data-gid="${esc(g.id)}"><div class="av" style="background:linear-gradient(135deg,#ff5f8f,#b08fe9)">📡</div>
-          <div class="tx"><b>${esc(g.name)}</b><div>${last ? esc(last.from + ': ' + last.text) : esc(g.desc)}</div></div>
+          <div class="tx"><b>${pinTag}${esc(g.name)}</b><div>${last ? esc(last.from + ': ' + last.text) : esc(g.desc)}</div></div>
           ${gun ? `<span class="bd">${gun > 9 ? '9+' : gun}</span>` : `<span class="tag">${g.members.length}人</span>`}</div>`;
       }).join('');
     } else if (UI.smsTab === 'mom') {
@@ -1069,7 +1071,9 @@ PHONE_UI_JS = r"""
       body = `<div class="searchbar"><input id="smsQ" value="${esc(UI.smsQ)}" placeholder="🔍 搜索全137名角色发私聊…"><button class="btn main sm" id="smsRandBtn">✨ 来信</button></div>`
         + (ppl.length ? ppl.map(n => {
           const c = st.角色[n] || {}, last = (sms.threads[n] || []).slice(-1)[0], un = sms.unread[n] || 0;
-          return `<div class="th" data-chat="${esc(n)}">${avHtml(n)}<div class="tx"><b>${esc(n)} <small style="font-weight:400;color:#b48a9b">${esc(c.阶位)}</small></b>
+          const dmM = (sms.memos && sms.memos[n]) || {};
+          const pinTag = dmM.pin ? '📌 ' : (dmM.text ? '📝 ' : '');
+          return `<div class="th" data-chat="${esc(n)}">${avHtml(n)}<div class="tx"><b>${pinTag}${esc(n)} <small style="font-weight:400;color:#b48a9b">${esc(c.阶位)}</small></b>
             <div>${last ? esc((last.from === 'me' ? '我: ' : '') + last.text) : '点击开启加密私聊'}</div></div>${un ? `<span class="bd">${un}</span>` : `<small style="color:#ff5f8f;font-weight:700">♥${c.好感}</small>`}</div>`;
         }).join('') : '<div class="empty">暂无私聊记录，可在上方搜索 137 名角色发起私聊。</div>');
     }
@@ -1148,9 +1152,62 @@ PHONE_UI_JS = r"""
     if (mci) mci.onkeydown = e => { if (e.key === 'Enter' && mcs) mcs.click(); };
   }
 
+  function renderMemoPanel(prefix, info, label) {
+    const stat = info.every > 0
+      ? `已归档 ${info.archived} 条 · 待归档 ${info.pending}/${info.every} 条${info.updatedAt ? ' · ' + esc(info.updatedAt) : ''}`
+      : `手动模式 · 已归档 ${info.archived} 条 · 未归档 ${info.pending} 条`;
+    return `<div class="memo-box">
+      <div class="memo-h">
+        <div><b>📌 ${esc(label)} · 聊天记忆摘要</b><small>${stat}</small></div>
+        <button class="linkbtn" id="${prefix}MemoClose" type="button" style="margin:0;padding:0 4px;font-size:11.5px">收起</button>
+      </div>
+      <textarea id="${prefix}MemoTxt" rows="3" placeholder="这里会存放压缩后的长期记忆摘要（同时用于小手机续聊与注入正文）；你也可以随时手动修改、补充约定或删减水话…">${esc(info.text || '')}</textarea>
+      <div class="memo-ops">
+        <button class="btn main sm" id="${prefix}MemoSave" type="button">💾 保存</button>
+        <button class="btn sub sm" id="${prefix}MemoRun" type="button" ${info.busy ? 'disabled' : ''}>${info.busy ? '⏳ 总结中…' : '✨ 立即总结'}</button>
+        <button class="chip ${info.pin ? 'on' : ''}" id="${prefix}MemoPin" type="button" title="开启后无论正文中是否出场，都强制注入正文">${info.pin ? '📌 已锁定进正文' : '📌 强制同步正文'}</button>
+        <button class="btn sub sm" id="${prefix}MemoClr" type="button" title="清空记忆摘要并重置归档进度">🗑️</button>
+      </div>
+    </div>`;
+  }
+
+  function bindMemoPanel(prefix, kind, key, closeFn) {
+    const cl = document.getElementById(prefix + 'MemoClose');
+    if (cl) cl.onclick = () => { closeFn(); render(); };
+    const sv = document.getElementById(prefix + 'MemoSave');
+    if (sv) sv.onclick = () => {
+      const ta = document.getElementById(prefix + 'MemoTxt');
+      window.zmMemoSave(kind, key, { text: ta ? ta.value : '' });
+      toast('💾 聊天记忆摘要已保存并同步正文');
+      render();
+    };
+    const rn = document.getElementById(prefix + 'MemoRun');
+    if (rn) rn.onclick = async () => {
+      toast('✨ 正在提炼聊天记忆摘要…');
+      const r = await window.zmMemoSummarize(kind, key, { auto: false });
+      if (r && r.ok) toast(`✅ 已归档 ${r.archivedNow} 条消息并更新摘要`);
+      else toast('⚠️ ' + ((r && r.err) || '总结失败'));
+      render();
+    };
+    const pn = document.getElementById(prefix + 'MemoPin');
+    if (pn) pn.onclick = () => {
+      const cur = window.zmMemoInfo(kind, key);
+      window.zmMemoSave(kind, key, { pin: !cur.pin });
+      toast(!cur.pin ? '📌 已锁定：本会话记忆将强制注入正文' : '已取消强制注入（恢复按相关性自动筛选）');
+      render();
+    };
+    const clr = document.getElementById(prefix + 'MemoClr');
+    if (clr) clr.onclick = () => {
+      window.zmMemoSave(kind, key, { reset: true });
+      toast('🗑️ 已清空记忆摘要并重置归档计数');
+      render();
+    };
+  }
+
   function chatThreadView(st) {
     const n = UI.chatWith, c = st.角色[n] || {}, sms = window.zmSmsData(), list = sms.threads[n] || [], pend = sms.pending === n;
     const fInfo = typeof window.zmSmsFavInfo === 'function' ? window.zmSmsFavInfo(n) : { cap: 3, used: 0, remain: 3 };
+    const mInfo = typeof window.zmMemoInfo === 'function' ? window.zmMemoInfo('dm', n) : { text: '', archived: 0, pending: list.length, every: 20, pin: false, busy: false, updatedAt: '' };
     const renderFx = fx => {
       if (!fx) return '';
       const chips = [];
@@ -1181,7 +1238,10 @@ PHONE_UI_JS = r"""
     }).join('') || `<div class="empty">已接通 ${esc(n)} 的龙脉加密频段</div>`;
 
     const capTag = fInfo.cap === 0 ? '' : (fInfo.cap < 0 ? ' · 私聊好感不限' : ` · 今日私聊♥${fInfo.used}/${fInfo.cap}`);
-    const body = `<div class="msgs" id="msgBox">${msgs}${pend ? `<div class="typing">${esc(n)} 正在输入……</div>` : ''}</div>
+    const memoPanel = UI.chatMemoOpen ? renderMemoPanel('c', mInfo, n) : '';
+    const memoBtnCls = (UI.chatMemoOpen || mInfo.pin || mInfo.text) ? 'btn main sm' : 'btn sub sm';
+    const memoBtnTxt = mInfo.busy ? '⏳ 整理中' : (mInfo.pin ? '📌 记忆' : (mInfo.text ? '📝 记忆' : '📌 记忆'));
+    const body = `${memoPanel}<div class="msgs" id="msgBox">${msgs}${pend ? `<div class="typing">${esc(n)} 正在输入……</div>` : ''}</div>
       <div style="padding:6px 10px;display:flex;gap:5px;flex-wrap:wrap;border-top:1px dashed rgba(255,150,180,.25)">
         <button class="btn sub sm" id="cRed">🧧 红包</button>
         <button class="btn sub sm" id="cAskDate">📅 约她见面</button>
@@ -1190,8 +1250,11 @@ PHONE_UI_JS = r"""
         <button class="btn sub sm" id="cProf">档案</button>
       </div>
       <div class="sendrow"><input id="cInp" placeholder="输入加密私信…"><button class="btn main sm" id="cSend" ${pend ? 'disabled' : ''}>发送</button></div>`;
-    page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}${capTag}`, body, { smsBody: true, back: () => { UI.view = 'sms'; UI.nav = 'sms'; render(); } });
+    page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}${capTag}`, body, { smsBody: true, back: () => { UI.chatMemoOpen = false; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<button class="${memoBtnCls}" id="cMemoBtn" type="button" title="查看/编辑聊天记忆摘要与正文同步">${memoBtnTxt}</button>` });
     const mb = document.getElementById('msgBox'); if (mb) mb.scrollTop = mb.scrollHeight;
+    const cmBtn = document.getElementById('cMemoBtn');
+    if (cmBtn) cmBtn.onclick = () => { UI.chatMemoOpen = !UI.chatMemoOpen; render(); };
+    if (UI.chatMemoOpen) bindMemoPanel('c', 'dm', n, () => { UI.chatMemoOpen = false; });
     document.getElementById('cSend').onclick = async () => {
       const i = document.getElementById('cInp'), v = (i.value || '').trim();
       if (!v) return;
@@ -1238,6 +1301,7 @@ PHONE_UI_JS = r"""
     const g = E.GROUPS_DEF.find(x => x.id === UI.grpWith);
     if (!g) { UI.view = 'sms'; return render(); }
     const list = (window.zmGrpData().msgs[g.id] || []);
+    const mInfo = typeof window.zmMemoInfo === 'function' ? window.zmMemoInfo('grp', g.id) : { text: '', archived: 0, pending: list.length, every: 20, pin: false, busy: false, updatedAt: '' };
     const fmtAt = s => esc(s).replace(/([@＠][^\s@＠，,。！？!?:：；;、()（）]{1,14})/g, '<span class="at-tag">$1</span>');
     const msgs = list.map(m => m.from === 'me'
       ? `<div class="smrow me"><div class="bb me tail">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div></div>`
@@ -1255,15 +1319,20 @@ PHONE_UI_JS = r"""
         return `<button class="chip" type="button" data-gat="${esc(nm)}">@${esc(nm)}${c.已认识 ? ` ♥${c.好感}` : ''}</button>`;
       }).join('')}</div>
     </div>` : '';
-    const body = `<div class="msgs" id="gBox">${msgs}</div>
+    const memoPanel = UI.grpMemoOpen ? renderMemoPanel('g', mInfo, g.name) : '';
+    const gMemoCls = (UI.grpMemoOpen || mInfo.pin || mInfo.text) ? 'btn main sm' : 'btn sub sm';
+    const body = `${memoPanel}<div class="msgs" id="gBox">${msgs}</div>
       ${atTray}
       <div class="sendrow">
         <button class="btn sub sm ${UI.grpAtOpen ? 'on' : ''}" id="gAtBtn" type="button" title="@ 群成员">@</button>
         <input id="gInp" value="${esc(UI.grpDraft || '')}" placeholder="在地方频道发言（点 @ 可点名成员）…">
         <button class="btn main sm" id="gSend">发送</button>
       </div>`;
-    page(esc(g.name), `${g.members.length} 名成员 · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpDraft = ''; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: '<button class="btn main sm" id="gGen">✨ 刷群聊</button>' });
+    page(esc(g.name), `${g.members.length} 名成员 · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpMemoOpen = false; UI.grpDraft = ''; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<div class="bar-acts"><button class="${gMemoCls}" id="gMemoBtn" type="button" title="群聊记忆摘要与正文同步">${mInfo.busy ? '⏳' : (mInfo.pin ? '📌' : '📝')}</button><button class="btn main sm" id="gGen">✨ 刷群聊</button></div>` });
     const gb = document.getElementById('gBox'); if (gb) gb.scrollTop = gb.scrollHeight;
+    const gmBtn = document.getElementById('gMemoBtn');
+    if (gmBtn) gmBtn.onclick = () => { UI.grpMemoOpen = !UI.grpMemoOpen; render(); };
+    if (UI.grpMemoOpen) bindMemoPanel('g', 'grp', g.id, () => { UI.grpMemoOpen = false; });
     const gInp = document.getElementById('gInp');
     const insertAt = nm => {
       const cur = (gInp && gInp.value) || UI.grpDraft || '';
@@ -2118,6 +2187,7 @@ PHONE_UI_JS = r"""
     const curBuiltin = String(cfg.builtinPrompt || '').trim() || defPrompt;
     const curMt = (+cfg.maxTokens > 0) ? +cfg.maxTokens : 0;
     const smsFavCap = typeof cfg.smsFavCap === 'number' ? cfg.smsFavCap : 3;
+    const memoEvery = (cfg.memoEvery === 0 || cfg.memoEvery === '0') ? 0 : (parseInt(cfg.memoEvery, 10) || 20);
     const useWbLore = cfg.useWbLore !== false;
     const syncSocial = cfg.syncSocial !== false;
     const autoOn = cfg.autoOn !== false;
@@ -2167,9 +2237,16 @@ PHONE_UI_JS = r"""
       <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button>
     </div>
     <div class="gsec"><h4>🔗 小手机 ↔ 正文深度耦合设置</h4>
-      <div class="note" style="margin:0 0 8px">私聊/群聊（最多4位出场角色）/朋友圈实时读取「媚华国际 + 社会全景」背景与涉事角色<b>全量世界书人设</b> + 近 3 层总结与最新 1 楼正文；同时将私聊好感、醋意、答应的邀约日程与朋友圈/群聊记忆回传正文！</div>
+      <div class="note" style="margin:0 0 8px">私聊/群聊（最多4位出场角色）/朋友圈实时读取「媚华国际 + 社会全景」背景与涉事角色<b>全量世界书人设</b> + 近 3 层总结与最新 1 楼正文；聊天支持<b>滚动记忆摘要</b>与<b>按正文相关性智能筛选注入</b>（常规最多 4 位私聊 + 2 个活跃群 + 手动钉选必进）！</div>
       <div class="sec" style="margin-top:4px"><label>私聊每日好感上限（每角色每天 · 仍遵守 25/50/75/100 破防卡点）</label>
         <div class="chips">${[[0, '关闭(0)'], [3, '+3（推荐）'], [5, '+5'], [-1, '不限']].map(([n, lb]) => `<button class="chip ${smsFavCap === n ? 'on' : ''}" type="button" data-sfc="${n}">${lb}</button>`).join('')}</div>
+      </div>
+      <div class="sec" style="margin-top:6px"><label>私聊 / 群聊自动滚动总结周期（1M 大上下文可调大或选手动，滑窗自动同步放宽）</label>
+        <div class="chips" style="margin-bottom:6px">${[[20, '20条（推荐）'], [40, '40条'], [60, '60条'], [100, '100条'], [0, '仅手动(0)']].map(([n, lb]) => `<button class="chip ${memoEvery === n ? 'on' : ''}" type="button" data-mev="${n}">${lb}</button>`).join('')}</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="cfgMemoInp" type="number" min="0" max="500" step="10" value="${memoEvery}" placeholder="填 6～500（0 表示仅手动总结）" style="flex:1;margin:0">
+          <button class="btn sub sm" id="cfgMemoSave" type="button" style="white-space:nowrap">应用周期</button>
+        </div>
       </div>
       <div class="sec" style="margin-top:6px"><label>双向记忆与设定同步</label>
         <div class="chips">
@@ -2280,6 +2357,11 @@ PHONE_UI_JS = r"""
         const bpVal = bpEl.value.trim();
         patch.builtinPrompt = (bpVal === defPrompt.trim()) ? '' : bpVal;
       }
+      const memoEl = document.getElementById('cfgMemoInp');
+      if (memoEl) {
+        const mv2 = parseInt(memoEl.value, 10);
+        patch.memoEvery = (!isFinite(mv2) || mv2 <= 0) ? 0 : Math.min(500, Math.max(6, mv2));
+      }
       window.zmSmsSaveCfg(patch);
       toast('✅ 接口设置已保存');
     };
@@ -2289,6 +2371,21 @@ PHONE_UI_JS = r"""
       toast(n === 0 ? '已关闭私聊自动好感变动' : (n < 0 ? '已设为私聊好感不限（仍受破防卡点保护）' : `已设为每角色每日私聊好感上限 +${n}`));
       render();
     });
+    $v.querySelectorAll('[data-mev]').forEach(b => b.onclick = () => {
+      const n = +b.dataset.mev;
+      window.zmSmsSaveCfg({ memoEvery: n });
+      toast(n === 0 ? '✅ 已设为仅手动总结（小手机保留超长原文滑窗）' : `✅ 已设为每 ${n} 条自动滚动总结`);
+      render();
+    });
+    const mevSaveBtn = document.getElementById('cfgMemoSave');
+    if (mevSaveBtn) mevSaveBtn.onclick = () => {
+      const el = document.getElementById('cfgMemoInp');
+      const v = parseInt(el ? el.value : '', 10);
+      const next = (!isFinite(v) || v <= 0) ? 0 : Math.min(500, Math.max(6, v));
+      window.zmSmsSaveCfg({ memoEvery: next });
+      toast(next === 0 ? '✅ 已设为仅手动总结' : `✅ 已将自动滚动总结周期设为每 ${next} 条`);
+      render();
+    };
     document.getElementById('autoOnBtn').onclick = () => { window.zmSmsSaveCfg({ autoOn: !autoOn }); render(); toast(!autoOn ? '🔔 已开启后台自动活跃' : '已暂停后台自动活跃'); };
     $v.querySelectorAll('[data-aev]').forEach(b => b.onclick = () => { window.zmSmsSaveCfg({ autoEvery: +b.dataset.aev }); render(); toast(`已设为每 ${b.dataset.aev} 楼触发`); });
     $v.querySelectorAll('[data-atog]').forEach(b => b.onclick = () => { const k = b.dataset.atog; window.zmSmsSaveCfg({ [k]: !(cfg[k] !== false) }); render(); });
