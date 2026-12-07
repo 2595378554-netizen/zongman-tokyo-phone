@@ -747,7 +747,11 @@ HOST_JS = r"""
   function cheatCfg() { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: 10, skipGate: false }, getV()[CHEAT_KEY] || {}); }
   function smsCfg() {
     const g = getG()[SMS_SET] || {};
-    return Object.assign({ source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', extra: '' }, g);
+    return Object.assign({
+      source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', extra: '',
+      autoOn: true, autoEvery: 3, autoDm: true, autoMom: true, autoGrp: true,
+      autoCtx: true, autoToast: true, sumTag: ''
+    }, g);
   }
   function smsData() {
     const d = getV()[SMS_KEY] || {};
@@ -762,14 +766,16 @@ HOST_JS = r"""
     });
     badge();
   }
-  function grpData() { const d = getV()[GRP_KEY] || {}; d.msgs = d.msgs || {}; return d; }
+  function grpData() { const d = getV()[GRP_KEY] || {}; d.msgs = d.msgs || {}; d.unread = d.unread || {}; return d; }
   function grpSave(fn) {
-    saveV(v => { const d = v[GRP_KEY] || {}; d.msgs = d.msgs || {}; fn(d); v[GRP_KEY] = d; });
+    saveV(v => { const d = v[GRP_KEY] || {}; d.msgs = d.msgs || {}; d.unread = d.unread || {}; fn(d); v[GRP_KEY] = d; });
+    badge();
   }
   function momData() {
     const d = getV()[MOM_KEY] || {};
     return {
       seq: +d.seq || 0,
+      unread: +d.unread || 0,
       posts: Array.isArray(d.posts) ? d.posts : [],
       busyRefresh: !!momBusy.refresh,
       busyPostId: momBusy.postId || ''
@@ -779,11 +785,13 @@ HOST_JS = r"""
     saveV(v => {
       const d = v[MOM_KEY] || {};
       d.seq = +d.seq || 0;
+      d.unread = +d.unread || 0;
       d.posts = Array.isArray(d.posts) ? d.posts : [];
       fn(d);
       if (d.posts.length > 40) d.posts = d.posts.slice(0, 40);
       v[MOM_KEY] = d;
     });
+    badge();
   }
 
   function readMsgs() {
@@ -950,48 +958,132 @@ HOST_JS = r"""
     }
   }
 
-  async function smsAuto(targetName) {
+  function stripStoryNoise(raw) {
+    return String(raw || '')
+      .replace(/<(状态更新|约会结算|隐藏任务|think|thinking|thought|reasoning|cot|style|script|details)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<里程碑完成[^>]*\/?>/gi, ' ')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function extractTagBlock(raw, tagNames) {
+    const s = String(raw || '');
+    const noDetails = s.replace(/<details[^>]*>[\s\S]*?<\/details>/gi, ' ');
+    for (const rawTag of tagNames) {
+      const t = String(rawTag || '').replace(/[<>/\s]/g, '');
+      if (!t) continue;
+      const src = /^summary$/i.test(t) ? noDetails : s;
+      const escT = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`<${escT}[^>]*>([\\s\\S]*?)<\\/${escT}>`, 'gi');
+      let m, last = '';
+      while ((m = re.exec(src)) !== null) {
+        const inner = stripStoryNoise(m[1]);
+        if (inner && inner.length >= 6) last = inner;
+      }
+      if (last) return last;
+    }
+    return '';
+  }
+
+  function recentStoryCtx(maxChars) {
+    const cfg = smsCfg();
+    if (cfg.autoCtx === false) return '';
+    const msgs = readMsgs();
+    if (!msgs.length) return '';
+    const lim = maxChars || 480;
+    const customTags = String(cfg.sumTag || '').split(/[,，、;\s]+/).map(x => x.trim()).filter(Boolean);
+    const builtInTags = ['summary', '小总结', '本轮总结', '剧情摘要', '剧情总结', '事件总结', '总结', '摘要', '纪要', '回忆', '记忆', 'recap', 'memory', 'digest'];
+    const tagList = customTags.concat(builtInTags);
+    const aiMsgs = msgs.filter(m => m.role === 'assistant');
+    const lastAi = aiMsgs.slice(-2);
+    const sumParts = [];
+    for (const m of lastAi) {
+      const hit = extractTagBlock(m.message, tagList);
+      if (hit) sumParts.push(hit);
+    }
+    if (sumParts.length) {
+      return sumParts.join(' / ').slice(-lim);
+    }
+    // 通用兜底：无论预设是否带总结标签，直接剥离思维链/状态栏/HTML后截取近1~2楼正文
+    const tail = msgs.slice(-4);
+    const pieces = [];
+    for (const m of tail) {
+      const txt = stripStoryNoise(m.message);
+      if (!txt) continue;
+      if (m.role === 'user') pieces.push('{{user}}：' + txt.slice(-120));
+      else if (m.role === 'assistant') pieces.push('剧情：' + txt.slice(-320));
+    }
+    const merged = pieces.slice(-3).join('\n');
+    return merged.length > lim ? merged.slice(-lim) : merged;
+  }
+
+  async function smsAuto(targetName, opts) {
+    opts = opts || {};
     const st = curState();
     const known = Object.keys(st.角色).filter(n => st.角色[n].已认识);
     if (!known.length) return { ok: false, err: '暂无已结识角色' };
-    const name = targetName || known[Math.floor(Math.random() * known.length)];
+    let name = targetName;
+    if (!name) {
+      const sd = smsData();
+      const sorted = known.slice().sort((a, b) => (st.角色[b].好感 || 0) - (st.角色[a].好感 || 0));
+      const pool = sorted.slice(0, Math.min(8, sorted.length));
+      const fresh = pool.filter(n => !(sd.unread && sd.unread[n]));
+      const pickPool = fresh.length ? fresh : pool;
+      name = pickPool[Math.floor(Math.random() * pickPool.length)];
+    }
     const c = st.角色[name] || {}, def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '自然贴合性格' };
     smsSave(d => { d.pending = name; d.failed = ''; }); refreshPhone();
     try {
-      const sys = `你是「综漫东京2050」里的 ${name}（《${def.series}》，${def.role}，阶位：${c.阶位}）。性格口癖：${def.voice}。与{{user}}关系：${c.关系}，好感${c.好感}/100，防线${c.阶段}。请主动给{{user}}发1～2句手机私信。`;
-      const ctx = `当前时间：${st.日期} ${st.时刻}，${name}所在：${c.位置}，{{user}}所在：${st.地点}。`;
+      const story = recentStoryCtx(420);
+      const sys = `你是「综漫东京2050」里的 ${name}（《${def.series}》，${def.role}，阶位：${c.阶位}）。性格口癖：${def.voice}。与{{user}}关系：${c.关系}，好感${c.好感}/100，防线${c.阶段}。请主动给{{user}}发1～2句手机私信；若近期主线剧情与你或你所在城区有关可自然顺带提起，无关则聊你的日常或找理由联系{{user}}。`;
+      const ctx = `当前时间：${st.日期} ${st.时刻}，${name}所在：${c.位置}，{{user}}所在：${st.地点}。${story ? '\n近期主线参考：\n' + story : ''}`;
       const msg = await callAI(sys, ctx, `写出 ${name} 主动发的私信：`);
       if (!msg) throw new Error('空回复');
       smsSave(d2 => { (d2.threads[name] = d2.threads[name] || []).push({ from: 'her', text: msg, t: `${st.日期} ${st.时刻}`, seq: ++d2.seq }); d2.pending = ''; d2.unread[name] = (d2.unread[name] || 0) + 1; });
-      try { if (typeof toastr !== 'undefined') toastr.info(msg.slice(0, 48), `💬 ${name} 发来密讯`); } catch (e) { }
-      later(); return { ok: true };
+      if (!opts.silentToast && smsCfg().autoToast !== false) {
+        try { if (typeof toastr !== 'undefined') toastr.info(msg.slice(0, 48), `💬 ${name} 发来密讯`); } catch (e) { }
+      }
+      later(); return { ok: true, who: name, text: msg };
     } catch (e) {
       smsSave(d2 => { d2.pending = ''; d2.failed = name; }); refreshPhone();
       return { ok: false, err: (e && e.message) || String(e) };
     }
   }
 
-  async function grpGenerate(gid, userPost) {
+  async function grpGenerate(gid, userPost, opts) {
+    opts = opts || {};
     const g = ZM_ENGINE.GROUPS_DEF.find(x => x.id === gid);
     if (!g) return { ok: false };
     const st = curState();
-    if (userPost) { grpSave(d => { (d.msgs[gid] = d.msgs[gid] || []).push({ from: 'me', text: userPost, t: st.时刻 }); }); refreshPhone(); }
+    if (userPost) { grpSave(d => { (d.msgs[gid] = d.msgs[gid] || []).push({ from: 'me', text: userPost, t: st.时刻 }); d.unread[gid] = 0; }); refreshPhone(); }
     try {
       const hist = (grpData().msgs[gid] || []).slice(-8).map(m => `${m.from === 'me' ? '{{user}}' : m.from}: ${m.text}`).join('\n');
       const pool = g.members.slice().sort(() => Math.random() - 0.5).slice(0, 12);
-      const memInfo = pool.map(n => { const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {}; return `${n}（${c.阶位 || def.tier || ''}｜好感${c.好感 ?? 20}｜${def.voice || ''}）`; }).join('\n');
-      const sys = `你正在模拟「综漫东京2050」地方加密群聊「${g.name}」（${g.desc}）。活跃成员：\n${memInfo}\n请生成3～4条不同角色之间的接龙群聊（每条严格一行：角色名：消息内容）；若{{user}}发了言，大家立刻热情或敬畏地接话。`;
-      const raw = await callAI(sys, `近期消息：\n${hist || '（暂无消息）'}`, '输出3～4行群聊对话（角色名：消息）：');
+      const memInfo = pool.map(n => { const c = st.角色[n] || {}, def = ZM_ENGINE.CHAR_MAP[n] || {}; return `${n}（${c.阶位 || def.tier || ''}｜好感${c.好感 ?? 0}｜${def.voice || ''}）`; }).join('\n');
+      const story = recentStoryCtx(380);
+      const sys = `你正在模拟「综漫东京2050」地方加密群聊「${g.name}」（${g.desc}）。活跃成员：\n${memInfo}\n请生成3～4条不同角色之间的接龙群聊（每条严格一行：角色名：消息内容）；若{{user}}发了言，大家立刻热情或敬畏地接话；若近期主线有相关传闻也可顺口八卦。`;
+      const raw = await callAI(sys, `近期消息：\n${hist || '（暂无消息）'}${story ? '\n\n近期东京动向参考：\n' + story : ''}`, '输出3～4行群聊对话（角色名：消息）：');
       const parsed = [];
       raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(l => {
         const m = l.match(/^([^：:]{1,12})[：:]\s*(.+)$/);
         if (m) parsed.push({ from: ZM_ENGINE.canonName(st, m[1]) || m[1].trim(), text: m[2].trim(), t: st.时刻 });
       });
       if (parsed.length) {
-        grpSave(d => { const arr = (d.msgs[gid] = d.msgs[gid] || []); arr.push(...parsed); if (arr.length > 60) d.msgs[gid] = arr.slice(-60); });
+        grpSave(d => {
+          const arr = (d.msgs[gid] = d.msgs[gid] || []);
+          arr.push(...parsed);
+          if (arr.length > 60) d.msgs[gid] = arr.slice(-60);
+          if (opts.bg) d.unread[gid] = (d.unread[gid] || 0) + parsed.length;
+        });
+        if (opts.bg && smsCfg().autoToast !== false) {
+          const preview = `${parsed[0].from}：${parsed[0].text}`.slice(0, 44);
+          try { if (typeof toastr !== 'undefined') toastr.info(preview, `📡 ${g.name}`); } catch (e) { }
+        }
         refreshPhone();
       }
-      return { ok: true };
+      return { ok: true, count: parsed.length, gid, name: g.name };
     } catch (e) { return { ok: false, err: (e && e.message) || String(e) }; }
   }
 
@@ -1073,25 +1165,28 @@ HOST_JS = r"""
     return ZM_ENGINE.canonName(st, t) || t.slice(0, 14);
   }
 
-  async function momRefresh(scope) {
+  async function momRefresh(scope, opts) {
+    opts = opts || {};
     if (momBusy.refresh) return { ok: false, err: '正在刷新朋友圈，请稍候…' };
     const st = curState();
-    const authors = momPickAuthors(st, scope || 'mix', 3);
+    const wantCnt = opts.count || 3;
+    const authors = momPickAuthors(st, scope || 'mix', wantCnt);
     if (!authors.length) return { ok: false, err: '暂无可发动态的角色' };
     momBusy.refresh = true; refreshPhone();
     try {
       const recentEv = (st.最近 || []).slice(-5).join('；');
+      const story = recentStoryCtx(420);
       const sys = `你是「综漫东京2050 × 华夏霸权」手机朋友圈动态引擎。请为下方指定的 ${authors.length} 位角色各生成 1 条生动贴人设的朋友圈动态。
 指定发动态的角色：
 ${momCastBrief(st, authors)}
 
 要求：
 1. 每条动态严格对应上面 1 位角色，口吻高度还原原著性格与 2050 综漫东京世界观（浮空神州、月桂冠学院、华夏风情街、鸣神大社、赛博霓虹、隐性媚华等）；
-2. 已与{{user}}结识且好感较高者，可自然流露暗戳戳的想念、炫耀或微醋；尚未结识者则展现其鲜活日常、高冷吐槽或名媛/校园/神社生活；
+2. 已与{{user}}结识且好感较高者，可自然流露暗戳戳的想念、炫耀或微醋；若近期主线剧情与角色有关可自然呼应；尚未结识者则展现其鲜活日常、高冷吐槽或名媛/校园/神社生活；
 3. 每条配 1 句有画面感的配图文字描述（photo，10~28字）、定位（loc）、2~5位围观点赞的综漫角色（likes）、1~2条同作品或同城区熟人的趣味互评（comments）；
 4. 只输出严格 JSON 数组，不要任何多余文字：
 [{"author":"角色名","text":"25~90字朋友圈正文","photo":"配图画面简述","loc":"东京2050地标","likes":["点赞角色1","点赞角色2"],"comments":[{"who":"评论角色名","text":"8~32字评论"}]}]`;
-      const ctx = `当前时间：${st.日期} ${st.时刻}｜{{user}}所在：${st.地点}${recentEv ? '\n近期动态：' + recentEv : ''}`;
+      const ctx = `当前时间：${st.日期} ${st.时刻}｜{{user}}所在：${st.地点}${recentEv ? '\n近期状态：' + recentEv : ''}${story ? '\n近期主线参考：\n' + story : ''}`;
       const raw = await callAI(sys, ctx, `按顺序输出恰好 ${authors.length} 条朋友圈的JSON数组：`);
       const arr = parseJsonLoose(raw);
       const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' ? [arr] : null);
@@ -1128,9 +1223,16 @@ ${momCastBrief(st, authors)}
           };
           created.push(post);
         });
-        if (created.length) d.posts = created.reverse().concat(d.posts);
+        if (created.length) {
+          d.posts = created.reverse().concat(d.posts);
+          if (opts.bg) d.unread = (d.unread || 0) + created.length;
+        }
       });
       if (!created.length) throw new Error('未解析出有效动态');
+      if (opts.bg && smsCfg().autoToast !== false) {
+        const whoList = created.map(x => x.author).join('、');
+        try { if (typeof toastr !== 'undefined') toastr.info(`${whoList} 发布了新动态`, '🌸 朋友圈更新'); } catch (e) { }
+      }
       return { ok: true, count: created.length };
     } catch (e) {
       return { ok: false, err: (e && e.message) || String(e) };
@@ -1459,11 +1561,97 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     D.head.appendChild(s);
   }
 
+  let autoBusy = false;
+  let autoTimer = 0;
+
+  function autoApiReady(cfg) {
+    if (cfg.source !== 'follow') {
+      const ds = cfg.source === 'deepseek';
+      const url = String(cfg.apiUrl || (ds ? 'https://api.deepseek.com/v1' : '')).trim();
+      const key = String(cfg.apiKey || '').trim();
+      const mdl = String(cfg.model || (ds ? 'deepseek-chat' : '')).trim();
+      return !!(url && key && mdl);
+    }
+    return typeof generateRaw === 'function';
+  }
+
+  function pickAutoGroup(st) {
+    const groups = ZM_ENGINE.GROUPS_DEF || [];
+    if (!groups.length) return null;
+    const plc = String(st.地点 || '');
+    const hit = groups.find(g => plc && (plc.includes(g.name.slice(0, 2)) || (g.desc && g.desc.includes(plc.split('·')[0]))));
+    if (hit && Math.random() < 0.6) return hit;
+    return groups[Math.floor(Math.random() * groups.length)];
+  }
+
+  async function autoActiveTick(force) {
+    if (ZM_STOPPED || autoBusy) return { ok: false, skipped: 'busy' };
+    const cfg = smsCfg();
+    if (!force && cfg.autoOn === false) return { ok: false, skipped: 'off' };
+    if (!autoApiReady(cfg)) return { ok: false, skipped: 'no_api' };
+    if (momBusy.refresh || smsData().pending) return { ok: false, skipped: 'inflight' };
+
+    const msgs = readMsgs();
+    const aiCount = msgs.filter(m => m.role === 'assistant').length;
+    const every = Math.max(1, +cfg.autoEvery || 3);
+    const v = getV();
+    const lastAt = typeof v.zm_auto_at === 'number' ? v.zm_auto_at : 0;
+
+    if (!force) {
+      if (aiCount < 1) return { ok: false, skipped: 'floor0' };
+      if (aiCount < lastAt) {
+        saveV(v0 => { v0.zm_auto_at = aiCount; });
+        return { ok: false, skipped: 'rewound' };
+      }
+      if (aiCount - lastAt < every) return { ok: false, skipped: 'wait' };
+    }
+
+    const st = curState(msgs);
+    const known = Object.keys(st.角色 || {}).filter(n => st.角色[n].已认识);
+    const cands = [];
+    if (cfg.autoDm !== false && known.length) cands.push({ k: 'dm', w: 40 });
+    if (cfg.autoMom !== false) cands.push({ k: 'mom', w: 35 });
+    if (cfg.autoGrp !== false && (ZM_ENGINE.GROUPS_DEF || []).length) cands.push({ k: 'grp', w: 25 });
+    if (!cands.length) return { ok: false, skipped: 'no_channel' };
+
+    const totalW = cands.reduce((a, x) => a + x.w, 0);
+    let r = Math.random() * totalW;
+    let pick = cands[cands.length - 1].k;
+    for (const c of cands) { r -= c.w; if (r <= 0) { pick = c.k; break; } }
+
+    autoBusy = true;
+    if (!force) saveV(v0 => { v0.zm_auto_at = aiCount; });
+    try {
+      let res;
+      if (pick === 'dm') res = await smsAuto('', { bg: true });
+      else if (pick === 'mom') res = await momRefresh('mix', { bg: true, count: 2 });
+      else {
+        const g = pickAutoGroup(st);
+        res = g ? await grpGenerate(g.id, '', { bg: true }) : { ok: false };
+      }
+      return Object.assign({ action: pick }, res || {});
+    } catch (e) {
+      return { ok: false, action: pick, err: (e && e.message) || String(e) };
+    } finally {
+      autoBusy = false;
+    }
+  }
+
+  function scheduleAutoActive() {
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(() => { autoActiveTick(false); }, 2600);
+  }
+
   function badge() {
     try {
       const b = D.getElementById('zm-bubble'); if (!b) return;
       const d = smsData();
-      let n = Object.values(d.unread || {}).reduce((a, x) => a + (+x || 0), 0);
+      const g = grpData();
+      const m = momData();
+      const nDm = Object.values(d.unread || {}).reduce((a, x) => a + (+x || 0), 0);
+      const nGrp = Object.values(g.unread || {}).reduce((a, x) => a + (+x || 0), 0);
+      const nMom = +m.unread || 0;
+      const n = nDm + nGrp + nMom;
       let dot = b.querySelector('.zm-dot');
       if (!n) { if (dot) dot.remove(); return; }
       if (!dot) { dot = D.createElement('span'); dot.className = 'zm-dot'; b.appendChild(dot); }
@@ -1583,13 +1771,17 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmSmsCfg: () => smsCfg(),
     zmSmsSaveCfg: o => saveG(g => { g[SMS_SET] = Object.assign({}, smsCfg(), o); }),
     zmGrpData: () => grpData(),
+    zmGrpRead: gid => grpSave(d => { d.unread[gid] = 0; }),
     zmGrpGen: (gid, post) => grpGenerate(gid, post),
     zmMomData: () => momData(),
+    zmMomRead: () => momSave(d => { d.unread = 0; }),
     zmMomRefresh: scope => momRefresh(scope),
     zmMomPost: (txt, loc, photo) => momPost(txt, loc, photo),
     zmMomComment: (pid, txt) => momComment(pid, txt),
     zmMomLike: pid => momLike(pid),
     zmMomDel: pid => momDel(pid),
+    zmAutoTick: force => autoActiveTick(!!force),
+    zmStoryCtx: () => recentStoryCtx(480),
     zmCheatCfg: () => cheatCfg(),
     zmCheatSave: o => { saveV(v => { v[CHEAT_KEY] = Object.assign({}, cheatCfg(), o); }); lastSig = ''; recompute(); },
     zmSendChat: (txt, go) => sendToChat(txt, go),
@@ -1600,7 +1792,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   const T_EV = typeof tavern_events !== 'undefined' ? tavern_events : {};
   [T_EV.MESSAGE_RECEIVED, T_EV.MESSAGE_SWIPED, T_EV.MESSAGE_EDITED, T_EV.MESSAGE_DELETED, T_EV.MESSAGE_UPDATED, T_EV.MESSAGE_SENT]
     .filter(Boolean).forEach(ev => eventOn(ev, later));
-  if (T_EV.MESSAGE_RECEIVED) eventOn(T_EV.MESSAGE_RECEIVED, () => setTimeout(checkMissing, 1800));
+  if (T_EV.MESSAGE_RECEIVED) eventOn(T_EV.MESSAGE_RECEIVED, () => { setTimeout(checkMissing, 1800); scheduleAutoActive(); });
   if (T_EV.GENERATION_ENDED) eventOn(T_EV.GENERATION_ENDED, () => setTimeout(checkMissing, 2000));
   if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; lastSig = ''; destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
   [T_EV.GENERATION_STARTED, T_EV.GENERATION_AFTER_COMMANDS].filter(Boolean).forEach(ev => eventOn(ev, () => { lastSig = ''; recompute(); }));

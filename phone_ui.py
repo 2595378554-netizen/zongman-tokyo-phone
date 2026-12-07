@@ -296,7 +296,11 @@ PHONE_UI_JS = r"""
     nav.classList.toggle('on', on);
     if (!on) return;
     const sms = window.zmSmsData();
-    const sm = Object.values(sms.unread || {}).reduce((a, x) => a + (+x || 0), 0);
+    const grp = window.zmGrpData ? window.zmGrpData() : { unread: {} };
+    const mom = window.zmMomData ? window.zmMomData() : { unread: 0 };
+    const sm = Object.values(sms.unread || {}).reduce((a, x) => a + (+x || 0), 0)
+      + Object.values(grp.unread || {}).reduce((a, x) => a + (+x || 0), 0)
+      + (+mom.unread || 0);
     const ib = (st.日程 || []).filter(x => !x.done).length;
     const T = [['home', SVG_IC.home, '首页', ib], ['date', SVG_IC.date, '约会', 0], ['sms', SVG_IC.sms, '聊天', sm], ['her', SVG_IC.her, '她们', 0], ['bag', SVG_IC.bag, '背包', 0]];
     const cur = UI.nav;
@@ -898,20 +902,26 @@ PHONE_UI_JS = r"""
   /* ==================== 4. 💬 聊天（私聊 / 群聊 / 朋友圈） ==================== */
   function smsListView(st) {
     const sms = window.zmSmsData();
-    const mom = window.zmMomData ? window.zmMomData() : { posts: [], busyRefresh: false, busyPostId: '' };
+    const gd = window.zmGrpData ? window.zmGrpData() : { msgs: {}, unread: {} };
+    const mom = window.zmMomData ? window.zmMomData() : { posts: [], unread: 0, busyRefresh: false, busyPostId: '' };
+    const dmUn = Object.values(sms.unread || {}).reduce((a, x) => a + (+x || 0), 0);
+    const grpUn = Object.values(gd.unread || {}).reduce((a, x) => a + (+x || 0), 0);
+    const momUn = +mom.unread || 0;
+    if (UI.smsTab === 'mom' && momUn && window.zmMomRead) window.zmMomRead();
+    const bd = n => n ? `<span class="bd">${n > 9 ? '9+' : n}</span>` : '';
     const tabs = `<div class="tabs">
-      <button class="btn ${UI.smsTab === 'dm' ? 'main' : 'sub'}" data-smst="dm">💬 私聊</button>
-      <button class="btn ${UI.smsTab === 'grp' ? 'main' : 'sub'}" data-smst="grp">📡 群聊</button>
-      <button class="btn ${UI.smsTab === 'mom' ? 'main' : 'sub'}" data-smst="mom">🌸 朋友圈</button>
+      <button class="btn ${UI.smsTab === 'dm' ? 'main' : 'sub'}" data-smst="dm">💬 私聊${bd(dmUn)}</button>
+      <button class="btn ${UI.smsTab === 'grp' ? 'main' : 'sub'}" data-smst="grp">📡 群聊${bd(grpUn)}</button>
+      <button class="btn ${UI.smsTab === 'mom' ? 'main' : 'sub'}" data-smst="mom">🌸 朋友圈${bd(UI.smsTab === 'mom' ? 0 : momUn)}</button>
     </div>`;
     let body = '';
     if (UI.smsTab === 'grp') {
-      const gd = window.zmGrpData();
       body = E.GROUPS_DEF.map(g => {
         const last = (gd.msgs[g.id] || []).slice(-1)[0];
+        const gun = (gd.unread && gd.unread[g.id]) || 0;
         return `<div class="th" data-gid="${esc(g.id)}"><div class="av" style="background:linear-gradient(135deg,#ff5f8f,#b08fe9)">📡</div>
           <div class="tx"><b>${esc(g.name)}</b><div>${last ? esc(last.from + ': ' + last.text) : esc(g.desc)}</div></div>
-          <span class="tag">${g.members.length}人</span></div>`;
+          ${gun ? `<span class="bd">${gun > 9 ? '9+' : gun}</span>` : `<span class="tag">${g.members.length}人</span>`}</div>`;
       }).join('');
     } else if (UI.smsTab === 'mom') {
       const meName = (window.zmUser ? window.zmUser() : '我') || '我';
@@ -1003,11 +1013,15 @@ PHONE_UI_JS = r"""
     }
     page('💬 聊天', '私聊 · 城区群聊 · 朋友圈', tabs + body, { right: '<button class="icon-btn" id="goSmsSet" title="AI接口设置">⚙️</button>' });
     document.getElementById('goSmsSet').onclick = () => { UI.setBack = 'sms'; UI.view = 'smsset'; render(); };
-    $v.querySelectorAll('[data-smst]').forEach(b => b.onclick = () => { UI.smsTab = b.dataset.smst; render(); });
+    $v.querySelectorAll('[data-smst]').forEach(b => b.onclick = () => {
+      UI.smsTab = b.dataset.smst;
+      if (UI.smsTab === 'mom' && window.zmMomRead) window.zmMomRead();
+      render();
+    });
     const sq = document.getElementById('smsQ'); if (sq) sq.oninput = e => { UI.smsQ = e.target.value.trim(); render(); const i = document.getElementById('smsQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
     const sr = document.getElementById('smsRandBtn'); if (sr) sr.onclick = async () => { toast('📡 正在接通随机私聊…'); const r = await window.zmSmsAuto(); if (!r.ok) toast(r.err || '失败'); };
     $v.querySelectorAll('[data-chat]').forEach(el => el.onclick = () => { UI.chatWith = el.dataset.chat; window.zmSmsRead(UI.chatWith); UI.view = 'chat'; render(); });
-    $v.querySelectorAll('[data-gid]').forEach(el => el.onclick = () => { UI.grpWith = el.dataset.gid; UI.view = 'grp'; render(); });
+    $v.querySelectorAll('[data-gid]').forEach(el => el.onclick = () => { UI.grpWith = el.dataset.gid; if (window.zmGrpRead) window.zmGrpRead(UI.grpWith); UI.view = 'grp'; render(); });
 
     // 朋友圈事件绑定
     const mr = document.getElementById('momRefBtn');
@@ -1919,6 +1933,13 @@ PHONE_UI_JS = r"""
 
   function smsSetView() {
     const cfg = window.zmSmsCfg();
+    const autoOn = cfg.autoOn !== false;
+    const every = +cfg.autoEvery || 3;
+    const autoDm = cfg.autoDm !== false;
+    const autoMom = cfg.autoMom !== false;
+    const autoGrp = cfg.autoGrp !== false;
+    const autoCtx = cfg.autoCtx !== false;
+    const autoToast = cfg.autoToast !== false;
     const body = `<div class="gsec"><h4>⚙️ 手机全功能 AI 接口（私聊 / 群聊 / 朋友圈 / 商店奇物 / 盲盒口胡）</h4>
       <select id="cfgSrc" style="margin-bottom:8px">
         <option value="follow" ${cfg.source === 'follow' ? 'selected' : ''}>跟随酒馆当前主对话 API</option>
@@ -1931,12 +1952,54 @@ PHONE_UI_JS = r"""
         <input id="cfgMdl" value="${esc(cfg.model)}" placeholder="模型名（如 deepseek-chat）" style="margin-bottom:6px">
       </div>
       <textarea id="cfgExt" rows="2" placeholder="附加提示词（可选）" style="margin-bottom:8px">${esc(cfg.extra)}</textarea>
-      <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button></div>`;
-    page('💬 AI 接口设置', '控制私聊、群聊、朋友圈、补写状态与商店/盲盒 AI 脑洞生成', body, { back: () => { const bk = UI.setBack || 'more'; UI.setBack = 'more'; UI.view = bk; render(); } });
+      <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button>
+    </div>
+    <div class="gsec"><h4>🔔 小手机后台自动活跃（默认开启 · 方案A单抽省流）</h4>
+      <div class="note" style="margin:0 0 8px">每推进指定 AI 楼层，自动发起 <b>1 次</b>后台请求，从已开启的频道中智能随机挑 1 项活跃（已结识角色主动私信 / 朋友圈新动态 / 城区群聊八卦），并显示红点与轻提示。</div>
+      <div class="sdrow"><div><b>后台自动活跃总开关</b><small>${autoOn ? '已开启 · 每 ' + every + ' 楼自动推送 1 条动态' : '已暂停 · 仅手动点击时触发'}</small></div><button class="chip ${autoOn ? 'on' : ''}" id="autoOnBtn">${autoOn ? '已开启' : '开启'}</button></div>
+      <div class="sec" style="margin-top:8px"><label>触发间隔（按 AI 回复楼层计，重刷/删楼不重复触发）</label>
+        <div class="chips">${[2, 3, 5, 8].map(n => `<button class="chip ${every === n ? 'on' : ''}" data-aev="${n}">每 ${n} 楼${n === 3 ? '（推荐）' : ''}</button>`).join('')}</div>
+      </div>
+      <div class="sec" style="margin-top:6px"><label>自动活跃频道与行为</label>
+        <div class="chips">
+          <button class="chip ${autoDm ? 'on' : ''}" data-atog="autoDm">💬 主动私信</button>
+          <button class="chip ${autoMom ? 'on' : ''}" data-atog="autoMom">🌸 朋友圈</button>
+          <button class="chip ${autoGrp ? 'on' : ''}" data-atog="autoGrp">📡 城区群聊</button>
+          <button class="chip ${autoCtx ? 'on' : ''}" data-atog="autoCtx">📖 带近期主线剧情</button>
+          <button class="chip ${autoToast ? 'on' : ''}" data-atog="autoToast">🔔 弹窗轻提示</button>
+        </div>
+      </div>
+      <div class="sec" style="margin-top:6px"><label>预设小总结标签名（选填，留空全自动兼容）</label>
+        <input id="cfgSumTag" value="${esc(cfg.sumTag || '')}" placeholder="留空自动识别 <summary>/<小总结>/<摘要>，无标签则自动截取近2楼干净正文" style="margin-bottom:6px">
+      </div>
+      <div class="actions" style="margin-top:8px">
+        <button class="btn sub" id="cfgSumSave" style="flex:1">保存标签设置</button>
+        <button class="btn main" id="autoTestBtn" style="flex:1.2">⚡ 立即试触发一次</button>
+      </div>
+    </div>`;
+    page('💬 AI 接口设置', '控制私聊、群聊、朋友圈、后台自动活跃与商店/盲盒 AI 脑洞', body, { back: () => { const bk = UI.setBack || 'more'; UI.setBack = 'more'; UI.view = bk; render(); } });
     document.getElementById('cfgSrc').onchange = e => { document.getElementById('cfgBox').style.display = e.target.value === 'follow' ? 'none' : 'block'; };
     document.getElementById('cfgSave').onclick = () => {
-      window.zmSmsSaveCfg({ source: document.getElementById('cfgSrc').value, apiUrl: document.getElementById('cfgUrl').value.trim(), apiKey: document.getElementById('cfgKey').value.trim(), model: document.getElementById('cfgMdl').value.trim(), extra: document.getElementById('cfgExt').value.trim() });
+      window.zmSmsSaveCfg({ source: document.getElementById('cfgSrc').value, apiUrl: document.getElementById('cfgUrl').value.trim(), apiKey: document.getElementById('cfgKey').value.trim(), model: document.getElementById('cfgMdl').value.trim(), extra: document.getElementById('cfgExt').value.trim(), sumTag: (document.getElementById('cfgSumTag').value || '').trim() });
       toast('✅ 接口设置已保存');
+    };
+    document.getElementById('autoOnBtn').onclick = () => { window.zmSmsSaveCfg({ autoOn: !autoOn }); render(); toast(!autoOn ? '🔔 已开启后台自动活跃' : '已暂停后台自动活跃'); };
+    $v.querySelectorAll('[data-aev]').forEach(b => b.onclick = () => { window.zmSmsSaveCfg({ autoEvery: +b.dataset.aev }); render(); toast(`已设为每 ${b.dataset.aev} 楼触发`); });
+    $v.querySelectorAll('[data-atog]').forEach(b => b.onclick = () => { const k = b.dataset.atog; window.zmSmsSaveCfg({ [k]: !(cfg[k] !== false) }); render(); });
+    document.getElementById('cfgSumSave').onclick = () => {
+      window.zmSmsSaveCfg({ sumTag: (document.getElementById('cfgSumTag').value || '').trim() });
+      toast('✅ 小总结标签设置已保存');
+    };
+    document.getElementById('autoTestBtn').onclick = async () => {
+      toast('⚡ 正在模拟后台活跃推送…');
+      const r = await window.zmAutoTick(true);
+      if (r && r.ok) {
+        const lb = r.action === 'dm' ? `💬 ${r.who || '角色'} 发来私信` : (r.action === 'mom' ? `🌸 朋友圈更新了 ${r.count || 1} 条动态` : `📡 ${r.name || '群聊'} 有新消息`);
+        toast('✅ 触发成功：' + lb);
+      } else {
+        toast('⚠️ 未触发：' + ((r && (r.err || r.skipped)) || '请检查 AI 接口配置'));
+      }
+      render();
     };
   }
 
