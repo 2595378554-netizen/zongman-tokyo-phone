@@ -4,6 +4,8 @@
   "bases": [
     "https://cdn.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
     "https://fastly.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
+    "https://gcore.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
+    "https://testingcf.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
     "https://raw.githubusercontent.com/2595378554-netizen/zongman-tokyo-phone/main/avatars/"
   ],
   "count": 0,

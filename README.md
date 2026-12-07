@@ -4,7 +4,7 @@
 
 ## 快速使用（推荐：在线自动更新版）
 1. 在 SillyTavern 的 **酒馆助手（TavernHelper）** 中导入：
-   - **[dist/酒馆助手脚本-综漫东京·龙脉手机-在线版.json](dist/酒馆助手脚本-综漫东京·龙脉手机-在线版.json)**（仅 ~2 KB 壳脚本，导入一次后，本仓库更新代码或补充角色头像时刷新酒馆即可自动同步；内置 `cdn.jsdelivr.net` → `fastly.jsdelivr.net` → `raw.githubusercontent.com` 三重 CDN 回退与本地离线缓存兜底）。
+   - **[dist/酒馆助手脚本-综漫东京·龙脉手机-在线版.json](dist/酒馆助手脚本-综漫东京·龙脉手机-在线版.json)**（仅 ~3 KB 壳脚本，采用**本地缓存 0 延迟秒开 + 后台静默更新**策略：首次联网缓存后，哪怕断网也不卡启动；后台自动通过 `cdn.jsdelivr.net` → `fastly.jsdelivr.net` → `gcore.jsdelivr.net` → `testingcf.jsdelivr.net` → `raw.githubusercontent.com` 5 路 CDN 检查新版并在下次刷新生效）。
 2. 在角色卡世界书中导入（仅需导入一次）：
    - **[dist/世界书条目-综漫东京·龙脉手机系统.json](dist/世界书条目-综漫东京·龙脉手机系统.json)**
 3. 如需完全离线使用，可改为导入 [dist/酒馆助手脚本-综漫东京·龙脉手机-离线版.json](dist/酒馆助手脚本-综漫东京·龙脉手机-离线版.json)。

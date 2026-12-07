@@ -15,6 +15,8 @@ GITHUB_BRANCH = "main"
 AVATAR_BASES = [
     f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
     f"https://fastly.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
+    f"https://gcore.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
+    f"https://testingcf.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
     f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}/avatars/",
 ]
 
@@ -1702,7 +1704,7 @@ def scan_avatars():
 
 def build_online_loader():
     return (
-        f"/* 综漫东京2050 · 龙脉密约手机（GitHub 在线自动更新版） */\n"
+        f"/* 综漫东京2050 · 龙脉密约手机（GitHub 在线秒开缓存 + 后台静默更新版） */\n"
         f"(async function () {{\n"
         f"  const REPO = {json.dumps(GITHUB_REPO)};\n"
         f"  const FILE = 'dist/tokyo_phone.bundle.js';\n"
@@ -1710,6 +1712,8 @@ def build_online_loader():
         f"  const URLS = [\n"
         f"    `https://cdn.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
         f"    `https://fastly.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
+        f"    `https://gcore.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
+        f"    `https://testingcf.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
         f"    `https://raw.githubusercontent.com/${{REPO}}/{GITHUB_BRANCH}/${{FILE}}`\n"
         f"  ];\n"
         f"  const P = (function () {{ try {{ return window.parent || window; }} catch (e) {{ return window; }} }})();\n"
@@ -1722,32 +1726,42 @@ def build_online_loader():
         f"      (new Function(code))();\n"
         f"    }}\n"
         f"  }}\n"
-        f"  let code = '';\n"
-        f"  for (const url of URLS) {{\n"
-        f"    try {{\n"
-        f"      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;\n"
-        f"      const tid = ctrl ? setTimeout(() => ctrl.abort(), 12000) : 0;\n"
-        f"      const res = await fetch(url, {{ cache: 'no-cache', signal: ctrl ? ctrl.signal : undefined }});\n"
-        f"      if (tid) clearTimeout(tid);\n"
-        f"      if (res.ok) {{\n"
-        f"        const txt = await res.text();\n"
-        f"        if (txt && txt.includes('ZM_ENGINE')) {{ code = txt; break; }}\n"
-        f"      }}\n"
-        f"    }} catch (e) {{ }}\n"
+        f"  async function fetchLatest() {{\n"
+        f"    for (const url of URLS) {{\n"
+        f"      try {{\n"
+        f"        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;\n"
+        f"        const tid = ctrl ? setTimeout(() => ctrl.abort(), 5000) : 0;\n"
+        f"        const res = await fetch(url, {{ cache: 'no-cache', signal: ctrl ? ctrl.signal : undefined }});\n"
+        f"        if (tid) clearTimeout(tid);\n"
+        f"        if (res.ok) {{\n"
+        f"          const txt = await res.text();\n"
+        f"          if (txt && txt.includes('ZM_ENGINE')) return txt;\n"
+        f"        }}\n"
+        f"      }} catch (e) {{ }}\n"
+        f"    }}\n"
+        f"    return '';\n"
         f"  }}\n"
+        f"  let cached = '';\n"
+        f"  try {{\n"
+        f"    const c = P.localStorage.getItem(CACHE_KEY);\n"
+        f"    if (c && c.includes('ZM_ENGINE')) cached = c;\n"
+        f"  }} catch (e) {{ }}\n"
+        f"  if (cached) {{\n"
+        f"    runCode(cached);\n"
+        f"    fetchLatest().then(fresh => {{\n"
+        f"      if (fresh && fresh !== cached) {{\n"
+        f"        try {{ P.localStorage.setItem(CACHE_KEY, fresh); }} catch (e) {{ }}\n"
+        f"        if (typeof toastr !== 'undefined') toastr.info('已后台下载新版本，刷新页面生效', '📱 龙脉手机');\n"
+        f"      }}\n"
+        f"    }}).catch(() => {{ }});\n"
+        f"    return;\n"
+        f"  }}\n"
+        f"  const code = await fetchLatest();\n"
         f"  if (code) {{\n"
         f"    try {{ P.localStorage.setItem(CACHE_KEY, code); }} catch (e) {{ }}\n"
         f"    runCode(code);\n"
         f"    return;\n"
         f"  }}\n"
-        f"  try {{\n"
-        f"    const cached = P.localStorage.getItem(CACHE_KEY);\n"
-        f"    if (cached && cached.includes('ZM_ENGINE')) {{\n"
-        f"      if (typeof toastr !== 'undefined') toastr.warning('在线拉取失败，已启用本地缓存版本', '📱 龙脉手机');\n"
-        f"      runCode(cached);\n"
-        f"      return;\n"
-        f"    }}\n"
-        f"  }} catch (e) {{ }}\n"
         f"  if (typeof toastr !== 'undefined') {{\n"
         f"    toastr.error('无法从 GitHub 加载龙脉手机脚本，请检查网络或改用离线版 JSON', '📱 龙脉手机');\n"
         f"  }}\n"
@@ -1819,7 +1833,7 @@ def main():
         "name": "综漫东京·龙脉密约手机（在线版）",
         "id": "8b4c9e21-2050-4d8a-9f3c-7a1e5b6d2050",
         "content": build_online_loader(),
-        "info": f"GitHub 在线自动更新壳脚本（仓库：{GITHUB_REPO}）。导入一次后，仓库推送新版本或角色头像时刷新酒馆即可自动生效；内置多 CDN 自动回退与本地缓存兜底。",
+        "info": f"GitHub 在线秒开缓存 + 后台静默更新壳脚本（仓库：{GITHUB_REPO}）。导入一次后本地缓存 0 延迟秒开，后台自动检查 5 路 CDN 拉取最新版并在下次刷新生效。",
         "button": {
             "enabled": True,
             "buttons": [{"name": "📱 龙脉手机", "visible": True}]
