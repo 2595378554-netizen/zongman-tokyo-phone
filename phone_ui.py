@@ -104,8 +104,34 @@ PHONE_UI_JS = r"""
   function cheatD() { return window.zmCheatCfg ? window.zmCheatCfg() : { infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: 10, skipGate: false }; }
   function lvOk(st, req) {
     const ch = cheatD();
-    if (ch.maxLv || ch.unlockAllMenu) return true;
+    if (ch.maxLv) return true;
     return (st.等级 || 1) >= req;
+  }
+  const STAGE_REQ_TXT = { 1: '防线①', 2: '防线②(破25)', 3: '防线③(破50)', 4: '防线④(破75)', 5: '终极誓约(破100)' };
+  function charStageTier(st, c) {
+    if (!c) return 1;
+    const ch = cheatD();
+    const stIdx = Math.max(0, ['①', '②', '③', '④'].indexOf(c.阶段 || '①'));
+    const brk = +c.突破 || 0;
+    let tier = brk >= 4 ? 5 : Math.max(stIdx + 1, Math.min(4, brk + 1));
+    if (ch.skipGate || (st && st.无视卡点)) {
+      const f = +c.好感 || 0;
+      const byFav = f >= 100 ? 5 : f >= 75 ? 4 : f >= 50 ? 3 : f >= 25 ? 2 : 1;
+      tier = Math.max(tier, byFav);
+    }
+    return tier;
+  }
+  function menuCheck(st, reqLv, reqStage, curStage) {
+    const ch = cheatD();
+    if (ch.unlockAllMenu) return { ok: true, why: '' };
+    const lvNeed = reqLv || 1;
+    const stNeed = reqStage || lvNeed;
+    const lvPass = lvOk(st, lvNeed);
+    const stPass = curStage === null || curStage >= stNeed;
+    if (lvPass && stPass) return { ok: true, why: '' };
+    if (!lvPass && !stPass) return { ok: false, why: `需Lv${lvNeed}且${STAGE_REQ_TXT[stNeed]}` };
+    if (!lvPass) return { ok: false, why: `需Lv${lvNeed}` };
+    return { ok: false, why: `需${STAGE_REQ_TXT[stNeed]}` };
   }
   function cpInfo(name) {
     return (E.COUPONS_DEF || []).find(c => c.k.some(k => String(name).includes(k))) || { k: [], i: '🎟', g: 'any', d: '使用后按券面效果执行' };
@@ -579,6 +605,28 @@ PHONE_UI_JS = r"""
     if (UI.cpSel && /半价/.test(UI.cpSel)) hourCost = Math.round(hourCost * 0.5);
     if (UI.cpSel && /多人/.test(UI.cpSel) && names.length > 1) hourCost = Math.round(hourCost * 0.72);
 
+    // 双锁制：计算本场目标角色的最低突破防线阶段（盲盒/随机暂按玩家等级）并自动清理超出当前防线的旧勾选项
+    const curStage = (B || R || !names.length) ? null : Math.min(...names.map(n => charStageTier(st, st.角色[n])));
+    const callGate = menuCheck(st, 2, 3, curStage);
+    if (!callGate.ok && UI.bCall) UI.bCall = '';
+    if (UI.oSel && UI.oSel !== '默认约会装' && UI.oSel !== '她自己挑' && UI.oSel !== '✨ 她的专属约会装') {
+      const og = E.MENU_OUTFITS_GROUPS.find(g => g.items.some(x => x.n === UI.oSel));
+      if (og && !menuCheck(st, og.lv, og.lv, curStage).ok) UI.oSel = '默认约会装';
+    }
+    E.MIX_PARTS.forEach(p => {
+      const chosen = UI.mixSel && UI.mixSel[p];
+      if (chosen) {
+        const it = (MIX_MENU[p] || []).flatMap(g => g.items).find(x => x.n === chosen);
+        if (it && !menuCheck(st, it.lv, it.lv, curStage).ok) delete UI.mixSel[p];
+      }
+    });
+    if (UI.aSel.length) {
+      UI.aSel = UI.aSel.filter(n => {
+        const ag = E.MENU_ACTS_GROUPS.find(g => g.items.some(x => x.n === n));
+        return !ag || menuCheck(st, ag.lv, ag.stage || ag.lv, curStage).ok;
+      });
+    }
+
     // 服装费用
     let outfitCost = 0, outfitDesc = UI.oSel;
     if (UI.oMode === 'mix') {
@@ -675,14 +723,14 @@ PHONE_UI_JS = r"""
         <div class="chips">${E.MIRROR_SPOTS.map(sp => `<button type="button" class="chip ${UI.bMirSpot === sp ? 'on' : ''}" data-mir="${esc(sp)}">${esc(sp)}</button>`).join('')}</div></div>` : ''}</div>` : ''}
     </div>`;
 
-    // STEP 3: 称呼
-    const step3 = lvOk(st, 2)
+    // STEP 3: 称呼（双锁：需玩家 Lv2 且角色防线③·破50）
+    const step3 = callGate.ok
       ? `<div class="sec"><div class="stephd"><span class="stp">STEP 3</span> 她对你的专属称呼</div>
          <div class="chips">${E.CALL_NAMES.map(nm => `<button type="button" class="chip ${UI.bCall === nm ? 'on' : ''}" data-call="${esc(nm)}">${esc(nm)}</button>`).join('')}</div>
          <input id="bkCall" value="${esc(UI.bCall)}" placeholder="不填则按她的性格与阶位自由称呼"></div>`
-      : `<div class="sec lockd"><label>🔒 定制她对你的称呼</label><div class="note" style="margin-top:0">龙脉权限 Lv2 · 银印之主解锁</div></div>`;
+      : `<div class="sec lockd"><label>🔒 定制她对你的专属称呼</label><div class="note" style="margin-top:0">${esc(callGate.why)} 解锁（可在金手指中一键放行）</div></div>`;
 
-    // STEP 4: 服装指名（整套 vs 6部位自由混搭！）
+    // STEP 4: 服装指名（整套 vs 6部位自由混搭！双锁：玩家等级 × 角色防线）
     let outfitBody = '';
     if (UI.oMode === 'mix') {
       const tab = UI.mixTab || '上衣';
@@ -690,15 +738,15 @@ PHONE_UI_JS = r"""
       const nw = (MIX_MENU[tab] || []).flatMap(G => G.items).filter(x => isNoWear(x.n));
       const topRow = `<div class="chips" style="margin:6px 0 4px">
         <button type="button" class="chip ${!UI.mixSel[tab] ? 'on' : ''}" data-mixself="1">🙂 她自己挑<small style="opacity:.75;margin-left:4px">免费</small></button>
-        ${nw.map(x => { const ok = lvOk(st, x.lv); const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${ok ? '' : 'disabled'}>🚫 ${esc(x.n)}<small style="opacity:.75;margin-left:4px">${ok ? (pr ? '¥' + pr : '免费') : '🔒Lv' + x.lv}</small></button>`; }).join('')}
+        ${nw.map(x => { const chk = menuCheck(st, x.lv, x.lv, curStage); const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>🚫 ${esc(x.n)}<small style="opacity:.75;margin-left:4px">${chk.ok ? (pr ? '¥' + pr : '免费') : '🔒' + esc(chk.why)}</small></button>`; }).join('')}
       </div>`;
       const grps = (MIX_MENU[tab] || []).map(G => ({ ...G, items: G.items.filter(x => !isNoWear(x.n)) })).filter(G => G.items.length).map(G => {
-        const ok = lvOk(st, G.lv), gk = 'mix:' + tab + ':' + G.g, open = !!UI.mOpen[gk];
+        const chk = menuCheck(st, G.lv, G.lv, curStage), gk = 'mix:' + tab + ':' + G.g, open = !!UI.mOpen[gk];
         const hasSel = G.items.some(x => UI.mixSel[tab] === x.n);
-        return `<div class="mgrp ${ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
-          <span>${open ? '▾' : '▸'} ${ok ? '' : '🔒 '}${esc(G.g)}${hasSel ? ' <b style="color:#ff5f8f">· 已选</b>' : ''}</span>
-          <small>${G.items.length}款${ok ? '' : ' · 需Lv' + G.lv}</small></button>
-          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${ok ? '' : 'disabled'}>${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${pr}</small></button>`; }).join('')}</div>` : ''}
+        return `<div class="mgrp ${chk.ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
+          <span>${open ? '▾' : '▸'} ${chk.ok ? '' : '🔒 '}${esc(G.g)}${hasSel ? ' <b style="color:#ff5f8f">· 已选</b>' : ''}</span>
+          <small>${G.items.length}款${chk.ok ? '' : ' · ' + esc(chk.why)}</small></button>
+          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${pr}</small></button>`; }).join('')}</div>` : ''}
         </div>`;
       }).join('');
       const mp = mixPick(st);
@@ -708,12 +756,12 @@ PHONE_UI_JS = r"""
       const freeO = ['默认约会装', '她自己挑'];
       if (one && names[0] && (st.角色[names[0]].约会次数 || 0) >= 3) freeO.push('✨ 她的专属约会装');
       const grps = E.MENU_OUTFITS_GROUPS.map(G => {
-        const ok = lvOk(st, G.lv), gk = 'o:' + G.g, open = !!UI.mOpen[gk];
+        const chk = menuCheck(st, G.lv, G.lv, curStage), gk = 'o:' + G.g, open = !!UI.mOpen[gk];
         const hasSel = G.items.some(x => UI.oSel === x.n);
-        return `<div class="mgrp ${ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
-          <span>${open ? '▾' : '▸'} ${ok ? '' : '🔒 '}${esc(G.g)}${hasSel ? ' · 已选' : ''}</span>
-          <small>${G.items.length}套${ok ? '' : ' · 需Lv' + G.lv}</small></button>
-          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.oSel === x.n ? 'on' : ''}" data-mo="${esc(x.n)}" ${ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${pr}</small></button>`; }).join('')}</div>` : ''}
+        return `<div class="mgrp ${chk.ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
+          <span>${open ? '▾' : '▸'} ${chk.ok ? '' : '🔒 '}${esc(G.g)}${hasSel ? ' · 已选' : ''}</span>
+          <small>${G.items.length}套${chk.ok ? '' : ' · ' + esc(chk.why)}</small></button>
+          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.oSel === x.n ? 'on' : ''}" data-mo="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${pr}</small></button>`; }).join('')}</div>` : ''}
         </div>`;
       }).join('');
       const needCust = E.MENU_OUTFITS_GROUPS.flatMap(g => g.items).some(x => x.custom && UI.oSel === x.n);
@@ -724,19 +772,24 @@ PHONE_UI_JS = r"""
     const step4 = `<div class="sec"><div class="stephd"><span class="stp">STEP 4</span> 👗 服装指名（整套 / 6部位自由混搭）</div>
       <div class="chips"><button type="button" class="chip ${UI.oMode === 'set' ? 'on' : ''}" data-omode="set">👗 整套指名（107套）</button><button type="button" class="chip ${UI.oMode === 'mix' ? 'on' : ''}" data-omode="mix">✨ 自由混搭（6部位·203款）</button></div>${outfitBody}</div>`;
 
-    // STEP 5: 侍奉与玩法选配（96项，按Lv1~Lv5分组折叠！）
+    // STEP 5: 侍奉与玩法选配（96项，双锁：玩家等级 × 角色防线阶段！）
     const actGrps = E.MENU_ACTS_GROUPS.map(G => {
-      const ok = lvOk(st, G.lv), gk = 'a:' + G.g, open = !!UI.mOpen[gk];
+      const chk = menuCheck(st, G.lv, G.stage || G.lv, curStage), gk = 'a:' + G.g, open = !!UI.mOpen[gk];
       const selN = G.items.filter(x => UI.aSel.includes(x.n)).length;
-      return `<div class="mgrp ${ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
-        <span>${open ? '▾' : '▸'} ${ok ? '' : '🔒 '}${esc(G.g)}</span>
-        <small>${G.items.length}项${selN ? ' · 已选' + selN : (ok ? '' : ' · 需Lv' + G.lv)}</small></button>
-        ${open ? `<div class="chips mgb">${G.items.map(x => `<button type="button" class="chip ${UI.aSel.includes(x.n) ? 'on' : ''}" data-ma="${esc(x.n)}" ${ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${x.p}</small></button>`).join('')}</div>` : ''}
+      return `<div class="mgrp ${chk.ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
+        <span>${open ? '▾' : '▸'} ${chk.ok ? '' : '🔒 '}${esc(G.g)}</span>
+        <small>${G.items.length}项${selN ? ' · 已选' + selN : (chk.ok ? '' : ' · ' + esc(chk.why))}</small></button>
+        ${open ? `<div class="chips mgb">${G.items.map(x => `<button type="button" class="chip ${UI.aSel.includes(x.n) ? 'on' : ''}" data-ma="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${x.p}</small></button>`).join('')}</div>` : ''}
       </div>`;
     }).join('');
     const needActCust = pickedActs.some(x => x.custom);
-    const step5 = `<div class="sec"><div class="stephd"><span class="stp">STEP 5</span> 💗 侍奉与玩法选配（96项 · Lv1～Lv5 · 可多选）</div>
-      ${actGrps}
+    const stageTip = curStage === null
+      ? ''
+      : cheatD().unlockAllMenu
+        ? `<div class="note" style="margin:0 0 6px">🔓 已开启金手指「无视等级与防线」，全尺度玩法与装扮已放行。</div>`
+        : `<div class="note" style="margin:0 0 6px">🔒 双锁尺度：当前${one ? esc(names[0]) : '本场最低防线'}为 <b>${esc(STAGE_REQ_TXT[curStage])}</b>（玩家 Lv${st.等级}）。随好感完成 25 / 50 / 75 / 100 突破将逐步解锁更高尺度与装扮。</div>`;
+    const step5 = `<div class="sec"><div class="stephd"><span class="stp">STEP 5</span> 💗 侍奉与玩法选配（96项 · 双锁制 · 可多选）</div>
+      ${stageTip}${actGrps}
       ${needActCust ? `<textarea id="aCustom" rows="2" placeholder="写下你希望她做的专属要求…" style="margin-top:6px">${esc(UI.aCustom)}</textarea>` : ''}
       ${pickedActs.length ? `<div class="msum">已选 ${pickedActs.length} 项：${esc(pickedActs.map(x => x.custom ? (UI.aCustom.trim() || x.n) : x.n).join('、'))} · ¥${fmtMoney(actsCost)}</div>` : ''}
     </div>`;
@@ -837,20 +890,29 @@ PHONE_UI_JS = r"""
           hiddenRoll = `<抽取>\n年龄：${age}岁｜身份：${UI.fJob.trim() || j[0]}｜性格：${UI.fPer.trim() || pick(RP.PERS)}\n气质：${pick(RP.VIBES)}｜外貌：${UI.fLook.trim() || (pick(RP.BODY) + '、' + pick(RP.FACE) + '、' + pick(RP.HAIR))}\n隐藏一面：${pick(RP.HIDDEN)}\n</抽取>`;
         }
         const headLine = isCel ? `【天朝私帖·特邀私宴同游】` : B ? `【龙脉密约·盲盒秘密指名】` : R ? `【龙脉密约·随机邂逅匹配】` : `【龙脉密约·新订单】`;
+        const tgtLine = B ? '盲盒对象（见面揭晓）' : R ? tgtNames.join('、') : tgtNames.map(n => {
+          const tc = st.角色[n];
+          return tc ? `${n}（好感${tc.好感}｜防线${tc.阶段}·${E.STAGE_LABEL[tc.阶段] || ''}）` : n;
+        }).join('、');
+        const paceNote = cheatD().unlockAllMenu
+          ? ''
+          : (B || R)
+            ? '（请按揭晓对象的真实好感与防线阶段演绎，超出其防线的要求她会羞耻抗拒或委婉降级，严禁无铺垫白给。）'
+            : '（请严格贴合她当前好感与防线阶段演绎心理拉扯与礼教反差，严禁无铺垫白给。）';
         const lines = [
           headLine,
-          `对象：${B ? '盲盒对象（见面揭晓）' : tgtNames.join('、')}`,
+          `对象：${tgtLine}`,
           ...(hiddenRoll ? [hiddenRoll] : []),
           `时长：${UI.bHours}小时${UI.rec ? `（今日推荐·${REC_TIER[UI.rec.tier].nm}）` : ''}`,
           `地点：${finalPlace}${UI.pmOn || hasPremCp ? '（💎全程高级包场，绝不撞见熟人，结算保底A评且好感额外加成）' : ''}`,
           ...(pmAddNames.length ? [`包场加项：${pmAddNames.join('、')}`] : []),
           ...(UI.bCar ? [`迎送载具：${UI.bCar}${isMirrorCar && UI.bMirSpot ? '｜魔镜停靠点：' + UI.bMirSpot : ''}`] : []),
-          `对我的称呼：${UI.bCall.trim() || '按她当前性格与阶位自然称呼'}`,
+          `对我的称呼：${callGate.ok && UI.bCall.trim() ? UI.bCall.trim() : '按她当前性格与阶位自然称呼'}`,
           `指定服装：${outfitDesc}`,
           `希望她做的事（侍奉/玩法）：${actNames.length ? actNames.join('、') : '自然亲密相处'}`,
           ...(UI.cpSel ? [`使用优惠券：${UI.cpSel}`] : []),
           ...(UI.rec ? [`推荐条件：${UI.rec.cond}`] : []),
-          `（我在龙脉手机按下了【立即预约】，我们按约会面。）`
+          `（我在龙脉手机按下了【立即预约】，我们按约会面。）${paceNote}`
         ];
         return { txt: lines.join('\n'), tgtNames, finalPlace, actNames };
       };
@@ -2060,8 +2122,8 @@ PHONE_UI_JS = r"""
     </div>
     <div class="gsec"><h4>🔑 龙傲天模式（原版金手指开关）</h4>
       ${row('cMoney', '无限真龙黑卡（余额 ∞）', '约会、包场、买房买车、盲盒全部免单', ch.infMoney)}
-      ${row('cLv', '一键直通满级 Lv5', '立即解锁纯血拜帖、四阶主母与多人同场', ch.maxLv)}
-      ${row('cMenu', '全服装 / 全侍奉无视等级', 'Lv1 也能立刻解锁全部 107 套整装、203 款混搭与 96 项侍奉', ch.unlockAllMenu)}
+      ${row('cLv', '一键直通满级 Lv5', '立即解锁纯血拜帖、四阶主母与多人同场（约会尺度仍按各角色防线解锁）', ch.maxLv)}
+      ${row('cMenu', '全服装 / 全侍奉无视等级与防线', 'Lv1 或 0 好感也能立即解锁全部称呼、107 套整装、203 款混搭与 96 项侍奉', ch.unlockAllMenu)}
       ${row('cAll', '全 137 名角色立即结识', '全部角色加入可私信与档案列表', ch.unlockAll)}
     </div>
     <div class="gsec"><h4>⚡ 一键快捷发放</h4>
