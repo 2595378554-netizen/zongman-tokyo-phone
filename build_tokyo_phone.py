@@ -1165,11 +1165,11 @@ HOST_JS = r"""
   }
   function wbWorldBg(entries) {
     if (!entries || !entries.length) return '';
-    // 方案A：仅注入对手机日常/社交最有价值的「媚华国际」与「社会全景」，过滤历史编年/选角长篇规范等无关背景
+    // 方案A：仅注入对手机日常/社交与文风最有价值的「媚华国际」「社会全景」「演绎要求」，过滤历史编年/选角长篇规范等无关背景
     const bgs = entries.filter(e => {
       const nm = String(e.name || e.comment || '');
       if (!nm || /龙脉手机|状态更新|角色模板|zm_status_text|历史背景|综漫要求|时代设定/.test(nm)) return false;
-      return /媚华国际|社会全景/.test(nm);
+      return /媚华国际|社会全景|演绎要求/.test(nm);
     });
     if (!bgs.length) return '';
     return bgs.map(e => `【${String(e.name || e.comment || '世界观').replace(/^\[bg\]/i, '')}】\n${wbCleanContent(e.content)}`).join('\n\n');
@@ -1189,7 +1189,7 @@ HOST_JS = r"""
     const cands = wbCharCandidates(name);
     const isMeta = e => {
       const nm = String(e.name || e.comment || '');
-      return /^\[bg\]/i.test(nm) || /龙脉手机|角色模板|状态更新/.test(nm);
+      return /^\[bg\]/i.test(nm) || /龙脉手机|角色模板|状态更新|演绎要求/.test(nm);
     };
     let hit = entries.find(e => !isMeta(e) && wbEntryKeys(e).some(k => cands.includes(k)));
     if (!hit) {
