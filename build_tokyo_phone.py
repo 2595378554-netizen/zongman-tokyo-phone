@@ -338,9 +338,11 @@ const ZM_ENGINE = (function () {
         const v = T(m[1].split(/→|->/).pop());
         if (v) c.位置 = v;
       } else if (/^签证/.test(tok)) {
-        c.签证 = !/取消|无|收回/.test(tok);
+        if (c.阶位 !== '纯血天朝') c.签证 = !/取消|无|收回/.test(tok);
       } else if (/^(?:学伴|伴读)/.test(tok)) {
-        c.学伴 = !/取消|解除|无/.test(tok);
+        const on = !/取消|解除|无/.test(tok);
+        if (on && c.阶位 === '纯血天朝') return;
+        c.学伴 = on;
         if (c.学伴 && !st.学伴.includes(n)) st.学伴.push(n);
         if (!c.学伴) st.学伴 = st.学伴.filter(x => x !== n);
       }
@@ -430,14 +432,26 @@ const ZM_ENGINE = (function () {
       splitList(val).forEach(x => {
         const cn = canonName(st, x); if (!cn) return;
         const c = ensureChar(st, cn); c.已认识 = true;
-        if (op === '-') { c.学伴 = false; st.学伴 = st.学伴.filter(y => y !== cn); }
-        else { c.学伴 = true; if (!st.学伴.includes(cn)) st.学伴.push(cn); }
+        if (op === '-') {
+          if (c.学伴) log.push(`📚 解除 ${cn} 的专属学伴身份`);
+          c.学伴 = false; st.学伴 = st.学伴.filter(y => y !== cn);
+        } else if (c.阶位 !== '纯血天朝') {
+          if (!c.学伴) log.push(`📚 委任 ${cn} 为专属学伴`);
+          c.学伴 = true; if (!st.学伴.includes(cn)) st.学伴.push(cn);
+        }
       });
       return;
     }
 
     if (key === '签证') {
-      splitList(val).forEach(x => { const cn = canonName(st, x); if (!cn) return; const c = ensureChar(st, cn); c.已认识 = true; c.签证 = op !== '-'; });
+      splitList(val).forEach(x => {
+        const cn = canonName(st, x); if (!cn) return;
+        const c = ensureChar(st, cn); c.已认识 = true;
+        if (c.阶位 === '纯血天朝') { c.签证 = true; return; }
+        const nextV = op !== '-';
+        if (c.签证 !== nextV) log.push(nextV ? `🛸 已为 ${cn} 签发浮空神州通行签证` : `🛸 已收回 ${cn} 的浮空神州签证`);
+        c.签证 = nextV;
+      });
       return;
     }
 

@@ -1454,15 +1454,38 @@ PHONE_UI_JS = r"""
         <div class="actions"><button class="btn sub" id="gFill">✍️ 放进输入框</button><button class="btn main" id="gSend">💝 送给${esc(n)}</button></div></div>`;
     }
 
+    const isCel = c.阶位 === '纯血天朝';
+    const cTier = charStageTier(st, c);
+    const ATT_MAX = 5;
+    const attCntAll = Object.keys(st.角色).filter(k => st.角色[k].学伴).length;
+    const canAttGrant = !isCel && !c.学伴 && !!c.已认识 && (c.好感 || 0) >= 25 && cTier >= 2 && attCntAll < ATT_MAX;
+    const attLockMsg = !c.已认识 ? '🔒 学伴需先结识并破25'
+      : ((c.好感 || 0) < 25 || cTier < 2) ? '🔒 学伴需破25(防线②)'
+      : attCntAll >= ATT_MAX ? `🔒 学伴已满(${attCntAll}/${ATT_MAX})`
+      : '';
+    const canVisaGrant = !isCel && !c.签证 && !!c.已认识 && lvOk(st, 4) && (c.好感 || 0) >= 75 && cTier >= 4;
+    const visaLockMsg = !c.已认识 ? '🔒 签证需先结识并破75'
+      : !lvOk(st, 4) ? '🔒 签证需Lv4且破75(防线④)'
+      : ((c.好感 || 0) < 75 || cTier < 4) ? '🔒 签证需破75(防线④)'
+      : '';
+
+    const privSection = isCel
+      ? `<div class="note" style="margin:8px 0 0">🛸 <b>纯血天朝同胞</b> · 天生享有「浮空神州」近地轨道公民通行权，无需批复签证，亦不适用本土学伴制度。</div>`
+      : `<div class="ops" style="display:flex;gap:6px;margin-top:8px">
+          <button class="btn sub sm" style="flex:1" id="gaAtt" ${(c.学伴 || canAttGrant) ? '' : 'disabled'}>${c.学伴 ? '📚 解除专属学伴' : (canAttGrant ? `📚 委任专属学伴 (${attCntAll}/${ATT_MAX})` : attLockMsg)}</button>
+          <button class="btn sub sm" style="flex:1" id="gaVisa" ${(c.签证 || canVisaGrant) ? '' : 'disabled'}>${c.签证 ? '🛸 收回神州签证' : (canVisaGrant ? '🛸 赐予浮空神州签证' : visaLockMsg)}</button>
+        </div>
+        <div class="note" style="margin:6px 0 0">学伴需已结识且破25（防线②，上限${ATT_MAX}人）；浮空神州签证需 Lv4 且破75（防线④）。点击触发专属正文剧情，由 AI 在 &lt;状态更新&gt; 中生效。</div>`;
+
     const body = `<div class="gh">${avHtml(n)}
         <div class="tx"><div class="nm">${esc(n)} <span class="tag">${esc(d.series)}</span></div>
-          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}·${esc(E.STAGE_LABEL[c.阶段] || '')}</span>${c.醋意 ? `<span class="dg">醋意${'★'.repeat(c.醋意)}</span>` : ''}</div>
+          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}·${esc(E.STAGE_LABEL[c.阶段] || '')}</span>${c.学伴 ? '<span class="tag">📚 专属学伴</span>' : ''}${c.签证 && !isCel ? '<span class="tag">🛸 神州签证</span>' : ''}${c.醋意 ? `<span class="dg">醋意${'★'.repeat(c.醋意)}</span>` : ''}</div>
           <div class="gauge"><i style="width:${Math.min(100, c.好感)}%"></i></div>
         </div>
         <div class="fv">${c.好感}<small>好感</small></div>
       </div>
       <div class="gact">
-        <button class="btn main" id="gaBook" ${okLv ? '' : 'disabled'}>${okLv ? (c.阶位 === '纯血天朝' ? '📜 呈递拜帖' : '💗 指名约会') : `🔒 需Lv${c.需求等级}`}</button>
+        <button class="btn main" id="gaBook" ${okLv ? '' : 'disabled'}>${okLv ? (isCel ? '📜 呈递拜帖' : '💗 指名约会') : `🔒 需Lv${c.需求等级}`}</button>
         <button class="btn sub" id="gaSms">💬 私聊</button>
         <button class="btn sub" id="gaGift">🎁 送礼</button>
       </div>
@@ -1472,10 +1495,7 @@ PHONE_UI_JS = r"""
       <div class="gsec"><h4>📖 人物档案与人设</h4>
         <div class="ln"><b>身份关系：</b>${esc(c.关系)} · <b>常驻地点：</b>${esc(c.位置)}</div>
         <div class="ln"><b>性格口癖：</b>${esc(d.voice)}</div>
-        <div class="ops" style="display:flex;gap:6px;margin-top:8px">
-          <button class="btn sub sm" style="flex:1" id="gaAtt">${c.学伴 ? '解除专属学伴' : '📚 任命为专属学伴'}</button>
-          <button class="btn sub sm" style="flex:1" id="gaVisa">${c.签证 ? '收回神州签证' : '🛸 批复浮空神州签证'}</button>
-        </div>
+        ${privSection}
       </div>`;
 
     page(esc(n), `${esc(c.阶位)} · ${esc(c.位置)}`, body, { back: () => { UI.view = UI.nav; render(); } });
@@ -1483,8 +1503,28 @@ PHONE_UI_JS = r"""
     document.getElementById('gaBook').onclick = () => { resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render(); };
     document.getElementById('gaSms').onclick = () => { UI.chatWith = n; window.zmSmsRead(n); UI.view = 'chat'; render(); };
     document.getElementById('gaGift').onclick = () => { UI.gOpen = UI.gOpen === 'gift' ? '' : 'gift'; render(); };
-    document.getElementById('gaAtt').onclick = () => { window.zmLedger([c.学伴 ? `学伴-：${n}` : `学伴+：${n}`]); toast(c.学伴 ? '已解除学伴' : `已任命 ${n} 为专属学伴`); };
-    document.getElementById('gaVisa').onclick = () => { window.zmLedger([c.签证 ? `签证-：${n}` : `签证+：${n}`, !c.签证 ? `${n}：好感+10（免限）` : ''].filter(Boolean)); toast(c.签证 ? '已收回签证' : `🛸 已为 ${n} 批复浮空神州签证（好感+10）`); };
+    const gaAttBtn = document.getElementById('gaAtt');
+    if (gaAttBtn) gaAttBtn.onclick = () => {
+      if (!c.学伴) {
+        if (!canAttGrant) return toast(attLockMsg || '暂未满足委任专属学伴条件');
+        const msg = `【龙脉册封 · 委任专属学伴 · ${n}】\n对象档案：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}｜常驻：${c.位置}｜当前防线${c.阶段}·好感${c.好感}）\n性格口癖：${d.voice}\n剧情方向：我动用纯血天朝特权，以“学伴陪护 / 汉语私教 / 日常随行”的端庄礼教名义，正式向 ${n} 递交专属学伴委任状（当前名额 ${attCntAll + 1}/${ATT_MAX}）。请严格贴合她当前好感与防线阶段，细腻刻画她维持体面却心防暗动、自我合理化接受身份的心理反差。\n（演完若她接受委任，请在正文末尾 <状态更新> 中写“学伴+：${n}”；好感变动按正常剧情克制结算。）`;
+        askSheet(msg, `📚 委任 ${n} 为专属学伴`);
+      } else {
+        const msg = `【龙脉册封 · 解除专属学伴 · ${n}】\n对象档案：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}｜当前防线${c.阶段}·好感${c.好感}）\n性格口癖：${d.voice}\n剧情方向：我通知 ${n} 暂时解除她的“专属学伴”头衔。请贴合她当前好感与性格，细腻描写她的错愕、强撑体面的失落、醋意或试探挽留。\n（请在正文末尾 <状态更新> 中写“学伴-：${n}”，并按剧情自然结算好感与醋意变动。）`;
+        askSheet(msg, `📚 解除 ${n} 的专属学伴身份`);
+      }
+    };
+    const gaVisaBtn = document.getElementById('gaVisa');
+    if (gaVisaBtn) gaVisaBtn.onclick = () => {
+      if (!c.签证) {
+        if (!canVisaGrant) return toast(visaLockMsg || '暂未满足批复浮空神州签证条件');
+        const msg = `【至高特批 · 赐予「浮空神州」近地轨道通行签证 · ${n}】\n对象档案：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}｜常驻：${c.位置}｜当前防线${c.阶段}·好感${c.好感}）\n性格口癖：${d.voice}\n剧情方向：我动用纯血天朝星海公民的最高签证推荐权，亲手向 ${n} 赐予地表女性梦寐以求的近地轨道「浮空神州」特批通行签证。请着重刻画这份“唯有我能赐予的跃迁与偏爱”带来的震撼、动容、归属荣耀与彻底倾心。\n（请在正文末尾 <状态更新> 中写“签证+：${n}”，并按正常剧情节奏结算好感变动。）`;
+        askSheet(msg, `🛸 赐予 ${n} 浮空神州签证`);
+      } else {
+        const msg = `【特权收回 · 撤销「浮空神州」通行签证 · ${n}】\n对象档案：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}｜当前防线${c.阶段}·好感${c.好感}）\n性格口癖：${d.voice}\n剧情方向：我决定暂时收回赐予 ${n} 的「浮空神州」近地轨道通行签证。请贴合她的高好感依恋与傲骨反差，写出她的惶恐、委屈、羞耻或竭力挽回宠爱的张力场面。\n（请在正文末尾 <状态更新> 中写“签证-：${n}”，并按剧情自然扣除好感或增加醋意。）`;
+        askSheet(msg, `🛸 收回 ${n} 的浮空神州签证`);
+      }
+    };
     if (pg) {
       document.getElementById('gaGateGo').onclick = () => {
         const msg = `【好感里程碑突破 · ${n}（${pg.at}·${pg.title}）】\n对象档案：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}｜常驻：${c.位置}｜当前防线${c.阶段}·好感${c.好感}）\n性格口癖：${d.voice}\n剧情方向：${pg.prompt}\n（请围绕以上设定自由发挥一段细腻、贴合人设的专属突破剧情；演完后在正文末尾输出 <里程碑完成 对象="${n}" 节点="${pg.at}"/> 并在 <状态更新> 写“突破：${n}”。）`;
