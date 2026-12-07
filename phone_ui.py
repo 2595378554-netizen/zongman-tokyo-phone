@@ -1998,7 +1998,7 @@ PHONE_UI_JS = r"""
     const useBuiltin = cfg.useBuiltin !== false;
     const defPrompt = (typeof window.zmDefaultPrompt === 'function' ? window.zmDefaultPrompt() : '') || '';
     const curBuiltin = String(cfg.builtinPrompt || '').trim() || defPrompt;
-    const curMt = (+cfg.maxTokens >= 512) ? +cfg.maxTokens : 6000;
+    const curMt = (+cfg.maxTokens > 0) ? +cfg.maxTokens : 0;
     const autoOn = cfg.autoOn !== false;
     const every = +cfg.autoEvery || 3;
     const autoDm = cfg.autoDm !== false;
@@ -2023,8 +2023,9 @@ PHONE_UI_JS = r"""
           <option value="">—— 已拉取 ${UI.fetchedModels.length} 个模型，点此选择 ——</option>
           ${UI.fetchedModels.map(m => `<option value="${esc(m)}" ${cfg.model === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
         </select>` : ''}
-        <div class="sec" style="margin:6px 0 8px"><label>最大输出长度（Max Tokens · 思考模型建议 ≥ 6000 防截断）</label>
-          <div class="chips">${[2048, 4096, 6000, 8192].map(n => `<button class="chip ${curMt === n ? 'on' : ''}" type="button" data-mt="${n}">${n}${n === 6000 ? '（推荐）' : ''}</button>`).join('')}</div>
+        <div class="sec" style="margin:6px 0 8px"><label>最大输出长度（Max Tokens · 选「不限制」则交由模型默认上限，防思考截断与超限报错）</label>
+          <div class="chips" style="margin-bottom:6px">${[[0, '不限制（推荐）'], [8192, '8192'], [16384, '16384'], [32768, '32768'], [65536, '65536']].map(([n, lb]) => `<button class="chip ${curMt === n ? 'on' : ''}" type="button" data-mt="${n}">${lb}</button>`).join('')}</div>
+          <input id="cfgMtInp" type="number" min="0" max="200000" step="1024" value="${curMt || ''}" placeholder="留空或填 0 = 不限制（不传 max_tokens），或手动输入如 32768">
         </div>
       </div>
       <div class="sdrow" style="margin:6px 0">
@@ -2107,9 +2108,9 @@ PHONE_UI_JS = r"""
       render();
     };
     $v.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => {
-      const mt = +b.dataset.mt || 6000;
+      const mt = +b.dataset.mt || 0;
       window.zmSmsSaveCfg({ maxTokens: mt });
-      toast(`✅ 已将最大输出长度设为 ${mt}`);
+      toast(mt ? `✅ 已将最大输出长度设为 ${mt}` : '✅ 已设为不限制（由接口默认上限决定）');
       render();
     });
     const bpEditBtn = document.getElementById('cfgBpToggleEdit');
@@ -2135,6 +2136,11 @@ PHONE_UI_JS = r"""
         extra: document.getElementById('cfgExt').value.trim(),
         sumTag: (document.getElementById('cfgSumTag').value || '').trim()
       };
+      const mtEl = document.getElementById('cfgMtInp');
+      if (mtEl) {
+        const mv = parseInt(mtEl.value, 10);
+        patch.maxTokens = (isFinite(mv) && mv > 0) ? Math.min(200000, Math.max(256, mv)) : 0;
+      }
       const bpEl = document.getElementById('cfgBpText');
       if (bpEl) {
         const bpVal = bpEl.value.trim();

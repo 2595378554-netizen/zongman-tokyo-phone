@@ -681,7 +681,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.6 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.6.0', ZM_ID = Math.random().toString(36).slice(2);
+  const ZM_VER = '3.6.1', ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
   const P = (function () { try { return window.parent || window; } catch (e) { return window; } })();
   const D = P.document;
@@ -758,7 +758,7 @@ HOST_JS = r"""
   function smsCfg() {
     const g = getG()[SMS_SET] || {};
     return Object.assign({
-      source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', maxTokens: 6000,
+      source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', maxTokens: 0,
       useBuiltin: true, builtinPrompt: '', extra: '',
       autoOn: true, autoEvery: 3, autoDm: true, autoMom: true, autoGrp: true,
       autoCtx: true, autoToast: true, sumTag: ''
@@ -989,13 +989,14 @@ HOST_JS = r"""
       }
       const ep = /\/chat\/completions$/i.test(url) ? url : (url + '/chat/completions');
       const cfgMt = parseInt(s.maxTokens, 10);
-      const mt = (isFinite(cfgMt) && cfgMt >= 512)
-        ? Math.min(16384, cfgMt)
-        : (ds ? ({ off: 2048, low: 4096, high: 8192 }[s.dsThink] || 4096) : 6000);
+      const payload = { model: mdl, messages: msgs, stream: false };
+      if (isFinite(cfgMt) && cfgMt > 0) {
+        payload.max_tokens = Math.min(200000, Math.max(256, cfgMt));
+      }
       const res = await fetch(ep, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-        body: JSON.stringify({ model: mdl, messages: msgs, max_tokens: mt, stream: false })
+        body: JSON.stringify(payload)
       });
       if (!res.ok) {
         let errBrief = '';
@@ -2069,7 +2070,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   try {
     if (!P.sessionStorage.getItem('zm-loaded-v31')) {
       P.sessionStorage.setItem('zm-loaded-v31', '1');
-      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.6 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
+      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.6.1 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
     }
   } catch (e) { }
 })();
