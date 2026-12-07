@@ -91,7 +91,7 @@ PHONE_UI_JS = r"""
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
     mapArea: 'academy', sgTab: 'slot', sgBet: 200, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], bj: null,
-    achTab: 'ach', calAdd: false, lastToast: null
+    achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false
   };
 
   /* ===== 辅助读取/保存扩展数据 ===== */
@@ -1947,9 +1947,16 @@ PHONE_UI_JS = r"""
         <option value="custom" ${cfg.source === 'custom' ? 'selected' : ''}>自定义 OpenAI 兼容接口</option>
       </select>
       <div id="cfgBox" style="display:${cfg.source === 'follow' ? 'none' : 'block'}">
-        <input id="cfgUrl" value="${esc(cfg.apiUrl)}" placeholder="API Base URL" style="margin-bottom:6px">
+        <input id="cfgUrl" value="${esc(cfg.apiUrl)}" placeholder="${cfg.source === 'deepseek' ? 'API Base URL（留空默认 https://api.deepseek.com/v1）' : 'API Base URL（如 https://xxx/v1）'}" style="margin-bottom:6px">
         <input id="cfgKey" type="password" value="${esc(cfg.apiKey)}" placeholder="API Key" style="margin-bottom:6px">
-        <input id="cfgMdl" value="${esc(cfg.model)}" placeholder="模型名（如 deepseek-chat）" style="margin-bottom:6px">
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+          <input id="cfgMdl" value="${esc(cfg.model)}" placeholder="模型名（可直接拉取选择或手填）" style="flex:1;margin:0">
+          <button class="btn sub sm" id="cfgFetchMdl" type="button" style="white-space:nowrap" ${UI.fetchingModels ? 'disabled' : ''}>${UI.fetchingModels ? '⏳ 拉取中…' : '🔄 拉取模型'}</button>
+        </div>
+        ${UI.fetchedModels.length ? `<select id="cfgMdlSel" style="margin-bottom:6px">
+          <option value="">—— 已拉取 ${UI.fetchedModels.length} 个模型，点此选择 ——</option>
+          ${UI.fetchedModels.map(m => `<option value="${esc(m)}" ${cfg.model === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+        </select>` : ''}
       </div>
       <textarea id="cfgExt" rows="2" placeholder="附加提示词（可选）" style="margin-bottom:8px">${esc(cfg.extra)}</textarea>
       <button class="btn main" id="cfgSave" style="width:100%">保存接口配置</button>
@@ -1978,7 +1985,44 @@ PHONE_UI_JS = r"""
       </div>
     </div>`;
     page('💬 AI 接口设置', '控制私聊、群聊、朋友圈、后台自动活跃与商店/盲盒 AI 脑洞', body, { back: () => { const bk = UI.setBack || 'more'; UI.setBack = 'more'; UI.view = bk; render(); } });
-    document.getElementById('cfgSrc').onchange = e => { document.getElementById('cfgBox').style.display = e.target.value === 'follow' ? 'none' : 'block'; };
+    document.getElementById('cfgSrc').onchange = e => {
+      const v = e.target.value;
+      document.getElementById('cfgBox').style.display = v === 'follow' ? 'none' : 'block';
+      const urlEl = document.getElementById('cfgUrl');
+      if (urlEl) urlEl.placeholder = v === 'deepseek' ? 'API Base URL（留空默认 https://api.deepseek.com/v1）' : 'API Base URL（如 https://xxx/v1）';
+    };
+    const selEl = document.getElementById('cfgMdlSel');
+    if (selEl) selEl.onchange = e => {
+      if (e.target.value) {
+        const mEl = document.getElementById('cfgMdl');
+        if (mEl) mEl.value = e.target.value;
+        window.zmSmsSaveCfg({ model: e.target.value });
+        toast('✅ 已选用并保存模型：' + e.target.value);
+      }
+    };
+    const fetchBtn = document.getElementById('cfgFetchMdl');
+    if (fetchBtn) fetchBtn.onclick = async () => {
+      const src = document.getElementById('cfgSrc').value;
+      const apiUrl = (document.getElementById('cfgUrl').value || '').trim();
+      const apiKey = (document.getElementById('cfgKey').value || '').trim();
+      const curMdl = (document.getElementById('cfgMdl').value || '').trim();
+      // 先暂存当前输入的 URL/Key 防止刷新视图丢失
+      window.zmSmsSaveCfg({ source: src, apiUrl, apiKey, model: curMdl, extra: (document.getElementById('cfgExt').value || '').trim() });
+      UI.fetchingModels = true; render();
+      const r = await window.zmFetchModels({ source: src, apiUrl, apiKey });
+      UI.fetchingModels = false;
+      if (r && r.ok && r.models && r.models.length) {
+        UI.fetchedModels = r.models;
+        if (!curMdl) {
+          const best = r.models.find(m => /chat|gpt-4o-mini|gemini.*flash|deepseek-chat|claude.*haiku/i.test(m)) || r.models[0];
+          window.zmSmsSaveCfg({ model: best });
+        }
+        toast(`✅ 成功拉取 ${r.models.length} 个模型，可在下方下拉框选择`);
+      } else {
+        toast('⚠️ 拉取模型失败：' + ((r && r.err) || '请检查地址、Key 或接口跨域权限'));
+      }
+      render();
+    };
     document.getElementById('cfgSave').onclick = () => {
       window.zmSmsSaveCfg({ source: document.getElementById('cfgSrc').value, apiUrl: document.getElementById('cfgUrl').value.trim(), apiKey: document.getElementById('cfgKey').value.trim(), model: document.getElementById('cfgMdl').value.trim(), extra: document.getElementById('cfgExt').value.trim(), sumTag: (document.getElementById('cfgSumTag').value || '').trim() });
       toast('✅ 接口设置已保存');

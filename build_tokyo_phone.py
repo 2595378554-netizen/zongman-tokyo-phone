@@ -934,6 +934,54 @@ HOST_JS = r"""
     return rawText(out);
   }
 
+  async function fetchModels(opts) {
+    opts = opts || {};
+    const cur = smsCfg();
+    const src = opts.source || cur.source;
+    if (src === 'follow') return { ok: false, err: '当前为跟随酒馆主 API，无需单独拉取模型' };
+    const ds = src === 'deepseek';
+    let base = String(opts.apiUrl != null ? opts.apiUrl : (cur.apiUrl || '')).trim();
+    if (!base && ds) base = 'https://api.deepseek.com/v1';
+    const key = String(opts.apiKey != null ? opts.apiKey : (cur.apiKey || '')).trim();
+    if (!base) return { ok: false, err: '请先填写 API Base URL' };
+    if (!key) return { ok: false, err: '请先填写 API Key' };
+    base = base.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
+    const urls = [];
+    if (/\/models$/i.test(base)) {
+      urls.push(base);
+    } else {
+      urls.push(base + '/models');
+      if (!/\/v\d+(?:beta)?(?:\/openai)?$/i.test(base)) urls.push(base + '/v1/models');
+    }
+    let lastErr = '拉取失败';
+    for (const ep of urls) {
+      try {
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const tid = ctrl ? setTimeout(() => ctrl.abort(), 12000) : 0;
+        const res = await fetch(ep, {
+          method: 'GET',
+          headers: { 'Authorization': 'Bearer ' + key, 'Accept': 'application/json' },
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (tid) clearTimeout(tid);
+        if (!res.ok) { lastErr = `HTTP ${res.status}`; continue; }
+        const j = await res.json();
+        const rawList = Array.isArray(j) ? j : (Array.isArray(j && j.data) ? j.data : (Array.isArray(j && j.models) ? j.models : []));
+        const ids = [];
+        rawList.forEach(item => {
+          const id = typeof item === 'string' ? item : String((item && (item.id || item.name || item.model)) || '').replace(/^models\//, '');
+          if (id && !ids.includes(id)) ids.push(id);
+        });
+        ids.sort((a, b) => a.localeCompare(b));
+        if (!ids.length) { lastErr = '接口返回了空模型列表'; continue; }
+        return { ok: true, models: ids, endpoint: ep };
+      } catch (e) {
+        lastErr = (e && e.message) || String(e);
+      }
+    }
+    return { ok: false, err: lastErr };
+  }
+
   async function smsReply(name, text) {
     const st = curState(), c = st.角色[name] || {};
     const def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '按角色原设回复' };
@@ -1770,6 +1818,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmSmsAuto: n => smsAuto(n),
     zmSmsCfg: () => smsCfg(),
     zmSmsSaveCfg: o => saveG(g => { g[SMS_SET] = Object.assign({}, smsCfg(), o); }),
+    zmFetchModels: o => fetchModels(o),
     zmGrpData: () => grpData(),
     zmGrpRead: gid => grpSave(d => { d.unread[gid] = 0; }),
     zmGrpGen: (gid, post) => grpGenerate(gid, post),
