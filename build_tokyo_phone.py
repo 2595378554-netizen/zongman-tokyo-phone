@@ -1735,6 +1735,25 @@ HOST_JS = r"""
 
   let turnReceipts = new Map();
   const drawnReceipts = new WeakMap();
+  let receiptChat, receiptObserver, receiptFrame = 0;
+
+  function watchReceiptFloors(chat) {
+    if (chat === receiptChat || !P.MutationObserver) return;
+    receiptObserver?.disconnect();
+    receiptChat = chat;
+    // History paging and preset redraws can replace a floor after the render event.
+    // Ignore streaming text and changes inside the receipt itself.
+    receiptObserver = new P.MutationObserver(records => {
+      if (receiptFrame || ZM_STOPPED) return;
+      if (!records.some(r => r.type === 'attributes' || r.target === chat ||
+          r.target.matches?.('.mes, .mes_block'))) return;
+      receiptFrame = P.requestAnimationFrame(() => {
+        receiptFrame = 0;
+        renderTurnReceipts();
+      });
+    });
+    receiptObserver.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['mesid'] });
+  }
   function drawTurnReceipt(slot, lines) {
     const signature = lines.join('\n');
     if (drawnReceipts.get(slot) === signature && !!slot.firstElementChild === !!lines.length) return;
@@ -1757,18 +1776,22 @@ HOST_JS = r"""
     if (ZM_STOPPED) return;
     const chat = D.getElementById('chat');
     if (!chat) return;
-    for (const body of chat.querySelectorAll('.mes[mesid] .mes_text')) {
-      const id = Number(body.closest('.mes[mesid]').getAttribute('mesid'));
-      const lines = turnReceipts.get(id) || [];
-      // The ST sanitizer prefixes classes. Older editions of regex 01 remove the whole block.
-      const slots = body.querySelectorAll('.custom-zm-turn-receipt,.zm-turn-receipt');
-      if (slots.length) {
-        slots.forEach((slot, index) => drawTurnReceipt(slot, index === 0 ? lines : []));
-      } else if (lines.length && !body.textContent.includes('<状态更新>')) {
-        const slot = D.createElement('div');
-        body.appendChild(slot);
-        drawTurnReceipt(slot, lines);
+    watchReceiptFloors(chat);
+    for (const floor of chat.querySelectorAll('.mes[mesid]')) {
+      // TavernHelper can hide .mes_text and display a sibling iframe or streaming view.
+      const container = floor.querySelector('.mes_block') || floor.querySelector('.mes_text')?.parentElement;
+      if (!container) continue;
+      let slot = container.querySelector(':scope > .custom-zm-turn-receipt');
+      const lines = turnReceipts.get(Number(floor.getAttribute('mesid')));
+      if (!lines?.length) {
+        slot?.remove();
+        continue;
       }
+      if (!slot) {
+        slot = D.createElement('div');
+        container.appendChild(slot);
+      }
+      drawTurnReceipt(slot, lines);
     }
   }
 
@@ -1788,7 +1811,7 @@ HOST_JS = r"""
         !(ch.infMoney && line.startsWith('💰')) &&
         !(ch.maxLv && line.startsWith('👑')) &&
         !(ch.unlockAll && line.startsWith('✨ 结识 ')));
-      if (visible.length) receipts.set(id, visible);
+      if (visible.length) receipts.set(Number(id), visible);
     } });
     turnReceipts = receipts;
     renderTurnReceipts();
@@ -3191,11 +3214,11 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     const s = D.createElement('style');
     s.id = 'zm-phone-style';
     s.textContent = `
-.mes_text .custom-zm-turn-receipt:empty{display:none}
-.mes_text .custom-zm-turn-receipt:not(:empty){display:block;box-sizing:border-box;max-width:34rem;margin:.85em 0 .25em;padding:.6em .9em;border-inline-start:3px solid #c77c97;border-radius:0 .45em .45em 0;background:rgba(185,104,136,.09);color:inherit;text-align:start;font-size:.91em;line-height:1.55;overflow-wrap:anywhere}
-.mes_text .custom-zm-turn-receipt>strong{display:block;font-size:.88em;letter-spacing:.06em;color:inherit}
-.mes_text .custom-zm-turn-receipt>ul{display:grid;gap:.15em;margin:.28em 0 0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
-.mes_text .custom-zm-turn-receipt li{margin:0;padding:0}
+#chat .custom-zm-turn-receipt:empty{display:none}
+#chat .custom-zm-turn-receipt:not(:empty){display:block;box-sizing:border-box;max-width:34rem;margin:.85em 0 .25em;padding:.6em .9em;border-inline-start:3px solid #c77c97;border-radius:0 .45em .45em 0;background:rgba(185,104,136,.09);color:inherit;text-align:start;font-size:.91em;line-height:1.55;overflow-wrap:anywhere}
+#chat .custom-zm-turn-receipt>strong{display:block;font-size:.88em;letter-spacing:.06em;color:inherit}
+#chat .custom-zm-turn-receipt>ul{display:grid;gap:.15em;margin:.28em 0 0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
+#chat .custom-zm-turn-receipt li{margin:0;padding:0}
 /* ST 移动端的 html 高度可能为 0，弹层直接按浏览器视口定高。 */
 #zm-phone-ov{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;box-sizing:border-box;z-index:99999;background:rgba(12,8,16,.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:12px}
 #zm-phone-box{width:100%;max-width:420px;height:min(860px,94vh);background:#1d1a1f;border-radius:36px;padding:10px;box-shadow:0 24px 70px rgba(0,0,0,.62),0 0 0 1px rgba(255,143,177,.35);display:flex;flex-direction:column}
@@ -3714,6 +3737,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     turnReceipts.clear();
     renderTurnReceipts();
     ZM_STOPPED = true;
+    receiptObserver?.disconnect();
+    if (receiptFrame) P.cancelAnimationFrame(receiptFrame);
     clearTimeout(timer);
     clearInterval(beat);
   }
