@@ -33,6 +33,7 @@ ENGINE_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机引擎 v3（5级权限/6部位混搭/55+侍奉/盲盒/资产/拍卖/娱乐城） ===== */
 const ZM_ENGINE = (function () {
   const CHARS_DEF = __CHARS_JSON__;
+  const CHAR_BIRTHDAYS = __BIRTHDAYS_JSON__;
   const NAME_ALIAS = __ALIAS_JSON__;
   const MAP_DEF = __MAP_JSON__;
   const SHOP_DEF = __SHOP_JSON__;
@@ -93,7 +94,201 @@ const ZM_ENGINE = (function () {
   const normSign = s => (s === '－' || s === '−' ? '-' : s === '＋' ? '+' : s === '＝' ? '=' : s);
   const toNum = s => parseInt(String(s).replace(/[,，\s]/g, ''), 10);
   const dayKey = d => T(String(d || '').replace(/[（(].*$/, ''));
-  const dnOf = s => { const m = String(s || '').match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/); if (!m) return null; return (+m[1]) * 31 + (+m[2]); };
+  const START_DATE_KEY = '2077-04-12';
+  const CAL_WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  const SOLAR_HOLIDAYS = {
+    '01-01': '元旦', '02-14': '情人节', '03-08': '妇女节', '03-14': '白色情人节',
+    '04-29': '昭和日', '05-01': '劳动节', '05-03': '日本宪法纪念日', '05-04': '绿之日',
+    '05-05': '日本儿童节', '06-01': '儿童节', '07-07': '日本七夕', '08-11': '山之日',
+    '10-01': '中国国庆节', '10-31': '万圣夜', '12-24': '平安夜', '12-25': '圣诞节'
+  };
+  const LUNAR_HOLIDAYS = {
+    '1-1': '春节', '1-15': '元宵节', '5-5': '端午节', '7-7': '七夕节', '8-15': '中秋节', '9-9': '重阳节'
+  };
+  const lunarCalendar = (() => {
+    try {
+      const format = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Shanghai' });
+      return format.resolvedOptions().calendar === 'chinese' ? format : null;
+    } catch (_) { return null; }
+  })();
+  const WORLD_EVENTS = [
+    { id: 'wed_academy', icon: '🏫', short: '学伴开放', title: '天枢联合学园 · 学伴开放日', district: '天枢联合学园', desc: '研讨会、学生会与各大社团集中开放，学园线少女极易偶遇。', prompt: '【周期事件·学伴开放日】周三的天枢联合学园格外热闹，我决定前往学园巡视并与学园少女互动。' },
+    { id: 'fri_night', icon: '🎭', short: '沙龙夜', title: '星汉不夜城 · 霓虹歌姬与沙龙VIP夜', district: '星汉不夜城', desc: '丽都大剧院演艺加场、翡翠沙龙高规格牌局开启，演艺与名流圈齐聚。', prompt: '【周期事件·星汉不夜城VIP夜】周五夜晚霓虹璀璨，我前往星汉不夜城感受歌姬演艺与沙龙夜场氛围。' },
+    { id: 'lunar_15', icon: '⛩️', short: '满月夜祭', title: '灵山圣域 · 满月神明夜祭', district: '灵山圣域与鸣神大社', desc: '鸣神大社与后山仙居满月灯火通明，巫女与隐世仙子现身巡山。', prompt: '【周期事件·满月神明夜祭】满月当空，我沿石阶登上灵山圣域参与鸣神大社夜祭。' },
+    { id: 'day_1_pay', icon: '🐉', short: '月度发薪', title: '浮空神州 · 龙脉源石配额与月度发薪日', district: '浮空神州', desc: '天朝下发新一轮源石配额，同时结算天朝月度津贴与名下房产分红！', isPayday: true },
+    { id: 'day_15_tier', icon: '💎', short: '阶位评审', title: '媚华国际 · 阶位评审沙龙日', district: '天朝特区·群玉阁', desc: '一至四阶名媛与枢密高层齐聚群玉阁/沙龙评审晋阶，适合结识高位角色。', prompt: '【周期事件·媚华国际阶位评审日】我前往群玉阁观摩媚华国际月度阶位评审沙龙。' }
+  ];
+  const SIGN_MILESTONES = [
+    { days: 3, pull: 1, label: '免费盲盒抽' },
+    { days: 7, coupon: '指名半价券', cash: 1500, label: '指名半价券＋¥1,500' },
+    { days: 15, coupon: '免费密约券', cash: 3000, label: '免费密约券＋¥3,000' },
+    { days: 30, coupon: '龙脉隐匿令', cash: 6000, label: '龙脉隐匿令＋¥6,000' }
+  ];
+  const FEST_BONUS_DAYS = new Set(['春节', '中国国庆节', '中秋节', '元旦']);
+  const RELATIVE_DATES = new Map([
+    ['前天', -2], ['昨天', -1], ['昨日', -1], ['今天', 0], ['今日', 0], ['当天', 0],
+    ['今晚', 0], ['明天', 1], ['明日', 1], ['明晚', 1], ['次日', 1], ['后天', 2], ['大后天', 3]
+  ]);
+
+  function calendarDateKey(value, anchor = '') {
+    const text = dayKey(value).replace(/\s*(?:周|星期)[一二三四五六日天]$/, '');
+    const full = text.match(/^(\d{4})(?:年\s*|[-/.])(\d{1,2})(?:月\s*|[-/.])(\d{1,2})[日号]?$/);
+    const short = anchor && text.match(/^(\d{1,2})\s*月\s*(\d{1,2})[日号]?$/);
+    const parts = full ? full.slice(1) : short ? [anchor.slice(0, 4), ...short.slice(1)] : null;
+    if (parts) {
+      const key = parts.map(part => part.padStart(2, '0')).join('-');
+      const date = new Date(key + 'T00:00:00Z');
+      return parts[0] !== '0000' && Number.isFinite(+date) && date.toISOString().startsWith(key) ? key : '';
+    }
+    return anchor && RELATIVE_DATES.has(text) ? addDays(anchor, RELATIVE_DATES.get(text)) : '';
+  }
+
+  const utcDate = key => new Date(key + 'T00:00:00Z');
+  const diffDays = (keyA, keyB) => (utcDate(keyA) - utcDate(keyB)) / 86400000;
+  function addDays(key, n) {
+    const date = utcDate(key);
+    date.setUTCDate(date.getUTCDate() + n);
+    return date.getUTCFullYear() > 0 && date.getUTCFullYear() < 10000 ? date.toISOString().slice(0, 10) : '';
+  }
+
+  function calendarLabel(key) {
+    const date = utcDate(key);
+    if (!Number.isFinite(+date)) return '';
+    return `${date.getUTCFullYear()}年${date.getUTCMonth() + 1}月${date.getUTCDate()}日（周${CAL_WEEK[date.getUTCDay()]}）`;
+  }
+
+  function lunarMonthDay(dateOrKey) {
+    const date = typeof dateOrKey === 'string' ? utcDate(dateOrKey) : dateOrKey;
+    if (!lunarCalendar || typeof date?.getTime !== 'function' || !Number.isFinite(date.getTime())) return '';
+    const parts = lunarCalendar.formatToParts(date);
+    const month = parts.find(part => part.type === 'month')?.value;
+    const day = parts.find(part => part.type === 'day')?.value;
+    return month && day ? month + '-' + day : '';
+  }
+
+  function calendarHolidays(key) {
+    if (!key) return [];
+    const lunar = lunarMonthDay(key);
+    const eve = (lunar === '12-29' || lunar === '12-30') && lunarMonthDay(addDays(key, 1)) === '1-1';
+    return [SOLAR_HOLIDAYS[key.slice(5)], LUNAR_HOLIDAYS[lunar], eve && '除夕'].filter(Boolean);
+  }
+
+  function getWeather(key, override) {
+    if (override) return { icon: '🌤️', name: override, tip: '由当前剧情设定', vibe: override };
+    if (!key) return null;
+    const month = Number(key.slice(5, 7));
+    const season = month >= 3 && month <= 11 ? Math.floor((month - 3) / 3) : 3;
+    const hash = detHash('wx2077:' + key);
+    const roll = ((hash ^ (hash >>> 16)) >>> 0) % 100;
+    if (roll < 45) return { icon: '☀️', name: ['晴朗微风', '烈日晴空', '秋高气爽', '冬日晴寒'][season], tip: '东京七日预报', vibe: '适合街区散步、露台小聚或公园约会' };
+    if (roll < 70) {
+      const [icon, name] = [['🌸', '落樱阵风'], ['🌤️', '东京湾海风'], ['🍁', '银杏暖阳'], ['❄️', '东京初雪']][season];
+      return { icon, name, tip: '东京七日预报', vibe: '适合赏景、拍照，或找一家有季节限定菜单的小店' };
+    }
+    if (roll < 90) return { icon: season === 1 ? '⛈️' : '🌧️', name: ['春雨微凉', '东京雷阵雨', '秋夜细雨', '霓虹冷雨'][season], tip: '东京七日预报', vibe: '适合共撑一伞、室内咖啡厅或回私宅换衣留宿' };
+    return { icon: '🌌', name: '龙脉极光夜', tip: '以太异象预报', vibe: '浮空神州以太溢流，东京夜空浮现淡金紫极光，最宜夜游浮空神州与灵山圣域' };
+  }
+
+  function getWorldEvents(key) {
+    if (!key) return [];
+    const date = utcDate(key), dow = date.getUTCDay(), day = date.getUTCDate();
+    const matches = [dow === 3, dow === 5, lunarMonthDay(key).endsWith('-15'), day === 1, day === 15];
+    return WORLD_EVENTS.filter((_, i) => matches[i]);
+  }
+
+  function getBirthdaysOn(st, key) {
+    const out = { known: [], unknown: [] };
+    if (!key) return out;
+    for (const [name, date] of Object.entries(CHAR_BIRTHDAYS)) {
+      if (date !== key.slice(5)) continue;
+      const c = st.角色?.[name];
+      (c?.已认识 || (c?.好感 || 0) >= 10 ? out.known : out.unknown).push(name);
+    }
+    return out;
+  }
+
+  function slotBucket(slot) {
+    if (!slot || /稍后|待定|任意/.test(slot)) return '';
+    if (/深夜|凌晨|半夜/.test(slot)) return '深夜';
+    if (/早|晨|上午/.test(slot)) return '上午';
+    if (/中午|午间|午饭/.test(slot)) return '中午';
+    if (/下午|午后/.test(slot)) return '下午';
+    if (/傍晚|黄昏|放学/.test(slot)) return '傍晚';
+    if (/晚|夜/.test(slot)) return '晚上';
+    return '';
+  }
+
+  const isPrivateParty = items => items.length > 1 && items.every(({ x }) =>
+    x.what.startsWith('私宅局·') && x.what === items[0].x.what && x.place === items[0].x.place);
+
+  function analyzeAppointments(st) {
+    const today = st.calendarDate;
+    const entries = (st.日程 || []).map((x, index) => {
+      const key = calendarDateKey(x.day);
+      const days = diffDays(key, today);
+      return { x, index, key, days, bucket: slotBucket(x.slot), overdue: !x.done && days < 0, conflict: false };
+    });
+    const due = entries.filter(i => !i.x.done && !i.overdue).sort((a, b) => (a.key || '~').localeCompare(b.key || '~'));
+    const groups = new Map(), parties = new Map();
+    for (const i of due) {
+      if (!i.key) continue;
+      if (i.bucket && !i.x.staggered) {
+        const id = i.key + '::' + i.bucket;
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(i);
+      }
+      if (i.x.what.startsWith('私宅局·')) {
+        const id = JSON.stringify([i.key, i.x.slot, i.x.place, i.x.what]);
+        if (!parties.has(id)) parties.set(id, []);
+        parties.get(id).push(i);
+      }
+    }
+    const conflicts = [];
+    for (const items of groups.values()) {
+      if (new Set(items.map(i => i.x.who)).size < 2 || isPrivateParty(items)) continue;
+      items.forEach(i => { i.conflict = true; });
+      conflicts.push({ key: items[0].key, bucket: items[0].bucket, items });
+    }
+    return {
+      entries, conflicts, parties: [...parties.values()].filter(isPrivateParty), due,
+      overdue: entries.filter(i => i.overdue).sort((a, b) => b.key.localeCompare(a.key)),
+      today: due.filter(i => i.days === 0), next: due.find(i => i.days > 0) || null
+    };
+  }
+
+  const countdown = days => days === 0 ? '今日' : days === 1 ? '明天' : days > 1 ? days + '天后' : '';
+  function calendarAppointmentLines(st, limit = Infinity) {
+    const { due, overdue } = analyzeAppointments(st);
+    const upcoming = due.slice(0, limit).map(({ x, days, conflict }) =>
+      `${x.who}（${x.day} ${x.slot}｜${x.place || '待定'}｜${x.what}${countdown(days) ? ' · ' + countdown(days) : ''}${conflict ? ' 🔥撞车' : ''}）`);
+    const missed = overdue.slice(0, 3).map(({ x, key }) => `${x.who}（原定${key} ${x.what}）`);
+    return [upcoming.length && '待赴日程：' + upcoming.join('；'), missed.length && '⚠️ 已爽约待哄：' + missed.join('；')].filter(Boolean);
+  }
+
+  function calendarOutlook(st) {
+    const key = st.calendarDate, wx = getWeather(key, st.天气);
+    const holiday = calendarHolidays(key), events = getWorldEvents(key), birthdays = getBirthdaysOn(st, key).known;
+    return [
+      wx && '天气' + wx.icon + wx.name.slice(0, 9),
+      holiday.length && '节日：' + holiday[0],
+      events.length && '城中活动：' + events[0].short,
+      birthdays.length && '🎂 今日寿星：' + birthdays.slice(0, 2).join('、').slice(0, 12)
+    ].filter(Boolean).join('｜');
+  }
+
+  function setStoryDate(st, value) {
+    const old = st.calendarDate;
+    st.日期 = value;
+    st.calendarDate = calendarDateKey(value, old || START_DATE_KEY);
+    if (old && st.calendarDate && old !== st.calendarDate) {
+      st.天气 = '';
+      dayTick(st);
+    }
+  }
+
+  const appointmentKey = x => [x.who, x.day, x.slot, x.place, x.what].join('｜');
+  const pendingAppointment = (x, who, [, day, slot, place, what]) =>
+    !x.done && x.who === who && x.day === day && x.slot === slot && x.place === place && x.what === what;
 
   const CHAR_MAP = {};
   CHARS_DEF.forEach(x => {
@@ -136,6 +331,8 @@ const ZM_ENGINE = (function () {
     const cap = (opts && typeof opts.favCap === 'number') ? opts.favCap : 10;
     return {
       日期: '2077年4月12日（周二）',
+      calendarDate: START_DATE_KEY,
+      天气: '',
       时刻: '下午 15:30',
       地点: '天枢联合学园·天朝国际部',
       钱包: START_WALLET,
@@ -157,6 +354,8 @@ const ZM_ENGINE = (function () {
       剧情物品: [],
       自定义不动产: [],
       日程: [],
+      纪念日: [],
+      大事件: [],
       S结算次数: 0,
       撞见记录: [],
       悬赏: [
@@ -214,6 +413,10 @@ const ZM_ENGINE = (function () {
     if (c.好感 < g.at && !st.无视卡点) return false;
     c.突破 = b + 1;
     if (STAGE_ORDER.indexOf(g.to) > STAGE_ORDER.indexOf(c.阶段)) c.阶段 = g.to;
+    const title = `${g.at}·${g.title}`;
+    if (!st.纪念日.some(x => x.who === n && x.title === title)) {
+      st.纪念日.push({ day: st.calendarDate || START_DATE_KEY, type: 'milestone', who: n, title, icon: g.at === 100 ? '💍' : '💞' });
+    }
     gainXP(st, 25, log, `${n}·${g.at}里程碑突破`);
     log.push(`💞 ${n} 完成「${g.at}·${g.title}」里程碑突破！${g.at < 100 ? '防线→' + c.阶段 + '，解锁上限→' + GATES[c.突破] : '达成100终极誓约！'}`);
     return true;
@@ -357,9 +560,7 @@ const ZM_ENGINE = (function () {
     });
   }
 
-  function dayTick(st, oldDay) {
-    const newD = dnOf(st.日期), oldD = dnOf(oldDay);
-    if (newD == null || oldD == null || newD === oldD) return;
+  function dayTick(st) {
     st.每日好感 = {};
     Object.keys(st.角色).forEach(n => {
       if (st.角色[n].醋意 > 0 && st.角色[n].醋意 < 5) st.角色[n].醋意 = Math.max(0, st.角色[n].醋意 - 1);
@@ -375,21 +576,31 @@ const ZM_ENGINE = (function () {
     if (!key) return;
 
     if (key === '时间') {
-      const oldDay = st.日期;
       const p = val.split(/[｜|]/).map(T).filter(Boolean);
       if (p.length === 1) {
         const dm = p[0].match(/^((?:\d{4}年)?\s*\d{1,2}\s*月\s*\d{1,2}\s*日(?:\s*[（(][^）)]*[）)])?)\s*(.*)$/);
-        if (dm) { st.日期 = T(dm[1]); if (T(dm[2])) st.时刻 = T(dm[2]); }
+        if (dm) { setStoryDate(st, T(dm[1])); if (T(dm[2])) st.时刻 = T(dm[2]); }
         else if (/\d[:：]\d|清晨|早上|上午|中午|下午|傍晚|晚上|深夜|凌晨/.test(p[0])) st.时刻 = p[0];
-        else st.日期 = p[0];
+        else setStoryDate(st, p[0]);
       } else {
-        st.日期 = p[0]; st.时刻 = p[1];
+        setStoryDate(st, p[0]); st.时刻 = p[1];
         if (p[2]) st.地点 = T(p[2].replace(/^地点[：:]\s*/, ''));
       }
-      dayTick(st, oldDay, log);
       return;
     }
-    if (key === '日期') { const old = st.日期; st.日期 = val; dayTick(st, old, log); return; }
+    if (key === '日期') { setStoryDate(st, val); return; }
+    if (key === '天气') { st.天气 = val; return; }
+    if (key === '大事件') {
+      if (op === '-') st.大事件 = st.大事件.filter(x => x.title !== val);
+      else {
+        const [rawDay, title, place = '', desc = ''] = val.split(/[｜|]/).map(T);
+        const day = calendarDateKey(rawDay, st.calendarDate);
+        if (day && title && !st.大事件.some(x => x.day === day && x.title === title)) {
+          st.大事件.push({ day, title, place, desc });
+        }
+      }
+      return;
+    }
     if (key === '时刻') { st.时刻 = val; return; }
     if (key === '地点') { st.地点 = val; return; }
 
@@ -510,16 +721,45 @@ const ZM_ENGINE = (function () {
       return;
     }
 
+    if (key === '日程错峰') {
+      const [day, slot] = val.split(/[｜|]/).map(T);
+      const bucket = slotBucket(slot);
+      if (calendarDateKey(day) && bucket) {
+        st.日程.filter(x => !x.done && x.day === day && slotBucket(x.slot) === bucket)
+          .forEach(x => { x.staggered = true; });
+      }
+      return;
+    }
+
     if (key === '日程') {
       const p = val.split(/[｜|]/).map(T);
       const who = canonName(st, p[0] || '');
       if (!who) return;
-      if (op === '-') st.日程 = st.日程.filter(x => x.who !== who);
-      else st.日程.push({ who, day: p[1] || st.日期, slot: p[2] || '稍后', place: p[3] || '', what: p[4] || '私会', done: false });
+      if (op === '-') {
+        if (p.length < 5) st.日程 = st.日程.filter(x => x.who !== who);
+        else {
+          const index = st.日程.findIndex(x => pendingAppointment(x, who, p));
+          if (index >= 0) st.日程.splice(index, 1);
+        }
+      } else {
+        const day = p[1] || st.日期;
+        st.日程.push({ who, day: calendarDateKey(day, st.calendarDate) || day,
+          slot: p[2] || '稍后', place: p[3] || '', what: p[4] || '私会', done: false });
+      }
       return;
     }
 
-    if (key === '赴约') { const who = canonName(st, val); st.日程.forEach(x => { if (x.who === who) x.done = true; }); return; }
+    if (key === '赴约') {
+      const p = val.split(/[｜|]/).map(T);
+      const who = canonName(st, p[0]);
+      if (!who) return;
+      if (p.length < 5) st.日程.forEach(x => { if (x.who === who) x.done = true; });
+      else {
+        const entry = st.日程.find(x => pendingAppointment(x, who, p));
+        if (entry) entry.done = true;
+      }
+      return;
+    }
 
     if (key === '悬赏' || key === '任务') {
       const p = val.split(/[｜|]/).map(T);
@@ -588,6 +828,11 @@ const ZM_ENGINE = (function () {
 
     const h = detHash(whoLabel + ':' + floorIdx + ':' + rate);
     if (rate === 'S') {
+      for (const who of whoList) {
+        if (!st.纪念日.some(x => x.who === who && x.type === 'first_s')) {
+          st.纪念日.push({ day: st.calendarDate || START_DATE_KEY, type: 'first_s', who, title: '首次S级完美密约', icon: '✨' });
+        }
+      }
       st.S结算次数 = (st.S结算次数 || 0) + 1;
       const bonusCp = SETTLE_S_CP[h % SETTLE_S_CP.length];
       st.优惠券.push(bonusCp, '盲盒单抽券');
@@ -662,9 +907,10 @@ const ZM_ENGINE = (function () {
       ...(st.背包 || []).slice(0, 8)
     ];
     const wal = st.钱包 === '∞' ? '∞（龙傲天黑卡）' : `¥${Number(st.钱包).toLocaleString('en-US')}`;
+    const outlook = calendarOutlook(st);
     const lines = [
       `【龙脉密约终端 · 当前状态（严禁在小说正文复读以下标签）】`,
-      `· 时间：${st.日期}｜${st.时刻}｜地点：${st.地点}`,
+      `· 时间：${calendarLabel(st.calendarDate) || st.日期}｜${st.时刻}｜地点：${st.地点}${outlook ? '｜' + outlook : ''}`,
       `· 龙脉权限：Lv${st.等级}·${st.称号}（经验${st.经验}${st.下一级 ? '/' + st.下一级 : ' 已满级'}）｜钱包：${wal}${st.刚升级 ? `｜【刚刚升级到Lv${st.刚升级}！】` : ''}`,
       `· 同行女伴：${st.同行.length ? st.同行.join('、') : '独行'}｜专属学伴：${st.学伴.length ? st.学伴.join('、') : '暂无'}`,
       `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${st.优惠券.join('、')}` : ''}`,
@@ -680,14 +926,18 @@ const ZM_ENGINE = (function () {
     } else {
       lines.push(`· 当前订单：无`);
     }
-    const schLine = st.日程.filter(x => !x.done).map(x => `${x.who}（${x.day} ${x.slot}｜${x.place || '待定'}｜${x.what}）`).join('；');
-    if (schLine) lines.push(`· 待赴日程：${schLine}`);
+    lines.push(...calendarAppointmentLines(st).map(line => '· ' + line));
+    const events = (st.大事件 || []).filter(x => {
+      const days = diffDays(x.day, st.calendarDate);
+      return days >= 0 && days <= 14;
+    }).sort((a, b) => a.day.localeCompare(b.day));
+    if (events.length) lines.push('· 近期城中大事件：' + events.map(x => `${x.day} ${x.title}${x.place ? ' @' + x.place : ''}`).join('；'));
     lines.push(`· 核心人物关系：${charsLine || '暂无'}`);
     return lines.join('\n');
   }
 
   return {
-    CHARS_DEF, CHAR_MAP, NAME_ALIAS, MAP_DEF, SHOP_DEF, GROUPS_DEF,
+    CHARS_DEF, CHAR_MAP, CHARS: CHAR_MAP, NAME_ALIAS, MAP_DEF, SHOP_DEF, GROUPS_DEF,
     CALL_NAMES, MENU_ACTS_GROUPS, MENU_OUTFITS_GROUPS, MIX_PARTS, MIX_IC, MIX_DEF_TEXT,
     COMMON_PLACES, PREM_VENUES, PREM_ADDS, COUPONS_DEF, SHOP_COUPON_POOL,
     GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
@@ -695,7 +945,10 @@ const ZM_ENGINE = (function () {
     PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
     LV_XP, LV_NAME, LV_DESC, TIERS, STAGE_LABEL, GATES, GATE_INFO,
     levelOf, canonName, initial, replay, toText, pendingGate, gateCapOf,
-    lastUserIndex, extractBlock, dayKey
+    lastUserIndex, extractBlock, dayKey, calendarDateKey, START_DATE_KEY, appointmentKey,
+    CHAR_BIRTHDAYS, CAL_WEEK, calendarLabel, diffDays, addDays, lunarMonthDay, calendarHolidays,
+    slotBucket, getWeather, getWorldEvents, getBirthdaysOn, analyzeAppointments, calendarAppointmentLines,
+    calendarOutlook, countdown, SIGN_MILESTONES, FEST_BONUS_DAYS
   };
 })();
 """
@@ -704,7 +957,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.8.0', ZM_ID = Math.random().toString(36).slice(2);
+  const ZM_VER = '3.9.0', ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
   const P = (function () { try { return window.parent || window; } catch (e) { return window; } })();
   const D = P.document;
@@ -733,6 +986,7 @@ HOST_JS = r"""
 不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜简短说明；载具/游艇/飞船写 载具+：名称｜说明）
 礼物+：盲盒或商店礼物名（或 礼物-：送出的礼物名）
 日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）
+大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明（用于记录学园祭、演唱会、行动日等未来事件）
 </状态更新>
 3. 若当前处于【进行中的密约订单】：
    - 必须严格落实玩家指定的整套服装或 6 部位自由混搭（含「不穿/真空」部位）与全部侍奉/玩法要求；
@@ -763,7 +1017,12 @@ HOST_JS = r"""
 
   function getV() { try { return (typeof getVariables === 'function' ? getVariables({ type: 'chat' }) : null) || {}; } catch (e) { return {}; } }
   function saveV(fn) {
-    try { const v = getV(); fn(v); if (typeof replaceVariables === 'function') replaceVariables(v, { type: 'chat' }); } catch (e) { }
+    try {
+      if (typeof replaceVariables !== 'function') return false;
+      const v = { ...getV() }; fn(v);
+      replaceVariables(v, { type: 'chat' });
+      return true;
+    } catch (_) { return false; }
   }
   function getG() { try { return (typeof getVariables === 'function' ? getVariables({ type: 'global' }) : null) || {}; } catch (e) { return {}; } }
   function saveG(fn) {
@@ -854,14 +1113,28 @@ HOST_JS = r"""
     return ZM_ENGINE.replay(msgs || readMsgs(), null, { ledger: v[LEDGER_KEY] || [], favCap: ch.favCap, skipGate: ch.skipGate });
   }
 
+  function appendLedger(v, lines) {
+    const entries = Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY].slice(-399) : [];
+    entries.push({ at: readMsgs().length, lines: lines || [], t: Date.now() });
+    v[LEDGER_KEY] = entries;
+  }
+
+  // 牌局和流水共用一次聊天变量写入。过期的牌桌必须重新加载。
+  function saveSalon(key, title, previous, next, delta) {
+    const v = getVariables({ type: 'chat' }) || {};
+    if (ZM_STOPPED || previous === next || (v[key] || '') !== previous) return false;
+    const updated = { ...v, [key]: next };
+    if (delta !== 0) {
+      if (!Number.isSafeInteger(delta)) throw new Error(title + '结算金额无效');
+      appendLedger(updated, [`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙·${title}）`]);
+    }
+    replaceVariables(updated, { type: 'chat' });
+    if (delta !== 0) { lastSig = ''; recompute(); }
+    return true;
+  }
+
   function ledgerPush(lines) {
-    const msgs = readMsgs();
-    saveV(v => {
-      const L = Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY] : [];
-      L.push({ at: msgs.length, lines: lines || [], t: Date.now() });
-      if (L.length > 400) L.splice(0, L.length - 400);
-      v[LEDGER_KEY] = L;
-    });
+    saveV(v => appendLedger(v, lines));
     lastSig = ''; recompute();
   }
 
@@ -1226,17 +1499,16 @@ HOST_JS = r"""
   }
 
   function buildStorySnapshot(st, focusName) {
+    const outlook = ZM_ENGINE.calendarOutlook(st);
     const lines = [
-      `当前时间：${st.日期} ${st.时刻}${st.天气 ? '｜天气：' + st.天气 : ''}`,
+      `当前时间：${ZM_ENGINE.calendarLabel(st.calendarDate) || st.日期} ${st.时刻}`,
+      ...(outlook ? ['今日历象：' + outlook] : []),
       `{{user}}状态：${st.称号}（Lv${st.等级}）｜所在：${st.地点}｜钱包：${st.钱包 === '∞' ? '∞' : '¥' + st.钱包}`
     ];
     if (st.订单) {
       lines.push(`进行中约会：${(st.订单.对象 || []).join('、')}｜地点：${st.订单.地点 || '未定'}｜剩余${st.订单.剩余 || 0}h`);
     }
-    const due = (st.日程 || []).filter(x => !x.done);
-    if (due.length) {
-      lines.push('待赴日程：' + due.slice(0, 4).map(x => `${x.who}（${x.day} ${x.slot}｜${x.place || '待定'}｜${x.what}）`).join('；'));
-    }
+    lines.push(...ZM_ENGINE.calendarAppointmentLines(st, 4));
     const topKnown = Object.keys(st.角色 || {})
       .filter(n => st.角色[n].已认识 && n !== focusName)
       .sort((a, b) => (st.角色[b].好感 || 0) - (st.角色[a].好感 || 0))
@@ -1550,7 +1822,8 @@ HOST_JS = r"""
     const place = cleanTxt(rawInv.place || rawInv.loc || '', 26);
     const what = cleanTxt(rawInv.what || rawInv.event || rawInv.activity || '', 34);
     if (!place && !what) return null;
-    const day = cleanTxt(rawInv.day || rawInv.date || '', 16) || st.日期 || '今天';
+    const dayText = cleanTxt(rawInv.day || rawInv.date || '', 16) || st.日期 || '今天';
+    const day = ZM_ENGINE.calendarDateKey(dayText, st.calendarDate) || dayText;
     const slot = cleanTxt(rawInv.slot || rawInv.time || '', 12) || '稍后';
     return { day, slot, place: place || '东京约定地点', what: what || '私下见面约会', status: 'pending' };
   }
@@ -1639,6 +1912,8 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
       const list = d.threads[name] || [];
       const m = list.find(x => x.seq === seq && x.invite);
       if (!m || m.invite.status !== 'pending') return;
+      const origin = ZM_ENGINE.calendarDateKey(m.t) || st.calendarDate;
+      m.invite.day = ZM_ENGINE.calendarDateKey(m.invite.day, origin) || m.invite.day;
       m.invite.status = 'accepted';
       inv = Object.assign({}, m.invite);
     });
@@ -1683,7 +1958,8 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
     const m = list.find(x => x.seq === seq && x.invite);
     if (!m || !m.invite) return { ok: false, err: '未找到邀约' };
     const inv = m.invite;
-    ledgerPush([`赴约：${name}`]);
+    const date = ZM_ENGINE.calendarDateKey(inv.day, ZM_ENGINE.calendarDateKey(m.t)) || inv.day;
+    ledgerPush([`赴约：${ZM_ENGINE.appointmentKey({ ...inv, who: name, day: date })}`]);
     sendToChat(`【日程·赴约】我按约前往${inv.place || '约定地点'}去见${name}（${inv.what}）。`, false);
     return { ok: true };
   }
@@ -1789,6 +2065,8 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
       const dmMemo = (sdNow.memos && sdNow.memos[name]) || {};
       const th = buildChatWindow(sdNow.threads[name] || [], dmMemo, false).slice(-16).map(m => `${m.from === 'me' ? '{{user}}' : name}: ${m.text}`).join('\n');
       const canAutoInvite = (c.好感 || 0) >= 15 || c.阶段 !== '①';
+      const missed = ZM_ENGINE.analyzeAppointments(st).overdue.find(({ x }) => x.who === name)?.x;
+      const situation = missed ? `【特别情境】{{user}} 放了你原定 ${missed.day}（${missed.what}）的鸽子至今未赴约，请严格贴合你的性格与当前好感发 1～2 句追问、醋意或嘴硬的消息（绝不涉及NTR）。` : '';
       const sys = `你是「综漫东京2077 · 龙脉纪元」里的 ${name}（《${def.series}》，${def.role}，阶位：${c.阶位}）。
 性格口癖：${def.voice}${wbChar ? `\n\n【世界书完整角色设定】\n${wbChar}` : ''}${wbBg ? `\n\n【世界观参考】\n${wbBg}` : ''}
 
@@ -1798,7 +2076,7 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
 3. 只输出严格 JSON 对象（fav 与 jea 主动私信默认填 0）：
 {"reply":"1~2句主动私信内容","fav":0,"jea":0,"invite":null}`;
       const ctx = `【当前状态与日程】\n${snap}${story ? '\n\n【近期正文剧情】\n' + story : ''}${dmMemo.text ? '\n\n【历史私聊记忆摘要】\n' + dmMemo.text : ''}${th ? '\n\n【近期聊天】\n' + th : ''}`;
-      const raw = await callAI(sys, ctx, `写出 ${name} 主动发的私信 JSON 对象：`, { expectJson: 'object' });
+      const raw = await callAI(situation ? sys + '\n' + situation : sys, ctx, `写出 ${name} 主动发的私信 JSON 对象：`, { expectJson: 'object' });
       const parsed = parseSmsPayload(st, raw);
       if (!parsed || !parsed.text) throw new Error(diagnoseAiFail(raw, '空回复'));
       let msgSeq = 0;
@@ -2412,29 +2690,156 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     }
   }
 
+  function calendarTransaction(update) {
+    let result;
+    const saved = saveV(v => {
+      result = update(v);
+      if (result.lines?.length) appendLedger(v, result.lines);
+    });
+    if (!saved) return { ok: false, err: '无法保存日历记录，请重试' };
+    if (result.lines?.length) { lastSig = ''; recompute(); }
+    else if (result.ok) refreshPhone();
+    const { lines, ...receipt } = result;
+    return receipt;
+  }
+
+  function signedDays(v) {
+    const past = Array.isArray(v.zm_sign_days) ? v.zm_sign_days : [];
+    return [...new Set([...past, v[SIGN_KEY]].map(x => ZM_ENGINE.calendarDateKey(x)).filter(Boolean))].sort();
+  }
+
+  function signStreak(day, dates) {
+    const days = new Set(dates);
+    let n = 0;
+    for (let key = day; days.has(key); key = ZM_ENGINE.addDays(key, -1)) n++;
+    return n;
+  }
+
+  function signMeta(st = curState(), v = getV()) {
+    const day = st.calendarDate, days = signedDays(v);
+    const signedToday = Boolean(day && (days.includes(day) || v[SIGN_KEY] === ZM_ENGINE.dayKey(st.日期)));
+    if (signedToday && !days.includes(day)) { days.push(day); days.sort(); }
+    const streak = signStreak(day, days);
+    const pendingStreak = signedToday ? streak : signStreak(ZM_ENGINE.addDays(day, -1), days);
+    const nextMilestone = ZM_ENGINE.SIGN_MILESTONES.find(m =>
+      m.days > pendingStreak && !v.zm_sign_milestones?.[day?.slice(0, 7) + ':' + m.days]) || null;
+    return { signedToday, days, streak, nextMilestone };
+  }
+
   function dailySignIn() {
-    const st = curState(), dk = ZM_ENGINE.dayKey(st.日期) || 'day0', v = getV();
-    if (v[SIGN_KEY] === dk) return { ok: false, err: '今天已经签过到了哦' };
-    const lucky = Math.random() < 0.15;
-    let cash = (500 + Math.floor(Math.random() * 6) * 100) * (st.等级 >= 2 ? 1.5 : 1);
-    if (lucky) cash *= 2;
-    cash = Math.round(cash);
-    const lines = [`钱包：+${cash}（每日龙脉签到${lucky ? '·✨手气翻倍' : ''}）`, `经验：18`];
-    let extra = lucky ? '✨今日手气爆棚翻倍' : '';
-    const r = Math.random();
-    if (r < 0.4) {
-      saveV(v0 => { v0[SIGN_KEY] = dk; v0.zm_free_pull = (+v0.zm_free_pull || 0) + 1; });
-      extra = (extra ? extra + ' + ' : '') + '🎰 附赠免费盲盒抽×1';
-    } else if (r < 0.75) {
-      const cp = ['延长券', '免费餐券', '服装券', '礼物券', '赏金翻倍券', '龙脉隐匿令'][Math.floor(Math.random() * 6)];
-      saveV(v0 => { v0[SIGN_KEY] = dk; });
-      lines.push(`优惠券+：${cp}`);
-      extra = (extra ? extra + ' + ' : '') + `🎟 附赠「${cp}」`;
-    } else {
-      saveV(v0 => { v0[SIGN_KEY] = dk; });
-    }
-    ledgerPush(lines);
-    return { ok: true, cash, xp: 18, extra };
+    const st = curState(), day = st.calendarDate;
+    if (!day) return { ok: false, err: '请先确定剧情日期' };
+    return calendarTransaction(v => {
+      const meta = signMeta(st, v);
+      if (meta.signedToday) return { ok: false, err: '今天已经签过到了哦' };
+      const lucky = Math.random() < 0.15;
+      const base = (500 + Math.floor(Math.random() * 6) * 100) * (st.等级 >= 2 ? 1.5 : 1);
+      let cash = Math.round(base * (lucky ? 2 : 1));
+      const lines = [`钱包：+${cash}（每日龙脉签到${lucky ? '·✨手气翻倍' : ''}）`, '经验：18'];
+      const extras = lucky ? ['✨今日手气爆棚翻倍'] : [];
+      const roll = Math.random();
+      let pulls = 0;
+      if (roll < 0.4) {
+        pulls++;
+        extras.push('🎰 附赠免费盲盒抽×1');
+      } else if (roll < 0.75) {
+        const coupons = ['延长券', '免费餐券', '服装券', '礼物券', '赏金翻倍券', '龙脉隐匿令'];
+        const coupon = coupons[Math.floor(Math.random() * coupons.length)];
+        lines.push('优惠券+：' + coupon);
+        extras.push('🎟 附赠「' + coupon + '」');
+      }
+      v[SIGN_KEY] = ZM_ENGINE.dayKey(st.日期) || day;
+      v.zm_sign_days = [...meta.days, day].sort();
+      const streak = signStreak(day, v.zm_sign_days);
+      const milestone = ZM_ENGINE.SIGN_MILESTONES.find(m => m.days === streak);
+      const id = day.slice(0, 7) + ':' + streak;
+      if (milestone && !v.zm_sign_milestones?.[id]) {
+        v.zm_sign_milestones = { ...v.zm_sign_milestones, [id]: day };
+        pulls += milestone.pull || 0;
+        if (milestone.coupon) lines.push('优惠券+：' + milestone.coupon);
+        if (milestone.cash) {
+          cash += milestone.cash;
+          lines.push(`钱包：+${milestone.cash}（连签${streak}天）`);
+        }
+        extras.push(`🐉 连签${streak}天获${milestone.label}`);
+      }
+      if (pulls) v.zm_free_pull = (+v.zm_free_pull || 0) + pulls;
+      return { ok: true, cash, xp: 18, extra: extras.join(' + '), streak, lines };
+    });
+  }
+
+  function paydayInfo(st = curState(), v = getV()) {
+    const yearMonth = st.calendarDate?.slice(0, 7);
+    const owned = new Set(Array.isArray(v.zm_assets?.houses) ? v.zm_assets.houses : []);
+    const homes = ZM_ENGINE.HOUSES_DEF.reduce((total, house) =>
+      total + (owned.has(house.id) ? Math.round(house.price * 0.03) : 0), 0);
+    const properties = (st.自定义不动产 || []).filter(x => x.type !== '车').length * 3000;
+    const claimed = Boolean(yearMonth && Object.prototype.hasOwnProperty.call(v.zm_payday_claimed || {}, yearMonth));
+    const canClaim = Boolean(yearMonth && !claimed &&
+      (st.calendarDate.endsWith('-01') || yearMonth > ZM_ENGINE.START_DATE_KEY.slice(0, 7)));
+    return { canClaim, claimed, yearMonth, total: st.等级 * 2000 + homes + properties };
+  }
+
+  function claimPayday() {
+    const st = curState();
+    return calendarTransaction(v => {
+      const { canClaim, total, yearMonth } = paydayInfo(st, v);
+      if (!canClaim) return { ok: false, err: '本月津贴尚未开放或已领取' };
+      v.zm_payday_claimed = { ...v.zm_payday_claimed, [yearMonth]: total };
+      const inf = st.钱包 === '∞';
+      return { ok: true, cash: inf ? 0 : total, total, message: inf ? '无限黑卡已自动划入专户' : '',
+        lines: inf ? [] : [`钱包：+${total}（${yearMonth} 月度天朝津贴与产业分红）`] };
+    });
+  }
+
+  function festBonusInfo(st = curState(), v = getV()) {
+    const day = st.calendarDate;
+    const holiday = ZM_ENGINE.calendarHolidays(day).find(label => ZM_ENGINE.FEST_BONUS_DAYS.has(label));
+    const claimed = Boolean(holiday && v.zm_cal_claims?.[day]);
+    return { day, holiday, claimed, canClaim: Boolean(holiday && !claimed) };
+  }
+
+  function claimFestBonus() {
+    const st = curState();
+    return calendarTransaction(v => {
+      const { day, holiday, canClaim } = festBonusInfo(st, v);
+      if (!canClaim) return { ok: false, err: '今天的节庆津贴不可领取或已经领取' };
+      const cash = st.钱包 === '∞' ? 0 : 2077;
+      v.zm_cal_claims = { ...v.zm_cal_claims, [day]: holiday };
+      v.zm_free_pull = (+v.zm_free_pull || 0) + 1;
+      return { ok: true, cash, pull: 1, lines: cash ? [`钱包：+${cash}（${holiday} · 天朝节庆津贴）`] : [] };
+    });
+  }
+
+  function birthdayGiftInfo(name, st = curState(), v = getV(), base = 0) {
+    const n = ZM_ENGINE.canonName(st, name), c = st.角色[n], day = st.calendarDate;
+    const isBirthday = Boolean(day && c && ZM_ENGINE.CHAR_BIRTHDAYS[n] === day.slice(5));
+    const id = day + ':' + n, claimed = Boolean(v.zm_bday_bonus?.[id]);
+    const room = c ? ZM_ENGINE.gateCapOf(st, c) - (c.好感 || 0) - base : 0;
+    return { n, id, isBirthday, claimed, bonus: isBirthday && !claimed ? Math.min(3, Math.max(0, room)) : 0 };
+  }
+
+  function giftBirthdayBonus(name, gift = null) {
+    const st = curState();
+    return calendarTransaction(v => {
+      const { n, id, bonus } = birthdayGiftInfo(name, st, v, gift?.base || 0);
+      if (gift?.item && !st.背包.includes(gift.item)) return { ok: false, err: '礼物已不在背包' };
+      if (gift?.cost && st.钱包 !== '∞' && st.钱包 < gift.cost) return { ok: false, err: '余额不足' };
+      if (!gift && !bonus) return { ok: false, err: '今日未获得生日好感加成' };
+      const lines = gift ? gift.lines.slice() : [];
+      if (bonus) {
+        v.zm_bday_bonus = { ...v.zm_bday_bonus, [id]: bonus };
+        lines.push(`${n}：好感+${bonus}（生日礼物·免限）`);
+      }
+      return { ok: true, bonus, lines };
+    });
+  }
+
+  function staggerAppointments(key, bucket) {
+    const st = curState();
+    const conflict = ZM_ENGINE.analyzeAppointments(st).conflicts.some(g => g.key === key && g.bucket === bucket);
+    if (!conflict || !st.优惠券.includes('龙脉隐匿令')) return { ok: false, err: '没有待处理的撞车，或未持有龙脉隐匿令' };
+    return calendarTransaction(() => ({ ok: true, lines: ['优惠券-：龙脉隐匿令', '日程错峰：' + key + '｜' + bucket] }));
   }
 
   function checkMissing() {
@@ -2575,7 +2980,12 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     if (!force) saveV(v0 => { v0.zm_auto_at = aiCount; });
     try {
       let res;
-      if (pick === 'dm') res = await smsAuto('', { bg: true });
+      if (pick === 'dm') {
+        const missed = [...new Set(ZM_ENGINE.analyzeAppointments(st).overdue.map(i => i.x.who))]
+          .filter(name => st.角色[name]?.已认识);
+        const target = missed.length && Math.random() < 0.6 ? missed[Math.floor(Math.random() * missed.length)] : '';
+        res = await smsAuto(target, { bg: true });
+      }
       else if (pick === 'mom') res = await momRefresh('mix', { bg: true, count: 2 });
       else {
         const g = pickAutoGroup(st);
@@ -2651,7 +3061,13 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       try { if (typeof toastr !== 'undefined') toastr.error('打开失败：' + (e && e.message)); } catch (_) { }
     }
   }
-  function close() { const ov = D.getElementById('zm-phone-ov'); if (ov) ov.style.display = 'none'; }
+  function close() {
+    const ov = D.getElementById('zm-phone-ov');
+    if (!ov) return;
+    const frame = D.getElementById('zm-phone-frame');
+    if (frame && frame.contentWindow.__ZM_pause) frame.contentWindow.__ZM_pause();
+    ov.style.display = 'none';
+  }
 
   function bubble() {
     css();
@@ -2714,6 +3130,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmStateText: () => String(getV()['zm_status_text'] || ''),
     zmGetV: () => getV(),
     zmPatchV: fn => { saveV(fn); refreshPhone(); },
+    zmSaveDdz: (previous, next, delta) => saveSalon('zm_ddz', '斗地主', previous, next, delta),
+    zmSaveBj: (previous, next, delta) => saveSalon('zm_bj', '21点', previous, next, delta),
     zmEngine: () => ZM_ENGINE,
     zmPhoneIsOpen: phoneIsOpen,
     zmUser: () => userName(),
@@ -2722,7 +3140,16 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmAiGenBag: tier => aiGenMysteryBag(tier),
     zmAiGenGacha: (rarities, synthFrom) => aiGenGachaGifts(rarities, synthFrom),
     zmSignIn: () => dailySignIn(),
-    zmSignedToday: () => getV()[SIGN_KEY] === (ZM_ENGINE.dayKey(curState().日期) || 'day0'),
+    zmSignedToday: () => signMeta().signedToday,
+    zmSignMeta: () => signMeta(),
+    zmPaydayInfo: () => paydayInfo(),
+    zmClaimPayday: () => claimPayday(),
+    zmFestBonusInfo: () => festBonusInfo(),
+    zmClaimFestBonus: () => claimFestBonus(),
+    zmBirthdayGiftInfo: name => birthdayGiftInfo(name),
+    zmGiftBirthdayBonus: (name, gift) => giftBirthdayBonus(name, gift),
+    zmStaggerAppointments: (key, bucket) => staggerAppointments(key, bucket),
+    zmStorySnapshot: name => buildStorySnapshot(curState(), name),
     zmSmsData: () => smsData(),
     zmSmsRead: n => smsSave(d => { d.unread[n] = 0; }),
     zmSmsReply: (n, t) => smsReply(n, t),
@@ -2785,7 +3212,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   try {
     if (!P.sessionStorage.getItem('zm-loaded-v31')) {
       P.sessionStorage.setItem('zm-loaded-v31', '1');
-      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v3.8.0 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
+      if (typeof toastr !== 'undefined') toastr.success('📱 综漫东京·龙脉密约手机 v' + ZM_VER + ' 已就绪：点右侧粉色悬浮球打开', '📱 龙脉手机');
     }
   } catch (e) { }
 })();
@@ -2793,13 +3220,20 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
 
 def build_phone_html():
+    modules = []
+    for filename in ("phone_salon_fx.js", "phone_ddz.js", "phone_bj.js"):
+        with open(os.path.join(HERE, filename), encoding="utf-8") as f:
+            modules.append(f.read())
+    ui_js = "\n".join([*modules, pui.PHONE_UI_JS])
+    if any(token in ui_js.lower() for token in ("</script", "<!--", "\u2028", "\u2029")):
+        raise ValueError("手机内联脚本含有不安全的 HTML 分隔符")
     return (
         '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n'
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">\n'
         '<meta name="color-scheme" content="light dark">\n'
         '<title>综漫东京 · 龙脉密约手机 v3</title>\n'
-        '<style>\n' + pcss.PHONE_CSS + '\n</style>\n'
+        '<style>\n' + pcss.PHONE_CSS + pcss.PHONE_CALENDAR_CSS + '\n</style>\n'
         '<script>\n'
         '(function(){var de=document.documentElement,mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;\n'
         'function mode(){try{return localStorage.getItem("zm-theme-v3")||"auto";}catch(e){return "auto";}}\n'
@@ -2820,7 +3254,7 @@ def build_phone_html():
         '    </div>\n'
         '  </div>\n'
         '</div>\n'
-        '<script>\n' + pui.PHONE_UI_JS + '\n</script>\n'
+        '<script>\n' + ui_js + '\n</script>\n'
         '</body>\n</html>\n'
     )
 
@@ -2930,7 +3364,7 @@ def build_online_loader():
         f"    return;\n"
         f"  }}\n"
         f"  if (typeof toastr !== 'undefined') {{\n"
-        f"    toastr.error('无法从 GitHub 加载龙脉手机脚本，请检查网络或改用离线版 JSON', '📱 龙脉手机');\n"
+        f"    toastr.error('无法加载龙脉手机，请检查网络连接后刷新页面', '📱 龙脉手机');\n"
         f"  }}\n"
         f"}})();\n"
     )
@@ -2943,6 +3377,7 @@ def main():
     engine_filled = (
         ENGINE_JS
         .replace("__CHARS_JSON__", js_json(CHARS_COMPACT))
+        .replace("__BIRTHDAYS_JSON__", js_json(td.CHAR_BIRTHDAYS))
         .replace("__ALIAS_JSON__", js_json(td.NAME_ALIAS))
         .replace("__MAP_JSON__", js_json(td.MAP_AREAS))
         .replace("__SHOP_JSON__", js_json(td.SHOP_ITEMS))
@@ -2982,23 +3417,6 @@ def main():
     with open(out_bundle, "w", encoding="utf-8", newline="\n") as f:
         f.write(full_script)
 
-    script_info = "综漫东京2077专用 v3.8（手机↔正文深度双向耦合：滚动聊天记忆摘要与自定义压缩周期 + 正文相关性筛选注入 + 记忆可视编辑与钉选同步 + 全量世界书人设 + 私聊好感/醋意/邀约入日程 + 群聊@点名与点头像私聊）。"
-
-    script_json = {
-        "type": "script",
-        "enabled": True,
-        "name": "综漫东京·龙脉密约手机",
-        "id": "8b4c9e21-2077-4d8a-9f3c-7a1e5b6d2077",
-        "content": full_script,
-        "info": script_info,
-        "button": {
-            "enabled": True,
-            "buttons": [{"name": "📱 龙脉手机", "visible": True}]
-        },
-        "data": {},
-        "export_with": {"data": True, "button": True}
-    }
-
     online_json = {
         "type": "script",
         "enabled": True,
@@ -3014,18 +3432,11 @@ def main():
         "export_with": {"data": True, "button": True}
     }
 
-    out_script = os.path.join(HERE, "酒馆助手脚本-综漫东京·龙脉手机.json")
-    out_script_dist = os.path.join(dist_dir, "酒馆助手脚本-综漫东京·龙脉手机-离线版.json")
     out_online = os.path.join(HERE, "酒馆助手脚本-综漫东京·龙脉手机-在线版.json")
     out_online_dist = os.path.join(dist_dir, "酒馆助手脚本-综漫东京·龙脉手机-在线版.json")
-    for p, obj in [
-        (out_script, script_json),
-        (out_script_dist, script_json),
-        (out_online, online_json),
-        (out_online_dist, online_json),
-    ]:
+    for p in (out_online, out_online_dist):
         with open(p, "w", encoding="utf-8") as f:
-            json.dump(obj, f, ensure_ascii=False, indent=2)
+            json.dump(online_json, f, ensure_ascii=False, indent=2)
 
     wb_entries = {
         "entries": {
@@ -3060,7 +3471,6 @@ def main():
 
     print("Generated bundle:", out_bundle, os.path.getsize(out_bundle), "bytes | avatars:", len(avatar_map), "| portraits:", len(portrait_map))
     print("Generated online:", out_online, os.path.getsize(out_online), "bytes")
-    print("Generated offline:", out_script, os.path.getsize(out_script), "bytes")
     print("Generated wb:", out_wb, os.path.getsize(out_wb), "bytes")
     print("Generated regex:", len(regex_paths), "files in", os.path.join(HERE, "regex"))
 

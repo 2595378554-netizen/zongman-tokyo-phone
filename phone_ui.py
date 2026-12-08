@@ -87,7 +87,7 @@ PHONE_UI_JS = r"""
     aSel: [], aCustom: '', mOpen: { 'o:Lv1 · 好看日常': true, 'a:Lv1 · 亲密接触': true, 'a:Lv1 · 擦边动手': true },
     pmOn: false, pmVenue: '', pmCustom: '', pmTier: 5000, pmAdds: [], pmAddC: '', cpSel: '',
     fAmin: '', fAmax: '', fJob: '', fPer: '', fLook: '', fOth: '',
-    smsTab: 'dm', smsQ: '', chatWith: '', grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
+    smsTab: 'dm', smsQ: '', chatWith: '', chatDraft: {}, grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
     herFilt: 'known', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
@@ -98,7 +98,8 @@ PHONE_UI_JS = r"""
       dice: { vals: [4, 5, 3], sum: 12, win: false, rolled: false },
       omi: { state: 'idle', rank: '', desc: '', delta: 0 }
     },
-    achTab: 'ach', calAdd: false, lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false, grpAtOpen: false, grpDraft: '', chatMemoOpen: false, grpMemoOpen: false
+    achTab: 'ach', calDay: '', calAdd: false, calEdit: '', calParty: false, calAll: false,
+    lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false, grpAtOpen: false, grpDraft: '', chatMemoOpen: false, grpMemoOpen: false
   };
 
   /* ===== 辅助读取/保存扩展数据 ===== */
@@ -311,7 +312,7 @@ PHONE_UI_JS = r"""
   }
 
   /* ===== 通用确认发送弹层（与原版 askSheet 一致） ===== */
-  function askSheet(previewText, title, onDone) {
+  function askSheet(previewText, title, onDone, onSendOnly = false) {
     const old = document.getElementById('lr-ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'lr-ask';
     d.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.48);display:flex;align-items:flex-end;justify-content:center;padding:10px';
@@ -324,7 +325,7 @@ PHONE_UI_JS = r"""
       const extra = (d.querySelector('#askAdd').value || '').trim();
       const full = extra ? (previewText + '\n' + extra) : previewText;
       d.remove();
-      if (onDone) onDone();
+      if (onDone && (!fill || !onSendOnly) && onDone() === false) return;
       window.zmSendChat(full, !fill);
       if (fill) toast('✍️ 已填入酒馆输入框');
     };
@@ -377,11 +378,21 @@ PHONE_UI_JS = r"""
     const signed = window.zmSignedToday();
     const rec = ensureDailyRec(st, false);
     const liveRecs = (rec.items || []).map((it, k) => ({ it, k })).filter(x => !x.it.used);
+    const key = st.calendarDate, wx = E.getWeather(key, st.天气);
+    const appointments = E.analyzeAppointments(st);
+    const outlook = [
+      ...E.calendarHolidays(key),
+      ...E.getWorldEvents(key).map(event => event.short),
+      ...E.getBirthdaysOn(st, key).known.map(n => '🎂 ' + n),
+      ...(st.大事件 || []).filter(event => event.day === key).map(event => event.title)
+    ];
+    const payday = window.zmPaydayInfo();
 
     const hero = `<div class="hero">
       <div class="when">
-        <span>📅 <b>${esc(st.日期)}</b></span>
+        <span>📅 <b>${esc(key ? E.calendarLabel(key) : st.日期)}</b></span>
         <span>🕒 <b>${esc(st.时刻)}</b></span>
+        ${wx ? `<button class="plc home-wx" id="homeWeather">${wx.icon} ${esc(wx.name)}</button>` : ''}
         <button class="plc" id="goMapPlc">📍 ${esc(st.地点)}</button>
         <button class="ffb ${UI.ffOpen ? 'on' : ''}" id="ffBtn" title="快进时间">⏩</button>
       </div>
@@ -389,7 +400,7 @@ PHONE_UI_JS = r"""
         <button data-ff="时间流逝到了傍晚黄昏时分。">🌆 推进到傍晚</button>
         <button data-ff="夜幕降临，东京霓虹渐次亮起。">🌙 推进到晚上</button>
         <button data-ff="转眼已是深夜时分。">🌌 推进到深夜</button>
-        <button data-ff="一夜过去，迎来第二天清爽的早晨。">🌅 推进到明天</button>
+        <button data-ff="一夜过去，迎来第二天清爽的早晨。" id="homeNextDay">🌅 推进到明天</button>
       </div>` : ''}
       <button class="money" id="goWallet">
         <span class="mv">${st.钱包 === '∞' ? '∞ 黑卡' : '¥' + fmtMoney(st.钱包)}</span>
@@ -425,9 +436,13 @@ PHONE_UI_JS = r"""
       <div class="ih"><span class="ic">💌</span><div class="it">里程碑突破 · ${esc(n)}（${g.at} ${esc(g.title)}）<small>${esc(g.desc)} · 好感已达瓶颈，点此触发专属剧情</small></div>
       <button class="btn main sm" data-gogate="${esc(n)}">前往突破</button></div></div>`).join('');
 
-    const schDue = (st.日程 || []).filter(x => !x.done).map((x, idx) => `<div class="ib">
-      <div class="ih"><span class="ic">📅</span><div class="it">日程 · ${esc(x.who)}<small>${esc(x.day)} ${esc(x.slot)} · ${esc(x.place || '待定')} · ${esc(x.what)}</small></div>
-      <button class="btn main sm" data-go-sch="${idx}">赴约</button></div></div>`).join('');
+    const schDue = [...appointments.due, ...appointments.overdue].map(item => {
+      const { x, index, overdue } = item;
+      return `<div class="ib${overdue ? ' cal-overdue' : ''}"><div class="ih"><span class="cal-avatar">${avHtml(x.who)}</span>
+        <div class="it">日程 · ${esc(x.who)} ${appointmentBadges(item)}
+        <small>${esc(x.day)} ${esc(x.slot)} · ${esc(x.place || '待定')} · ${esc(x.what)}</small></div>
+        <button class="btn main sm" data-go-sch="${index}">${overdue ? '补约' : '赴约'}</button></div></div>`;
+    }).join('');
 
     const recHtml = `<div class="ibh">💡 今日推荐 <span class="fn">${liveRecs.length}</span>
       <button class="btn sub sm" id="recRe" style="margin-left:auto">🔄 换一批</button></div>
@@ -455,7 +470,10 @@ PHONE_UI_JS = r"""
       ${UI.homeFolds.recent ? `<div class="fb"><div class="recent">${rc.map(x => `<span>${esc(x)}</span>`).join('')}</div></div>` : ''}
     </div>` : '';
 
-    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + orderCard + gatesHtml + schDue + recHtml + (questsHtml ? '<div class="ibh">📜 悬赏委托</div>' + questsHtml : '') + recentFold, {
+    const todayBar = outlook.length || payday.canClaim ? `<div class="home-cal">
+      <button class="btn sub" id="homeCalOutlook">📅 今日历象${outlook.length ? ' · ' + esc(outlook.join(' · ')) : ' · 月度发薪'}</button>
+      ${paydayButton(payday, 'homePayday')}</div>` : '';
+    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + todayBar + orderCard + gatesHtml + schDue + recHtml + (questsHtml ? '<div class="ibh">📜 悬赏委托</div>' + questsHtml : '') + recentFold, {
       right: '<button class="icon-btn" id="topMore" title="更多">⚙️</button>'
     });
 
@@ -464,21 +482,24 @@ PHONE_UI_JS = r"""
     document.getElementById('goMapPlc').onclick = () => { UI.view = 'map'; render(); };
     document.getElementById('qaMap').onclick = () => { UI.view = 'map'; render(); };
     document.getElementById('qaSg').onclick = () => { UI.view = 'sg'; render(); };
-    document.getElementById('qaCal').onclick = () => { UI.view = 'cal'; render(); };
+    document.getElementById('qaCal').onclick = openCalendar;
+    bindClick('homeWeather', openCalendar);
+    bindClick('homeCalOutlook', openCalendar);
+    bindClick('homePayday', claimCalendarPayday);
     document.getElementById('goWallet').onclick = () => { UI.view = 'wallet'; render(); };
     document.getElementById('goMe').onclick = () => { UI.view = 'me'; render(); };
     document.getElementById('ffBtn').onclick = () => { UI.ffOpen = !UI.ffOpen; render(); };
-    $v.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { UI.ffOpen = false; askSheet('【时间快进】' + b.dataset.ff, '⏩ 推进时间'); });
+    $v.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => {
+      UI.ffOpen = false;
+      const names = [...new Set(appointments.today.map(({ x }) => x.who))];
+      const nextDay = /第二天|明天/.test(b.dataset.ff);
+      const warning = names.length && nextDay ?
+        `⚠️ 提醒：今天还有与 ${names.join('、')} 的约定尚未赴约，直接推进到明天将计入爽约账本！\n\n` : '';
+      askSheet(warning + '【时间快进】' + b.dataset.ff, '⏩ 推进时间');
+    });
 
     const signBtn = document.getElementById('qaSign');
-    if (signBtn && !signed) signBtn.onclick = () => {
-      const r = window.zmSignIn();
-      if (r.ok) {
-        floatMoney(r.cash, '每日签到');
-        toast(`📅 签到成功！+¥${fmtMoney(r.cash)} +${r.xp}XP` + (r.extra ? ' · ' + r.extra : ''));
-        checkAchieve(st, 'first_sign');
-      } else toast(r.err);
-    };
+    if (signBtn && !signed) signBtn.onclick = () => calendarSignIn(st);
     const fr = document.getElementById('foldRec'); if (fr) fr.onclick = () => { UI.homeFolds.recent = !UI.homeFolds.recent; render(); };
     const oe = document.getElementById('ordExt'); if (oe) oe.onclick = () => askSheet('【龙脉密约·延长订单】我将本次密约延长1小时。', '⏱ 延长订单');
     const od = document.getElementById('ordEnd'); if (od) od.onclick = () => {
@@ -487,8 +508,9 @@ PHONE_UI_JS = r"""
     };
     $v.querySelectorAll('[data-gogate]').forEach(b => b.onclick = () => { UI.girl = b.dataset.gogate; UI.gOpen = ''; UI.view = 'girl'; render(); });
     $v.querySelectorAll('[data-go-sch]').forEach(b => b.onclick = () => {
-      const x = (st.日程 || []).filter(i => !i.done)[+b.dataset.goSch]; if (!x) return;
-      askSheet(`【日程·赴约】我按约前往${x.place || '约定地点'}去见${x.who}（${x.what}）。`, '📅 前往赴约', () => window.zmLedger([`赴约：${x.who}`]));
+      const item = appointments.entries[+b.dataset.goSch]; if (!item) return;
+      if (item.overdue) makeUpAppointment(st, item.x);
+      else goToAppointment(item.x);
     });
     document.getElementById('recRe').onclick = () => { ensureDailyRec(st, true); toast('🔄 已刷新今日推荐'); render(); };
     $v.querySelectorAll('[data-skiprec]').forEach(b => b.onclick = () => {
@@ -1268,7 +1290,7 @@ PHONE_UI_JS = r"""
         <button class="btn sub sm" id="cHer">✨ 让她发一条</button>
         <button class="btn sub sm" id="cProf">档案</button>
       </div>
-      <div class="sendrow"><input id="cInp" placeholder="输入加密私信…"><button class="btn main sm" id="cSend" ${pend ? 'disabled' : ''}>发送</button></div>`;
+      <div class="sendrow"><input id="cInp" value="${esc(UI.chatDraft[n] || '')}" placeholder="输入加密私信…"><button class="btn main sm" id="cSend" ${pend ? 'disabled' : ''}>发送</button></div>`;
     page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}${capTag}`, body, { smsBody: true, back: () => { UI.chatMemoOpen = false; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<button class="${memoBtnCls}" id="cMemoBtn" type="button" title="查看/编辑聊天记忆摘要与正文同步">${memoBtnTxt}</button>` });
     const mb = document.getElementById('msgBox'); if (mb) mb.scrollTop = mb.scrollHeight;
     const cmBtn = document.getElementById('cMemoBtn');
@@ -1278,15 +1300,18 @@ PHONE_UI_JS = r"""
       const i = document.getElementById('cInp'), v = (i.value || '').trim();
       if (!v) return;
       i.value = '';
+      delete UI.chatDraft[n];
       const r = await window.zmSmsReply(n, v);
       if (r && !r.ok) toast('⚠️ ' + (r.err || '发送失败'));
       else if (r && r.invite) toast(`📅 ${n} 向你发出了见面邀约！`);
     };
     document.getElementById('cInp').onkeydown = e => { if (e.key === 'Enter') document.getElementById('cSend').click(); };
+    document.getElementById('cInp').oninput = e => { UI.chatDraft[n] = e.target.value; };
     document.getElementById('cAskDate').onclick = () => {
       const i = document.getElementById('cInp');
       if (!i) return;
       i.value = `${n}，今天晚点或明天有空吗？想约你出来一起逛逛。`;
+      UI.chatDraft[n] = i.value;
       i.focus();
     };
     document.getElementById('cHer').onclick = async () => { const r = await window.zmSmsAuto(n); if (!r.ok) toast(r.err || '生成失败'); };
@@ -1462,7 +1487,11 @@ PHONE_UI_JS = r"""
     let giftBox = '';
     if (UI.gOpen === 'gift') {
       const TIERS = [{ n: '日常小心意', p: 150 }, { n: '用心挑的礼物', p: 800 }, { n: '奢华重礼', p: 3500 }];
-      giftBox = `<div class="gsec gp"><div class="chips">
+      const birthday = window.zmBirthdayGiftInfo(n);
+      const privilege = birthday.isBirthday ? '<p class="cal-gift-note">🎂 ' + (birthday.claimed
+        ? '今日生日好感加成已领取'
+        : '今日寿星特权：送礼可额外突破当日好感上限 +3（今日限1次）') + '</p>' : '';
+      giftBox = `<div class="gsec gp">${privilege}<div class="chips">
         <button class="chip ${UI.gSrc === 'bag' ? 'on' : ''}" data-gsrc="bag">从背包选（${st.背包.length}）</button>
         <button class="chip ${UI.gSrc === 'custom' ? 'on' : ''}" data-gsrc="custom">自己写一件</button></div>
         ${UI.gSrc === 'bag'
@@ -1562,10 +1591,11 @@ PHONE_UI_JS = r"""
       $v.querySelectorAll('[data-gtier]').forEach(b => b.onclick = () => { UI.gTier = +b.dataset.gtier; render(); });
       const doGift = (fill) => {
         const say = (document.getElementById('gSay') && document.getElementById('gSay').value || '').trim();
-        let gName = '', fav = 4, lns = [];
+        let gName = '', fav = 4, lns = [], item = '', cost = 0;
         if (UI.gSrc === 'bag') {
           if (UI.gBag < 0 || !st.背包[UI.gBag]) return toast('请先选一件背包里的礼物');
           gName = st.背包[UI.gBag];
+          item = gName;
           fav = /SSR/.test(gName) ? 14 : /SR/.test(gName) ? 8 : /R/.test(gName) ? 5 : 3;
           lns = [`礼物-：${gName}`, `${n}：好感+${fav}（免限）`, `${n}：醋意-1`];
         } else {
@@ -1574,12 +1604,14 @@ PHONE_UI_JS = r"""
           const pr = [150, 800, 3500][UI.gTier] || 800;
           if (st.钱包 !== '∞' && (+st.钱包 || 0) < pr) return toast('余额不足');
           gName = txt; fav = [3, 6, 12][UI.gTier] || 6;
+          cost = pr;
           lns = [`钱包：-${pr}（买礼物送给${n}）`, `${n}：好感+${fav}（免限）`, `${n}：醋意-1`];
         }
         UI.gOpen = ''; UI.gBag = -1; UI.gText = ''; UI.gSay = '';
         const msg = `【赠送礼物】我把「${gName}」送给了${n}${say ? `，对她说：“${say}”` : ''}。`;
-        askSheet(msg, `💝 送给 ${n}`, () => window.zmLedger(lns));
-        if (fill) { window.zmLedger(lns); window.zmSendChat(msg, false); const a = document.getElementById('lr-ask'); if (a) a.remove(); }
+        const give = () => giveCalendarGift(n, { lines: lns, base: fav, item, cost });
+        if (fill) { if (give()) window.zmSendChat(msg, false); }
+        else askSheet(msg, `💝 送给 ${n}`, give);
       };
       document.getElementById('gSend').onclick = () => doGift(false);
       document.getElementById('gFill').onclick = () => doGift(true);
@@ -1982,7 +2014,9 @@ PHONE_UI_JS = r"""
       const g = giftItems[UI.gsK], n = UI.gsTo; if (!g || !n) return;
       const fav = /SSR/.test(g) ? 14 : /SR/.test(g) ? 8 : /R/.test(g) ? 5 : 3;
       UI.gsK = -1; UI.gsTo = '';
-      askSheet(`【赠送礼物】我把「${g}」送给了${n}。`, `💝 送给 ${n}`, () => window.zmLedger([`礼物-：${g}`, `${n}：好感+${fav}（免限）`]));
+      askSheet(`【赠送礼物】我把「${g}」送给了${n}。`, `💝 送给 ${n}`, () => giveCalendarGift(n, {
+        item: g, base: fav, lines: [`礼物-：${g}`, `${n}：好感+${fav}（免限）`]
+      }));
     };
 
     const listAuc = (name, base) => {
@@ -2097,9 +2131,9 @@ PHONE_UI_JS = r"""
   function moreView(st) {
     const tm = window.__zmThemeMode ? window.__zmThemeMode() : 'auto';
     const rows = [
-      ['cal', '日程表', '答应的私约 · 添加日程 · 赴约管理'],
+      ['cal', '日程表', '剧情月历 · 节日 · 赴约管理'],
       ['map', '东京全图', `7大城区 · 22子分区 · ${rosterCount}角色定位与传送`],
-      ['sg', '地下娱乐城 & 抽签', '老虎机 / 轮盘 / 骰子 / 21点 / 鸣神大社求签'],
+      ['sg', '地下娱乐城 & 抽签', '斗地主 / 21点 / 拉霸 / 轮盘 / 骰子 / 鸣神大社求签'],
       ['ach', '成就中心', '16项隐藏成就与人民币赏金'],
       ['wallet', '钱包明细', '查看近期每一笔人民币收支流水'],
       ['me', '我的龙脉资料', 'Lv1～Lv5 完整权限阶梯与战绩统计'],
@@ -2120,6 +2154,7 @@ PHONE_UI_JS = r"""
         if (window.__zmSetTheme) window.__zmSetTheme(nx);
         return render();
       }
+      if (k === 'cal') return openCalendar();
       UI.view = k; render();
     });
   }
@@ -2136,7 +2171,41 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-openchar]').forEach(b => b.onclick = () => { UI.girl = b.dataset.openchar; UI.view = 'girl'; render(); });
   }
 
-  /* 🎰 娱乐城 & 鸣神大社抽签（4款带完整物理/动效小游戏，兼容 no-anim 极简模式） */
+  /* 🎰 娱乐城 & 鸣神大社抽签（斗地主/21点独立牌桌 + 4款带完整物理/动效小游戏，兼容 no-anim 极简模式） */
+  const salonBets = [100, 300, 1000, 3000];
+  let ddzTable = null, bjTable = null;
+  function salonRoster() {
+    const chars = window.zmState().角色;
+    return Object.values(E.CHARS).map(c => ({
+      name: c.name, series: c.series, location: c.loc, voice: c.voice,
+      known: !!chars[c.name]?.已认识, favor: Number(chars[c.name]?.好感 || 0)
+    }));
+  }
+  function openTable(mount, key, save) {
+    const host = document.createElement('div');
+    $v.replaceChildren(host);
+    $v.scrollTop = 0;
+    return mount(host, {
+      portrait: n => characterImgTag(n, true),
+      escape: esc,
+      stakes: salonBets,
+      load: () => extV()[key] || '',
+      save,
+      roster: salonRoster,
+      storyTrigger: (text, title) => askSheet(text, title),
+      back: () => { UI.view = 'sg'; render(); }
+    });
+  }
+  function ddzView() {
+    if (ddzTable) ddzTable.resume();
+    else ddzTable = openTable(mountDdz, 'zm_ddz', window.zmSaveDdz);
+  }
+  function bjView() {
+    if (bjTable) bjTable.resume();
+    else bjTable = openTable(mountBj, 'zm_bj', window.zmSaveBj);
+  }
+  window.__ZM_pause = () => { ddzTable?.pause(); bjTable?.pause(); };
+
   const SG_SYMS = ['🍒', '🍋', '🔔', '💎', '🐉'];
   const SG_PIP_MAP = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   const SG_ROU_STEP = 360 / 37;
@@ -2220,8 +2289,8 @@ PHONE_UI_JS = r"""
   }
 
   function sgView(st) {
-    const tabs = [['slot', '🍒 拉霸'], ['rou', '🎡 轮盘'], ['dice', '🎲 骰子'], ['omi', '⛩️ 神社求签']];
-    const bets = [100, 300, 1000, 3000];
+    const tabs = [['slot', '🍒 拉霸'], ['rou', '🎡 轮盘'], ['dice', '🎲 骰子'], ['ddz', '♠ 斗地主'], ['bj', '🃏 21点'], ['omi', '⛩️ 神社求签']];
+    const bets = salonBets;
     if (!bets.includes(UI.sgBet)) UI.sgBet = bets[0];
     const isOmi = UI.sgTab === 'omi';
     const fx = UI.sgFx;
@@ -2282,7 +2351,6 @@ PHONE_UI_JS = r"""
         </div>
       </div>`;
     }
-
     let gameHtml = '';
     if (isOmi) {
       gameHtml = `<div class="casino omi-theme">
@@ -2306,11 +2374,17 @@ PHONE_UI_JS = r"""
       </div>`;
     }
 
-    page('🎰 翡翠沙龙娱乐城', '东京暗网小游戏 · 赢钱直接入账', `<div class="tabs">${tabs.map(([k, l]) => `<button class="btn ${UI.sgTab === k ? 'main' : 'sub'}" data-sgt="${k}">${l}</button>`).join('')}</div>${gameHtml}`, {
+    page('🎰 翡翠沙龙娱乐城', '东京暗网小游戏 · 赢钱直接入账', `<div class="tabs" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="btn ${UI.sgTab === k ? 'main' : 'sub'}" style="flex:1 1 88px;white-space:nowrap" data-sgt="${k}">${l}</button>`).join('')}</div>${gameHtml}`, {
       back: () => { sgFlushPending(); UI.view = 'home'; UI.nav = 'home'; render(); }
     });
 
     $v.querySelectorAll('[data-sgt]').forEach(b => b.onclick = () => {
+      if (['ddz', 'bj'].includes(b.dataset.sgt)) {
+        sgFlushPending();
+        UI.view = b.dataset.sgt;
+        render();
+        return;
+      }
       if (b.dataset.sgt === UI.sgTab) return;
       sgFlushPending();
       UI.sgTab = b.dataset.sgt;
@@ -2604,22 +2678,433 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => runPlay(b.dataset.pick));
   }
 
-  function calView(st) {
-    const list = st.日程 || [];
-    const body = `<div class="gsec"><h4>📅 待赴日程（${list.filter(x => !x.done).length}）<button class="btn main sm" id="calAddBtn" style="float:right">+ 记一条</button></h4>
-      ${UI.calAdd ? `<div class="usebox" style="margin-top:10px"><input id="cWho" placeholder="角色名" style="margin-bottom:6px"><input id="cDay" placeholder="哪天（如 明天）" style="margin-bottom:6px"><input id="cSlot" placeholder="时段（如 晚上）" style="margin-bottom:6px"><input id="cPlc" placeholder="地点" style="margin-bottom:6px"><input id="cWhat" placeholder="约定内容" style="margin-bottom:6px"><div class="ops"><button class="btn sub sm" id="cCan">取消</button><button class="btn main sm" id="cSave">保存日程</button></div></div>` : ''}
-      ${list.length ? list.map((x, i) => `<div class="calit"><div><b>${esc(x.who)}</b> ${x.done ? '<span class="tag2">已赴约</span>' : ''}<small>${esc(x.day)} ${esc(x.slot)} · ${esc(x.place || '待定')} · ${esc(x.what)}</small></div>
-        ${x.done ? '' : `<span><button class="btn main sm" data-cgo="${i}">赴约</button><button class="btn sub sm" data-cdel="${i}">取消</button></span>`}</div>`).join('') : '<div class="empty">暂无约定日程，点右上角可手动记一条。</div>'}</div>`;
-    page('📅 密约日程表', '记录你答应过的所有私约', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
-    document.getElementById('calAddBtn').onclick = () => { UI.calAdd = !UI.calAdd; render(); };
-    const cc = document.getElementById('cCan'); if (cc) cc.onclick = () => { UI.calAdd = false; render(); };
-    const cs = document.getElementById('cSave'); if (cs) cs.onclick = () => {
-      const w = document.getElementById('cWho').value.trim(); if (!w) return toast('请填角色名');
-      window.zmLedger([`日程+：${w}｜${document.getElementById('cDay').value.trim() || st.日期}｜${document.getElementById('cSlot').value.trim() || '晚上'}｜${document.getElementById('cPlc').value.trim() || '星汉不夜城'}｜${document.getElementById('cWhat').value.trim() || '私会'}`]);
-      UI.calAdd = false; toast('📅 日程已记录');
+  const CAL_SLOTS = ['上午', '中午', '下午', '傍晚', '晚上', '深夜'];
+  const CAL_PARTY_THEMES = ['私宅派对', '私人换装夜', '留宿过夜', '温泉私汤'];
+  const DATE_HOLIDAYS = new Set(['情人节', '白色情人节', '七夕节', '日本七夕', '圣诞节', '平安夜', '春节', '中秋节', '万圣夜']);
+  const calEl = id => document.getElementById(id);
+  const calendarInput = id => (calEl(id)?.value || '').trim().replace(/[｜|\r\n]+/g, '·');
+
+  function bindClick(id, action) {
+    const button = calEl(id);
+    if (button) button.onclick = action;
+  }
+
+  function closeCalendarForms() {
+    UI.calAdd = false; UI.calEdit = ''; UI.calParty = false;
+  }
+
+  function openCalendar() {
+    UI.view = 'cal'; UI.calDay = ''; UI.calAll = false; closeCalendarForms(); render();
+  }
+
+  function chooseCalendarDay(key, focusId) {
+    UI.calDay = key; closeCalendarForms(); render();
+    calEl(focusId)?.focus?.();
+  }
+
+  function paydayButton(info, id) {
+    return info.canClaim ? `<button class="btn sub cal-payday" id="${id}">💰 领取本月津贴与房产分红（+¥${fmtMoney(info.total)}）</button>` : '';
+  }
+
+  function claimCalendarPayday() {
+    const r = window.zmClaimPayday();
+    if (!r.ok) return toast(r.err);
+    if (r.cash) floatMoney(r.cash, '月度津贴与产业分红');
+    toast(r.message || '已领取本月津贴与房产分红');
+  }
+
+  function calendarSignIn(st) {
+    const r = window.zmSignIn();
+    if (!r.ok) return toast(r.err);
+    if (st.钱包 !== '∞') floatMoney(r.cash, '每日签到');
+    toast(`📅 签到成功！+¥${fmtMoney(r.cash)} +${r.xp}XP` + (r.extra ? ' · ' + r.extra : ''));
+    checkAchieve(st, 'first_sign');
+  }
+
+  function giveCalendarGift(name, gift) {
+    const r = window.zmGiftBirthdayBonus(name, gift);
+    if (!r.ok) { toast(r.err); return false; }
+    if (r.bonus) toast(`🎂 生日礼物好感 +${r.bonus}`);
+    return true;
+  }
+
+  function appointmentBadges({ x, days, conflict, overdue }) {
+    const badges = x.done ? ['已赴约'] : overdue ? [`⚠️ 已爽约（过期${-days}天）`] :
+      [days === 0 ? '今天' : E.countdown(days), conflict ? '🔥撞车' : ''];
+    return badges.filter(Boolean).map(label => `<span class="cal-badge">${label}</span>`).join('');
+  }
+
+  function goToAppointment(x) {
+    askSheet(`【日程·赴约】我按约前往${x.place || '约定地点'}赴${x.who}的约（${x.what}）。`, '📅 赴约',
+      () => window.zmLedger([`赴约：${E.appointmentKey(x)}`]), true);
+  }
+
+  function makeUpAppointment(st, x) {
+    const gift = st.背包.length || (E.GIFT_POOL && Object.keys(E.GIFT_POOL).length) ?
+      '如果合适，我也愿意当面送她一件礼物。' : '';
+    askSheet(`【日程·爽约补约】我为错过与${x.who}原定${x.day}的约定（${x.what}）诚恳道歉，想弥补这次失约。${gift}请贴合她的性格与好感，让她自然表达不满或醋意，描写我如何哄她并重新商量约见。绝不涉及NTR。`, '🎁 补约哄她',
+      () => window.zmLedger(['日程-：' + E.appointmentKey(x)]), true);
+  }
+
+  function fastForwardAppointment(item) {
+    const { x, key } = item;
+    const date = E.calendarLabel(key);
+    askSheet(`【日程·快进赴约】时间流逝至 ${date} ${x.slot}，我按约前往${x.place || '约定地点'}赴${x.who}的约（${x.what}）。（请简笔带过中间几日日常后直接切入本次约会开场，并在<状态更新>中将时间更新为 ${date}｜${x.slot}）`, '⏭ 快进赴约',
+      () => window.zmLedger(['日期：' + date, '赴约：' + E.appointmentKey(x)]), true);
+  }
+
+  function calendarOwnedHomes(st) {
+    const ids = new Set(E.HOUSES_DEF.map(house => house.id));
+    return [...new Set([
+      ...assetD().houses.filter(id => ids.has(id)),
+      ...(st.自定义不动产 || []).filter(x => x.type === '房').map(x => x.name)
+    ])];
+  }
+
+  function calendarOptions(values) {
+    return values.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
+  }
+
+  function renderCalendarForm(selected, homes) {
+    const chips = (values, attr) => values.map(v => `<button type="button" class="chip" data-${attr}="${esc(v)}">${esc(v)}</button>`).join('');
+    const places = [...new Set([...E.MAP_DEF.map(area => area.name), ...homes])];
+    return `<div class="usebox cal-form">
+      <label>角色名<input id="cWho" autocomplete="off" aria-controls="cWhoSuggest"></label>
+      <div id="cWhoSuggest" class="cal-suggest" aria-label="角色候选" hidden></div>
+      <label>日期<input type="date" id="cDay" value="${selected}"></label>
+      <label>时段<input id="cSlot" placeholder="晚上"></label>
+      <div class="cal-chips">${chips(CAL_SLOTS, 'cal-slot')}</div>
+      <label>地点<input id="cPlc" placeholder="星汉不夜城"></label>
+      <div class="cal-chips">${chips(places, 'cal-place')}</div>
+      <label>约定内容<input id="cWhat" placeholder="私会"></label>
+      <div class="ops cal-wrap"><button class="btn sub sm" id="cCan">取消</button>
+        <button class="btn sub sm" id="cInvite">💬 发私信约她</button><button class="btn main sm" id="cSave">保存约定</button></div>
+      </div>`;
+  }
+
+  function bindCalendarForm(st, selected) {
+    const whoInput = calEl('cWho'), placeInput = calEl('cPlc'), suggestions = calEl('cWhoSuggest');
+    const normalized = text => text.toLowerCase().trim();
+    const showSuggestions = () => {
+      const query = normalized(whoInput.value || '');
+      const aliases = new Set(Object.entries(E.NAME_ALIAS).filter(([alias]) => normalized(alias).includes(query)).map(([, name]) => name));
+      const candidates = Object.values(E.CHAR_MAP).filter(d => normalized(d.name).includes(query) || aliases.has(d.name));
+      candidates.sort((a, b) => {
+        const ca = st.角色[a.name], cb = st.角色[b.name];
+        return Number(cb.已认识) - Number(ca.已认识) || cb.好感 - ca.好感 ||
+          E.TIERS.indexOf(cb.阶位) - E.TIERS.indexOf(ca.阶位);
+      });
+      suggestions.innerHTML = candidates.slice(0, 8).map(d => `<button type="button" class="cal-suggest-row" data-cal-suggest="${esc(d.name)}">
+        <span class="cal-avatar">${avHtml(d.name)}</span><span><b>${esc(d.name)}</b><small>${esc(st.角色[d.name].阶位)} · ${esc(d.loc)}</small></span></button>`).join('');
+      suggestions.hidden = !candidates.length;
     };
-    $v.querySelectorAll('[data-cgo]').forEach(b => b.onclick = () => { const x = list[+b.dataset.cgo]; askSheet(`【日程·赴约】我按约前往${x.place || '约定地点'}赴${x.who}的约（${x.what}）。`, '📅 赴约', () => window.zmLedger([`赴约：${x.who}`])); });
-    $v.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { const x = list[+b.dataset.cdel]; window.zmLedger([`日程-：${x.who}`]); toast('已取消该日程'); });
+    whoInput.onfocus = whoInput.oninput = showSuggestions;
+    suggestions.onclick = event => {
+      const name = event.target.closest('[data-cal-suggest]')?.dataset.calSuggest;
+      if (!E.CHAR_MAP[name]) return;
+      whoInput.value = name;
+      if (!placeInput.value?.trim()) placeInput.value = E.CHAR_MAP[name].loc;
+      suggestions.hidden = true;
+    };
+    $v.querySelectorAll('[data-cal-slot]').forEach(b => b.onclick = () => { calEl('cSlot').value = b.dataset.calSlot; });
+    $v.querySelectorAll('[data-cal-place]').forEach(b => b.onclick = () => { placeInput.value = b.dataset.calPlace; });
+    function formData() {
+      const name = E.canonName(st, calendarInput('cWho'));
+      if (!name || !st.角色[name]) { toast('请填写或选择已收录的角色名'); return null; }
+      const date = E.calendarDateKey(calendarInput('cDay'));
+      if (!date) { toast('请选择有效日期'); return null; }
+      return { who: name, day: date, slot: calendarInput('cSlot') || '晚上',
+        place: calendarInput('cPlc') || '星汉不夜城', what: calendarInput('cWhat') || '私会' };
+    }
+    bindClick('cCan', () => chooseCalendarDay(selected, 'calAddBtn'));
+    bindClick('cSave', () => {
+      const data = formData();
+      if (!data) return;
+      UI.calDay = data.day; closeCalendarForms();
+      window.zmLedger(['日程+：' + E.appointmentKey(data)]);
+      toast('📅 约定已记录');
+      calEl('calAddBtn')?.focus?.();
+    });
+    bindClick('cInvite', () => {
+      const data = formData();
+      if (!data) return;
+      UI.chatWith = data.who; UI.view = 'chat'; UI.nav = 'sms'; UI.smsTab = 'dm'; UI.chatMemoOpen = false;
+      UI.chatDraft[data.who] = `${E.calendarLabel(data.day)} ${data.slot}有空吗？想约你去${data.place}，一起${data.what}。`;
+      window.zmSmsRead(data.who);
+      closeCalendarForms(); render();
+      calEl('cInp')?.focus?.();
+    });
+  }
+
+  function renderCalendarParty(st, homes) {
+    const known = Object.keys(st.角色).filter(n => st.角色[n].已认识);
+    return `<div class="usebox cal-form">
+      <label>私宅<select id="calPartyHome">${calendarOptions(homes)}</select></label>
+      <label>时段<select id="calPartySlot">${calendarOptions(CAL_SLOTS)}</select></label>
+      <label>主题<select id="calPartyTheme">${calendarOptions(CAL_PARTY_THEMES)}</select></label>
+      <fieldset class="cal-guests"><legend>邀请 2～4 位已认识的角色</legend>
+        ${known.map(n => `<label><input type="checkbox" data-party-guest="${esc(n)}">${esc(n)}</label>`).join('')}
+      </fieldset><div class="ops"><button class="btn sub sm" id="calPartyCancel">取消</button><button class="btn main sm" id="calPartySave">保存私宅局</button></div></div>`;
+  }
+
+  function renderCalendarAppointment(item, showDate) {
+    const { x, key, days, index, overdue } = item;
+    const token = index + ':' + (showDate ? 'all' : 'day');
+    const controls = x.done ? '' : overdue
+      ? `<button class="btn main sm" data-cmakeup="${index}">🎁 补约哄她</button><button class="btn sub sm" data-cdel="${index}">🗑️ 放弃</button>`
+      : `<button class="btn main sm" data-cgo="${index}">赴约</button>
+         ${days > 0 ? `<button class="btn sub sm" data-cfast="${index}">⏭ 快进赴约</button>` : ''}
+         <button class="btn sub sm" data-cedit="${token}">改期</button><button class="btn sub sm" data-cdel="${index}">取消</button>`;
+    const edit = UI.calEdit === token && !x.done && !overdue ? `<div class="cal-form cal-edit">
+      <label>新日期<input type="date" id="calEditDay" value="${key || UI.calDay || ''}"></label>
+      <label>新时段<input id="calEditSlot" list="calEditSlots" value="${esc(x.slot)}"></label>
+      <datalist id="calEditSlots">${calendarOptions(CAL_SLOTS)}</datalist>
+      <div class="ops"><button class="btn sub sm" id="calEditCancel">取消改期</button><button class="btn main sm" id="calEditSave">保存改期</button></div></div>` : '';
+    return `<div class="calit${overdue ? ' cal-overdue' : ''}">
+      <div class="cal-person"><span class="cal-avatar">${avHtml(x.who)}</span><div><b>${esc(x.who)}</b> ${appointmentBadges(item)}
+      <small>${showDate ? esc(key ? E.calendarLabel(key) : x.day) + ' · ' : ''}${esc(x.slot)} · ${esc(x.place || '待定')} · ${esc(x.what)}</small></div></div>
+      ${controls ? `<div class="cal-actions">${controls}</div>` : ''}${edit}</div>`;
+  }
+
+  function renderCalendarConflict(group, index, hasCoupon) {
+    return `<section class="cal-panel cal-warning"><h4>🔥 修罗场撞车预警 · ${esc(group.bucket)}</h4>
+      <div class="cal-people">${group.items.map(({ x }) => `<div class="cal-person"><span class="cal-avatar">${avHtml(x.who)}</span>
+        <div><b>${esc(x.who)}</b><small>${esc(x.place || '待定')} · ${esc(x.what)}</small></div></div>`).join('')}</div>
+      <div class="ops cal-wrap"><button class="btn main sm" data-cal-conflict="${index}">😈 同时赴约（开修罗场）</button>
+      <button class="btn sub sm" data-cal-stagger="${index}" ${hasCoupon ? '' : 'disabled'}>🫥 隐匿错峰</button>
+      ${hasCoupon ? '' : '<small>需持有龙脉隐匿令</small>'}</div></section>`;
+  }
+
+  function renderCalendarBirthdays(st, birthdays) {
+    const known = birthdays.known.map(name => {
+      const c = st.角色[name];
+      return `<div class="cal-person"><span class="cal-avatar">${avHtml(name)}</span>
+        <div><b>${esc(name)}</b><small>${esc(c.阶位)} · 好感 ${c.好感}</small></div>
+        <div class="cal-actions"><button class="btn main sm" data-cal-birth="${esc(name)}">🎂 为她庆生</button>
+        <button class="btn sub sm" data-cal-bgift="${esc(name)}">🎁 去送生日礼</button></div></div>`;
+    }).join('');
+    return known ? `<section class="cal-panel cal-bday"><h4>🎂 今日寿星</h4>${known}</section>` : '';
+  }
+
+  function renderCalendarMemories(memories, chronicle) {
+    if (!memories.length) return '';
+    const rows = memories.map(x => `<div class="cal-person"><span class="cal-avatar">${avHtml(x.who)}</span>
+      <div><b>${esc(x.who)}</b><small>${x.icon} ${esc(x.title)}${chronicle ? ' · ' + E.calendarLabel(x.day) : ''}</small></div>
+      ${chronicle ? `<button class="btn sub sm" data-cal-memory="${x.day}">查看日期</button>` : ''}</div>`).join('');
+    return chronicle ? `<details class="gsec cal-chronicle"><summary>💞 恋爱编年史 · 共 ${memories.length} 项纪念</summary>${rows}</details>`
+      : `<section class="cal-panel cal-memory"><h4>💞 当日回忆</h4>${rows}</section>`;
+  }
+
+  function calView(st) {
+    const today = st.calendarDate, selected = UI.calDay || today || E.START_DATE_KEY;
+    const monthKey = selected.slice(0, 7);
+    const monthStart = new Date(monthKey + '-01T00:00:00Z');
+    const year = monthStart.getUTCFullYear(), month = monthStart.getUTCMonth() + 1;
+    const monthEnd = new Date(+monthStart);
+    monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+    const leading = (monthStart.getUTCDay() + 6) % 7;
+    const { entries: list, conflicts, parties, due, overdue } = E.analyzeAppointments(st);
+    const sign = window.zmSignMeta(), signed = new Set(sign.days), payday = window.zmPaydayInfo();
+    const memories = (st.纪念日 || []).slice().sort((a, b) => b.day.localeCompare(a.day));
+    const city = st.大事件 || [];
+    const dayConflicts = conflicts.filter(group => group.key === selected);
+    const dayParties = parties.filter(items => items[0].key === selected);
+    const dayCity = city.filter(event => event.day === selected);
+    const selectedEntries = list.filter(item => item.key === selected);
+    const homes = calendarOwnedHomes(st);
+    const week = E.CAL_WEEK.slice(1).concat(E.CAL_WEEK[0]).map(label => `<span>周${label}</span>`).join('');
+    const monthEntries = new Map();
+    for (const item of list) {
+      if (!item.key.startsWith(monthKey)) continue;
+      if (!monthEntries.has(item.key)) monthEntries.set(item.key, []);
+      monthEntries.get(item.key).push(item);
+    }
+    const cells = Array.from({ length: monthEnd.getUTCDate() }, (_, i) => {
+      const key = monthKey + '-' + String(i + 1).padStart(2, '0');
+      const holidays = E.calendarHolidays(key), events = E.getWorldEvents(key), people = E.getBirthdaysOn(st, key).known;
+      const days = E.diffDays(key, today), wx = days >= 0 && days < 7 ? E.getWeather(key, days === 0 ? st.天气 : '') : null;
+      const appointments = monthEntries.get(key) || [], count = appointments.length;
+      const clash = appointments.some(item => item.conflict);
+      const memory = memories.some(x => x.day === key), cityEvent = city.some(x => x.day === key);
+      const label = [E.calendarLabel(key), ...holidays, ...events.map(e => e.title), wx?.name, signed.has(key) && '已签到',
+        clash && '撞车预警', people.length && '寿星 ' + people.join('、'), memory && '纪念日', cityEvent && '城中大事件', count && count + ' 项约定']
+        .filter(Boolean).join('，');
+      const dot = count ? `<i class="cal-dot" style="--cal-dot-color:${colOf(appointments[0].x.who)}"></i>` : '';
+      const markers = [clash && '🔥', people.length && '🎂', memory && '💞', cityEvent && '📢', dot]
+        .filter(Boolean).slice(0, 3).join('');
+      const short = holidays[0] || events[0]?.short || '';
+      return `<button type="button" class="cal-day${clash ? ' cal-conflict' : ''}" id="calDay-${key}" data-cal-day="${key}"
+        aria-pressed="${key === selected}" tabindex="${key === selected ? '0' : '-1'}" ${key === today ? 'aria-current="date"' : ''}
+        aria-label="${esc(label)}"><span class="cal-num">${i + 1}</span>
+        <span class="cal-corner" aria-hidden="true">${signed.has(key) ? '🐉' : wx?.icon || ''}</span>
+        <span class="cal-holiday" aria-hidden="true">${esc(short.length > 4 ? short.slice(0, 3) + '…' : short)}</span>
+        <span class="cal-markers" aria-hidden="true">${markers}</span></button>`;
+    }).join('');
+
+    const selectedHolidays = E.calendarHolidays(selected), selectedWorld = E.getWorldEvents(selected);
+    const selectedBirthdays = E.getBirthdaysOn(st, selected);
+    const unknownBirthdays = selectedBirthdays.unknown;
+    const selectedWx = E.getWeather(selected, selected === today ? st.天气 : '');
+    const festival = selected === today ? window.zmFestBonusInfo() : null;
+    const dateHoliday = selectedHolidays.find(label => DATE_HOLIDAYS.has(label));
+    const activeCoupon = st.优惠券.includes('龙脉隐匿令');
+    const undated = list.filter(item => !item.key).length;
+    const details = list.length ? `<details class="gsec cal-all" id="calAll" ${UI.calAll ? 'open' : ''}>
+      <summary>全部约定 · ${due.length + overdue.length} 项待赴${overdue.length ? ' · ' + overdue.length + ' 项已爽约' : ''}${undated ? ' · ' + undated + ' 项日期待定' : ''}</summary>
+      ${list.map(item => renderCalendarAppointment(item, true)).join('')}</details>` : '';
+
+    const signLine = sign.nextMilestone ? `连签 ${sign.streak}/${sign.nextMilestone.days} 天 · 下档赠${sign.nextMilestone.label}` :
+      `连续签到 ${sign.streak} 天`;
+    const body = `<section class="gsec cal-month" aria-label="剧情月历">
+      <div class="cal-sign"><span>🐉 ${esc(signLine)}</span><button class="btn sub sm" id="calSign" ${sign.signedToday || !today ? 'disabled' : ''}>${sign.signedToday ? '✓ 今日已盖章' : '签到'}</button></div>
+      ${paydayButton(payday, 'calPayday')}
+      <div class="cal-toolbar">
+        <button class="btn sub sm" id="calPrev" aria-label="上个月" ${year === 1 && month === 1 ? 'disabled' : ''}>‹</button>
+        <h4 aria-live="polite">${year}年${month}月</h4>
+        <button class="btn sub sm" id="calNext" aria-label="下个月" ${year === 9999 && month === 12 ? 'disabled' : ''}>›</button>
+        <button class="btn sub sm" id="calToday" ${today ? '' : 'disabled'}>回到当天</button>
+      </div>
+      <div class="cal-grid cal-week">${week}</div><div class="cal-grid" id="calGrid">${'<span></span>'.repeat(leading)}${cells}</div>
+      </section>
+      <section class="gsec cal-appointments">
+        <div class="cal-toolbar cal-wrap"><h4 aria-live="polite">${E.calendarLabel(selected)}</h4>
+          ${homes.length ? '<button class="btn sub sm" id="calPartyBtn">🏠 私宅局</button>' : ''}
+          <button class="btn main sm" id="calAddBtn">添加约定</button></div>
+        ${dayConflicts.map((group, idx) => renderCalendarConflict(group, idx, activeCoupon)).join('')}
+        ${selectedHolidays.length ? `<p class="cal-festivals">${selectedHolidays.map(esc).join(' · ')}</p>` : ''}
+        ${festival?.holiday || dateHoliday ? `<div class="cal-fest-ops cal-wrap">
+          ${festival?.canClaim ? '<button class="btn sub sm" id="calFestClaim">🧧 领取天朝节庆津贴</button>' : ''}
+          ${festival?.claimed ? '<span class="cal-badge">✓ 节庆津贴已领</span>' : ''}
+          ${dateHoliday ? '<button class="btn sub sm" id="calFestDate">✨ 发起节日特约</button>' : ''}</div>` : ''}
+        <section class="cal-panel cal-weather"><h4>${selectedWx.icon} ${esc(selectedWx.name)}</h4><small>${esc(selectedWx.tip)}</small><p>${esc(selectedWx.vibe)}</p></section>
+        ${selectedWorld.length ? `<section class="cal-panel cal-world"><h4>东京周期活动</h4>${selectedWorld.map((e, i) => `<div>
+          <b>${e.icon} ${esc(e.title)}</b><p>${esc(e.desc)}</p>
+          ${e.prompt ? `<button class="btn sub sm" data-cal-world="${i}">前往参与</button>` : ''}</div>`).join('')}</section>` : ''}
+        ${dayCity.length ? `<section class="cal-panel cal-city"><h4>📢 城中大事件</h4>${dayCity.map((e, i) => `<div>
+          <b>${esc(e.title)}</b><p>${esc([e.place, e.desc].filter(Boolean).join(' · '))}</p>
+          <div class="ops"><button class="btn sub sm" data-cal-city="${i}">前往现场</button>
+          <button class="btn sub sm" data-cal-city-del="${i}">删除</button></div></div>`).join('')}</section>` : ''}
+        ${renderCalendarBirthdays(st, selectedBirthdays)}
+        ${renderCalendarMemories(memories.filter(x => x.day === selected), false)}
+        ${UI.calAdd ? renderCalendarForm(selected, homes) : ''}
+        ${UI.calParty ? renderCalendarParty(st, homes) : ''}
+        ${dayParties.map((items, i) => `<section class="cal-panel"><h4>🏠 ${esc(items[0].x.what.slice(4))}</h4>
+          <p>${esc(items[0].x.place)} · ${items.map(({ x }) => esc(x.who)).join('、')}</p>
+          <button class="btn sub sm" data-cal-party="${i}">🏠 一键开启私宅多人局</button></section>`).join('')}
+        ${selectedEntries.map(item => renderCalendarAppointment(item, false)).join('') || (UI.calAdd || UI.calParty ? '' : '<div class="empty">当天暂无约定</div>')}
+        ${unknownBirthdays.length ? `<details class="cal-bday-unk"><summary>同日还有 ${unknownBirthdays.length} 位未结识角色过生日</summary>
+          <p>${unknownBirthdays.map(esc).join('、')}</p></details>` : ''}
+      </section>${details}${renderCalendarMemories(memories, true)}`;
+    page('📅 密约日程表', '剧情月历与约定', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+
+    const moveMonth = (offset, focusId) => {
+      const date = new Date(+monthStart);
+      date.setUTCMonth(date.getUTCMonth() + offset + 1, 0);
+      date.setUTCDate(Math.min(date.getUTCDate(), Number(selected.slice(8))));
+      chooseCalendarDay(date.toISOString().slice(0, 10), focusId);
+    };
+    bindClick('calPrev', () => moveMonth(-1, 'calPrev'));
+    bindClick('calNext', () => moveMonth(1, 'calNext'));
+    bindClick('calToday', () => { if (today) chooseCalendarDay(today, 'calToday'); });
+    bindClick('calPayday', claimCalendarPayday);
+    bindClick('calSign', () => calendarSignIn(st));
+    $v.querySelectorAll('[data-cal-day]').forEach(b => b.onclick = () => chooseCalendarDay(b.dataset.calDay, b.id));
+    calEl('calGrid').onkeydown = event => {
+      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+      const key = event.target.dataset.calDay;
+      if (!key || !offset) return;
+      event.preventDefault();
+      const next = E.addDays(key, offset);
+      if (next) chooseCalendarDay(next, 'calDay-' + next);
+    };
+    const all = calEl('calAll');
+    if (all) all.ontoggle = () => { if (all.isConnected) UI.calAll = all.open; };
+    bindClick('calAddBtn', () => {
+      const active = UI.calAdd; closeCalendarForms(); UI.calAdd = !active; render();
+      calEl(UI.calAdd ? 'cWho' : 'calAddBtn')?.focus?.();
+    });
+    if (UI.calAdd) bindCalendarForm(st, selected);
+    bindClick('calPartyBtn', () => { const active = UI.calParty; closeCalendarForms(); UI.calParty = !active; render(); });
+    bindClick('calPartyCancel', () => chooseCalendarDay(selected, 'calPartyBtn'));
+    if (UI.calParty) {
+      const guests = $v.querySelectorAll('[data-party-guest]');
+      bindClick('calPartySave', () => {
+        const people = [...guests].filter(b => b.checked && st.角色[b.dataset.partyGuest]?.已认识).map(b => b.dataset.partyGuest);
+        if (people.length < 2 || people.length > 4) return toast('请选择 2～4 位已认识的角色');
+        const place = calendarInput('calPartyHome'), slot = calendarInput('calPartySlot'), theme = calendarInput('calPartyTheme');
+        if (!homes.includes(place) || !CAL_SLOTS.includes(slot) || !CAL_PARTY_THEMES.includes(theme)) return toast('请选择私宅、时段和主题');
+        const what = '私宅局·' + theme;
+        const booked = new Set(window.zmState().日程.filter(x =>
+          x.day === selected && x.place === place && x.slot === slot && x.what === what).map(x => x.who));
+        if (new Set([...booked, ...people]).size > 4) return toast('这一场私宅局最多安排 4 位角色');
+        const added = people.filter(who => !booked.has(who));
+        if (!added.length) return toast('这几位角色已在本场私宅局');
+        closeCalendarForms();
+        window.zmLedger(added.map(who => '日程+：' + E.appointmentKey({ who, day: selected, place, slot, what })));
+        toast('🏠 私宅多人局已排期');
+      });
+    }
+
+    $v.querySelectorAll('[data-cgo]').forEach(b => b.onclick = () => goToAppointment(list[+b.dataset.cgo].x));
+    $v.querySelectorAll('[data-cmakeup]').forEach(b => b.onclick = () => makeUpAppointment(st, list[+b.dataset.cmakeup].x));
+    $v.querySelectorAll('[data-cfast]').forEach(b => b.onclick = () => fastForwardAppointment(list[+b.dataset.cfast]));
+    $v.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => {
+      window.zmLedger(['日程-：' + E.appointmentKey(list[+b.dataset.cdel].x)]);
+      toast('已取消该约定');
+    });
+    $v.querySelectorAll('[data-cedit]').forEach(b => b.onclick = () => {
+      const token = b.dataset.cedit === UI.calEdit ? '' : b.dataset.cedit;
+      closeCalendarForms(); UI.calEdit = token; render();
+      calEl('calEditDay')?.focus?.();
+    });
+    bindClick('calEditCancel', () => { UI.calEdit = ''; render(); });
+    bindClick('calEditSave', () => {
+      const x = list[parseInt(UI.calEdit, 10)]?.x;
+      const day = E.calendarDateKey(calendarInput('calEditDay')), slot = calendarInput('calEditSlot');
+      if (!x || !day || !slot) return toast('请选择有效日期并填写时段');
+      UI.calDay = day; closeCalendarForms();
+      window.zmLedger(['日程-：' + E.appointmentKey(x), '日程+：' + E.appointmentKey({ ...x, day, slot })]);
+      toast('📅 约定已改期');
+    });
+    $v.querySelectorAll('[data-cal-conflict]').forEach(b => b.onclick = () => {
+      const g = dayConflicts[+b.dataset.calConflict], people = g.items.map(({ x }) => `${x.who}（${x.place || '待定'}·${x.what}）`).join('、');
+      const prompt = `【日程·修罗场撞车赴约】你在${E.calendarLabel(g.key)}${g.bucket}同时与${people}有约却决定一并赴约！请严格贴合各自人设、阶位与当前好感，写出她们现场撞见后的醋意、暗中较劲与争宠修罗场（绝不NTR玩家），并在<状态更新>中记录醋意变化与撞见记录。`;
+      askSheet(prompt, '😈 同时赴约', () => window.zmLedger(g.items.map(({ x }) => '赴约：' + E.appointmentKey(x))), true);
+    });
+    $v.querySelectorAll('[data-cal-stagger]').forEach(b => b.onclick = () => {
+      const g = dayConflicts[+b.dataset.calStagger], result = window.zmStaggerAppointments(g.key, g.bucket);
+      toast(result.ok ? '已动用龙脉隐匿令暗中错开行程' : result.err);
+    });
+    $v.querySelectorAll('[data-cal-party]').forEach(b => b.onclick = () => {
+      const items = dayParties[+b.dataset.calParty], first = items[0].x;
+      const people = items.map(({ x }) => x.who).join('、');
+      askSheet(`【私宅多人局】${E.calendarLabel(selected)}${first.slot}，我邀请${people}在${first.place}参加${first.what.slice(4)}。请按各自人设描写相聚与互动，所有争宠都围绕我展开，绝不NTR玩家。`, '🏠 开启私宅多人局',
+        () => window.zmLedger(items.map(({ x }) => '赴约：' + E.appointmentKey(x))), true);
+    });
+    $v.querySelectorAll('[data-cal-birth]').forEach(b => b.onclick = () =>
+      askSheet(`【生日特约】今天是${b.dataset.calBirth}的生日（${E.calendarLabel(selected)}），我特意腾出时间来为她庆生。`, '🎂 为她庆生'));
+    $v.querySelectorAll('[data-cal-bgift]').forEach(b => b.onclick = () => {
+      UI.girl = b.dataset.calBgift; UI.gOpen = 'gift'; UI.gBag = -1; UI.view = 'girl'; render();
+    });
+    $v.querySelectorAll('[data-cal-memory]').forEach(b => b.onclick = () => chooseCalendarDay(b.dataset.calMemory, 'calDay-' + b.dataset.calMemory));
+    $v.querySelectorAll('[data-cal-world]').forEach(b => b.onclick = () => {
+      const e = selectedWorld[+b.dataset.calWorld];
+      askSheet(e.prompt, e.title);
+    });
+    $v.querySelectorAll('[data-cal-city]').forEach(b => b.onclick = () => {
+      const e = dayCity[+b.dataset.calCity];
+      askSheet(`【城中大事件】${E.calendarLabel(e.day)}，我前往${e.place || '现场'}参加「${e.title}」。${e.desc}`, '📢 前往现场');
+    });
+    $v.querySelectorAll('[data-cal-city-del]').forEach(b => b.onclick = () =>
+      window.zmLedger(['大事件-：' + dayCity[+b.dataset.calCityDel].title]));
+    bindClick('calFestClaim', () => {
+      const r = window.zmClaimFestBonus();
+      if (!r.ok) return toast(r.err);
+      if (r.cash) floatMoney(r.cash, '天朝节庆津贴');
+      toast('🧧 已领取天朝节庆津贴与免费盲盒抽');
+    });
+    bindClick('calFestDate', () => askSheet(
+      `【节日特约】${E.calendarLabel(selected)}是${dateHoliday}，我想与她共度节日。请贴合彼此关系与东京当地氛围，安排适合这个节日的约会开场。`, '✨ 发起节日特约'));
   }
 
   function achView(st) {
@@ -2950,6 +3435,14 @@ PHONE_UI_JS = r"""
   function render() {
     if (sgPending && !sgFlushing) { sgFlushPending(); return; }
     sgDidRender = true;
+    if (ddzTable && UI.view !== 'ddz') {
+      ddzTable.pause();
+      ddzTable = null;
+    }
+    if (bjTable && UI.view !== 'bj') {
+      bjTable.pause();
+      bjTable = null;
+    }
     bindNotch();
     if (!E) { $v.innerHTML = '<div class="empty">龙脉引擎加载中……</div>'; return; }
     const st = window.zmState();
@@ -2970,6 +3463,8 @@ PHONE_UI_JS = r"""
     else if (UI.view === 'more') moreView(st);
     else if (UI.view === 'map') mapView(st);
     else if (UI.view === 'sg') sgView(st);
+    else if (UI.view === 'ddz') ddzView();
+    else if (UI.view === 'bj') bjView();
     else if (UI.view === 'cal') calView(st);
     else if (UI.view === 'ach') achView(st);
     else if (UI.view === 'wallet') walletView(st);
