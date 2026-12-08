@@ -6,6 +6,7 @@ PHONE_UI_JS = r"""
   "use strict";
   const E = window.zmEngine ? window.zmEngine() : null;
   const $v = document.getElementById('view');
+  const rosterCount = E ? E.CHARS_DEF.length : 0;
 
   /* ===== 金额友好格式化（1万以上写X万，与原版一致） ===== */
   function fmtMoney(n) {
@@ -143,27 +144,39 @@ PHONE_UI_JS = r"""
     return (E.COUPONS_DEF || []).find(c => c.k.some(k => String(name).includes(k))) || { k: [], i: '🎟', g: 'any', d: '使用后按券面效果执行' };
   }
   function colOf(n) { return (E.CHAR_MAP[n] && E.CHAR_MAP[n].color) || '#d4547f'; }
-  function avFile(n) { return (E && E.AVATAR_MAP && E.AVATAR_MAP[n]) || ''; }
-  function avUrl(n, idx) {
-    const f = avFile(n), bases = (E && E.AVATAR_BASES) || [];
-    if (!f || !bases[idx || 0]) return '';
-    return bases[idx || 0] + encodeURIComponent(f);
+  function characterImageUrl(n, idx, portrait) {
+    if (!E) return '';
+    const files = portrait ? E.PORTRAIT_MAP : E.AVATAR_MAP;
+    const bases = portrait ? E.PORTRAIT_BASES : E.AVATAR_BASES;
+    const file = files[n], base = bases[idx];
+    return file && base ? base + encodeURIComponent(file) + '?v=' + E.ART_REVISION : '';
   }
   window.__zmImgErr = function (img) {
     if (!img) return;
     const nm = img.getAttribute('data-nm') || '';
     const nxt = (+img.getAttribute('data-try') || 0) + 1;
-    const u = avUrl(nm, nxt);
+    const portrait = img.getAttribute('data-portrait') === '1';
+    const u = characterImageUrl(nm, nxt, portrait);
     if (u) { img.setAttribute('data-try', String(nxt)); img.src = u; return; }
+    if (portrait) {
+      const avatar = characterImageUrl(nm, 0, false);
+      if (avatar) {
+        img.setAttribute('data-portrait', '0');
+        img.setAttribute('data-try', '0');
+        img.src = avatar;
+        return;
+      }
+    }
     if (img.parentElement) img.parentElement.classList.add('img-fail');
   };
-  function avImgTag(n) {
-    const u = avUrl(n, 0);
+  function characterImgTag(n, preferPortrait = false) {
+    const portrait = !!(preferPortrait && E && E.PORTRAIT_MAP[n]);
+    const u = characterImageUrl(n, 0, portrait);
     if (!u) return '';
-    return `<img src="${esc(u)}" loading="lazy" decoding="async" data-nm="${esc(n)}" data-try="0" onerror="window.__zmImgErr(this)" alt="${esc(n)}">`;
+    return `<img src="${esc(u)}" loading="lazy" decoding="async" data-nm="${esc(n)}" data-portrait="${portrait ? 1 : 0}" data-try="0" onerror="window.__zmImgErr(this)" alt="${esc(n)}">`;
   }
   function avHtml(n, extra) {
-    const img = avImgTag(n), ex = extra ? (' ' + extra) : '';
+    const img = characterImgTag(n), ex = extra ? (' ' + extra) : '';
     if (img) return `<div class="av"${ex} style="background:${colOf(n)}">${img}<span class="av-fb">${esc((n || '?')[0])}</span></div>`;
     return `<div class="av"${ex} style="background:${colOf(n)}">${esc((n || '?')[0])}</div>`;
   }
@@ -506,7 +519,7 @@ PHONE_UI_JS = r"""
   function dateView(st) {
     const attCnt = Object.keys(st.角色).filter(n => st.角色[n].学伴).length;
     const filts = [
-      ['ok', '✨ 当前可约'], ['all', '全部 (137)'], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
+      ['ok', '✨ 当前可约'], ['all', `全部 (${rosterCount})`], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
       ['二阶·银印', '二阶银印'], ['三阶·金印', '三阶金印'], ['四阶', '四阶主母'],
       ['纯血天朝', '📜 纯血天朝'], ['att', `📚 专属学伴 (${attCnt})`]
     ];
@@ -530,7 +543,7 @@ PHONE_UI_JS = r"""
       const c = st.角色[n], d = E.CHAR_MAP[n] || { color: '#777', series: '综漫', role: '' };
       const ok = lvOk(st, c.需求等级 || 1), isCel = c.阶位 === '纯血天朝', isAtt = !!c.学伴, isSel = UI.multi && UI.sel.includes(n);
       const badge = !ok ? `<span class="fbadge lk">🔒 Lv${c.需求等级}</span>` : isAtt ? '<span class="fbadge hm">📚 专属学伴</span>' : isCel ? '<span class="fbadge cel">📜 私人拜帖</span>' : c.好感 >= 60 ? '<span class="fbadge hot">常约指名</span>' : '<span class="fbadge">本日可约</span>';
-      const pImg = avImgTag(n);
+      const pImg = characterImgTag(n, true);
       return `<div class="card fcard ${ok ? '' : 'lk'} ${isSel ? 'sel' : ''}" data-pick="${esc(n)}">
         <div class="ck">✓</div>
         <div class="fphoto ${pImg ? '' : 'fphoto-txt'}" style="background:linear-gradient(145deg,${d.color},#1d1526)">${badge}${pImg}
@@ -553,7 +566,7 @@ PHONE_UI_JS = r"""
         <button class="btn sub ${UI.multi ? 'on' : ''}" id="m2">${lvOk(st, 4) ? '多人同场指名' : '🔒 多人指名 Lv4'}</button>
       </div>
     </div>
-    <div class="searchbar"><input id="dateSearch" value="${esc(UI.dateQ)}" placeholder="🔍 搜索137位角色名 / 作品 / 城区…"></div>
+    <div class="searchbar"><input id="dateSearch" value="${esc(UI.dateQ)}" placeholder="🔍 搜索${rosterCount}位角色名 / 作品 / 城区…"></div>
     <div class="fbar">${filts.map(([k, l]) => `<button class="fchip ${UI.dateFilt === k ? 'on' : ''}" data-df="${esc(k)}">${esc(l)}</button>`).join('')}</div>
     ${!UI.multi ? `<div class="fquick">
       <div class="card fqcard" id="randCard"><i>🎲</i><div><b>随机邂逅匹配</b><small>按年龄·职业·性格·禁忌风味抽选路人美少女</small></div><span>›</span></div>
@@ -683,7 +696,7 @@ PHONE_UI_JS = r"""
       const n = names[0], c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { color: '#666', series: '', role: '', voice: '' };
       const isAtt = !!c.学伴;
       const tone = isAtt ? '📚 你的专属学伴，随时随地贴身侍候' : c.好感 >= 70 ? '防线已近瓦解，私下对你极度顺从' : c.好感 >= 35 ? '芳心已有隐秘动摇，越界时嘴硬心软' : '尚存礼教与矜持，但难抗纯血龙脉威压';
-      const bImg = avImgTag(n);
+      const bImg = characterImgTag(n, true);
       head = `<div class="bhero">
         <div class="bhero-img" style="background:linear-gradient(145deg,${d.color},#1b1424)">${bImg ? `${bImg}<span class="av-fb">${esc(n[0])}</span>` : esc(n[0])}</div>
         <div class="bhero-info">
@@ -1074,14 +1087,14 @@ PHONE_UI_JS = r"""
         if (UI.smsQ) return n.includes(UI.smsQ) || (d.series || '').includes(UI.smsQ);
         return st.角色[n].已认识 || (sms.threads[n] && sms.threads[n].length);
       }).sort((a, b) => (sms.unread[b] || 0) - (sms.unread[a] || 0) || st.角色[b].好感 - st.角色[a].好感);
-      body = `<div class="searchbar"><input id="smsQ" value="${esc(UI.smsQ)}" placeholder="🔍 搜索全137名角色发私聊…"><button class="btn main sm" id="smsRandBtn">✨ 来信</button></div>`
+      body = `<div class="searchbar"><input id="smsQ" value="${esc(UI.smsQ)}" placeholder="🔍 搜索全${rosterCount}名角色发私聊…"><button class="btn main sm" id="smsRandBtn">✨ 来信</button></div>`
         + (ppl.length ? ppl.map(n => {
           const c = st.角色[n] || {}, last = (sms.threads[n] || []).slice(-1)[0], un = sms.unread[n] || 0;
           const dmM = (sms.memos && sms.memos[n]) || {};
           const pinTag = dmM.pin ? '📌 ' : (dmM.text ? '📝 ' : '');
           return `<div class="th" data-chat="${esc(n)}">${avHtml(n)}<div class="tx"><b>${pinTag}${esc(n)} <small style="font-weight:400;color:#b48a9b">${esc(c.阶位)}</small></b>
             <div>${last ? esc((last.from === 'me' ? '我: ' : '') + last.text) : '点击开启加密私聊'}</div></div>${un ? `<span class="bd">${un}</span>` : `<small style="color:#ff5f8f;font-weight:700">♥${c.好感}</small>`}</div>`;
-        }).join('') : '<div class="empty">暂无私聊记录，可在上方搜索 137 名角色发起私聊。</div>');
+        }).join('') : '<div class="empty">暂无私聊记录，可在上方搜索角色发起私聊。</div>');
     }
     page('💬 聊天', '私聊 · 城区群聊 · 朋友圈', tabs + body, { right: '<button class="icon-btn" id="goSmsSet" title="AI接口设置">⚙️</button>' });
     document.getElementById('goSmsSet').onclick = () => { UI.setBack = 'sms'; UI.view = 'smsset'; render(); };
@@ -1414,8 +1427,8 @@ PHONE_UI_JS = r"""
     }).join('');
 
     const body = `<div class="dgl ${maxJ >= 4 ? 'danger-hot' : ''}"><span>⚡ 醋意修罗场</span><div class="gauge d"><i style="width:${maxJ * 20}%"></i></div><b>${maxJ >= 4 ? '暗流汹涌' : maxJ >= 2 ? '略有吃醋' : '风平浪静'}</b></div>
-      <div class="searchbar"><input id="herQ" value="${esc(UI.herQ)}" placeholder="🔍 搜索137位角色…"></div>
-      <div class="fbar">${[['known', '已结识'], ['all', '全137人'], ['att', `📚 专属学伴(${attCnt})`], ['j', '⚡ 吃醋中']].map(([k, l]) => `<button class="fchip ${UI.herFilt === k ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}</div>
+      <div class="searchbar"><input id="herQ" value="${esc(UI.herQ)}" placeholder="🔍 搜索${rosterCount}位角色…"></div>
+      <div class="fbar">${[['known', '已结识'], ['all', `全${rosterCount}人`], ['att', `📚 专属学伴(${attCnt})`], ['j', '⚡ 吃醋中']].map(([k, l]) => `<button class="fchip ${UI.herFilt === k ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}</div>
       ${rows || '<div class="empty">暂无符合条件的角色</div>'}`;
     page('👥 她们', '点击查看完整档案、羁绊与赠礼', body);
 
@@ -2085,7 +2098,7 @@ PHONE_UI_JS = r"""
     const tm = window.__zmThemeMode ? window.__zmThemeMode() : 'auto';
     const rows = [
       ['cal', '日程表', '答应的私约 · 添加日程 · 赴约管理'],
-      ['map', '东京全图', '7大城区 · 22子分区 · 137角色定位与传送'],
+      ['map', '东京全图', `7大城区 · 22子分区 · ${rosterCount}角色定位与传送`],
       ['sg', '地下娱乐城 & 抽签', '老虎机 / 轮盘 / 骰子 / 21点 / 鸣神大社求签'],
       ['ach', '成就中心', '16项隐藏成就与人民币赏金'],
       ['wallet', '钱包明细', '查看近期每一笔人民币收支流水'],
@@ -2117,7 +2130,7 @@ PHONE_UI_JS = r"""
     const subs = a.subs.map(s => `<div class="pl"><div class="t"><span>${esc(s.name)}</span><button class="btn main sm" data-goto="${esc(a.name)}·${esc(s.name)}">🚀 前往</button></div>
       <div class="dd">${esc(s.desc)}</div>
       <div class="spots">${s.chars.map(cn => `<button class="chip" data-openchar="${esc(cn)}">${esc(cn)} ♥${(st.角色[cn] && st.角色[cn].好感) || 0}</button>`).join('')}</div></div>`).join('');
-    page('🗺️ 2077 东京全图', '7大城区 · 22子分区 · 137角色', grid + subs, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    page('🗺️ 2077 东京全图', `7大城区 · 22子分区 · ${rosterCount}角色`, grid + subs, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
     $v.querySelectorAll('[data-ma]').forEach(b => b.onclick = () => { UI.mapArea = b.dataset.ma; render(); });
     $v.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => askSheet(`我动身前往「${b.dataset.goto}」。`, '🚀 前往地点'));
     $v.querySelectorAll('[data-openchar]').forEach(b => b.onclick = () => { UI.girl = b.dataset.openchar; UI.view = 'girl'; render(); });
@@ -2876,7 +2889,7 @@ PHONE_UI_JS = r"""
       ${row('cMoney', '无限真龙黑卡（余额 ∞）', '约会、包场、买房买车、盲盒全部免单', ch.infMoney)}
       ${row('cLv', '一键直通满级 Lv5', '立即解锁纯血拜帖、四阶主母与多人同场（约会尺度仍按各角色防线解锁）', ch.maxLv)}
       ${row('cMenu', '全服装 / 全侍奉无视等级与防线', 'Lv1 或 0 好感也能立即解锁全部称呼、107 套整装、203 款混搭与 96 项侍奉', ch.unlockAllMenu)}
-      ${row('cAll', '全 137 名角色立即结识', '全部角色加入可私信与档案列表', ch.unlockAll)}
+      ${row('cAll', `全 ${rosterCount} 名角色立即结识`, '全部角色加入可私信与档案列表', ch.unlockAll)}
     </div>
     <div class="gsec"><h4>⚡ 一键快捷发放</h4>
       <div class="cgrid">

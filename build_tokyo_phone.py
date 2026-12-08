@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """生成 综漫东京2077·龙脉密约手机 v3（完整移植原版高质感前端UI + 6部位180款混搭 + 55+侍奉玩法 + 盲盒/资产/拍卖/娱乐城/7区群聊）"""
+import hashlib
 import json
 import os
 import sys
@@ -13,13 +14,15 @@ import phone_regex as pregex
 
 GITHUB_REPO = "2595378554-netizen/zongman-tokyo-phone"
 GITHUB_BRANCH = "main"
-AVATAR_BASES = [
-    f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
-    f"https://fastly.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
-    f"https://gcore.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
-    f"https://testingcf.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/avatars/",
-    f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}/avatars/",
+ASSET_BASES = [
+    f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
+    f"https://fastly.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
+    f"https://gcore.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
+    f"https://testingcf.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
+    f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}/",
 ]
+AVATAR_BASES = [base + "avatars/" for base in ASSET_BASES]
+PORTRAIT_BASES = [base + "portraits/" for base in ASSET_BASES]
 
 CHARS_COMPACT = [
     [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]]
@@ -55,6 +58,9 @@ const ZM_ENGINE = (function () {
   const RANDOM_POOL = __RANDOM_POOL_JSON__;
   const AVATAR_BASES = __AVATAR_BASES_JSON__;
   const AVATAR_MAP = __AVATAR_MAP_JSON__;
+  const PORTRAIT_BASES = __PORTRAIT_BASES_JSON__;
+  const PORTRAIT_MAP = __PORTRAIT_MAP_JSON__;
+  const ART_REVISION = __ART_REVISION_JSON__;
 
   const START_WALLET = 15000;
   const LV_XP = [0, 80, 220, 450, 800];
@@ -106,6 +112,8 @@ const ZM_ENGINE = (function () {
   function canonName(st, raw) {
     let n = baseName(raw).replace(/^[+＋@＠]/, '');
     if (!n || /^(无|暂无|没有|大家|众人|路人|陌生人)$/.test(n)) return '';
+    // 旧楼层可以重放自定义角色状态，但不能重新建档已移除的角色。
+    if (/^(?:[禅禪]院)?真希$/.test(n)) return '';
     if (NAME_ALIAS[n]) return NAME_ALIAS[n];
     if (CHAR_MAP[n]) return n;
     const C = (st && st.角色) || {};
@@ -684,6 +692,7 @@ const ZM_ENGINE = (function () {
     COMMON_PLACES, PREM_VENUES, PREM_ADDS, COUPONS_DEF, SHOP_COUPON_POOL,
     GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
     ACHIEVEMENTS_DEF, RANDOM_POOL, AVATAR_BASES, AVATAR_MAP,
+    PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
     LV_XP, LV_NAME, LV_DESC, TIERS, STAGE_LABEL, GATES, GATE_INFO,
     levelOf, canonName, initial, replay, toText, pendingGate, gateCapOf,
     lastUserIndex, extractBlock, dayKey
@@ -2819,14 +2828,14 @@ def js_json(obj):
     )
 
 
-def scan_avatars():
-    av_dir = os.path.join(HERE, "avatars")
-    os.makedirs(av_dir, exist_ok=True)
+def scan_character_images(directory, bases, revision):
+    image_dir = os.path.join(HERE, directory)
+    os.makedirs(image_dir, exist_ok=True)
     valid_names = {c[0] for c in td.CHARS_RAW}
     alias_map = dict(td.NAME_ALIAS)
     exts = (".webp", ".jpg", ".jpeg", ".png")
     found = {}
-    for fn in sorted(os.listdir(av_dir)):
+    for fn in sorted(os.listdir(image_dir)):
         low = fn.lower()
         if not any(low.endswith(e) for e in exts):
             continue
@@ -2839,13 +2848,17 @@ def scan_avatars():
     manifest = {
         "repo": GITHUB_REPO,
         "branch": GITHUB_BRANCH,
-        "bases": AVATAR_BASES,
+        "bases": bases,
         "count": len(found),
         "total_chars": len(valid_names),
         "files": found,
     }
-    with open(os.path.join(av_dir, "manifest.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(image_dir, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
+    for fn in sorted(found.values()):
+        revision.update(f"{directory}/{fn}\0".encode("utf-8"))
+        with open(os.path.join(image_dir, fn), "rb") as f:
+            revision.update(f.read())
     return found
 
 
@@ -2917,7 +2930,9 @@ def build_online_loader():
 
 
 def main():
-    avatar_map = scan_avatars()
+    revision = hashlib.sha256()
+    avatar_map = scan_character_images("avatars", AVATAR_BASES, revision)
+    portrait_map = scan_character_images("portraits", PORTRAIT_BASES, revision)
     engine_filled = (
         ENGINE_JS
         .replace("__CHARS_JSON__", js_json(CHARS_COMPACT))
@@ -2946,6 +2961,9 @@ def main():
         .replace("__RANDOM_POOL_JSON__", js_json(td.RANDOM_POOL))
         .replace("__AVATAR_BASES_JSON__", js_json(AVATAR_BASES))
         .replace("__AVATAR_MAP_JSON__", js_json(avatar_map))
+        .replace("__PORTRAIT_BASES_JSON__", js_json(PORTRAIT_BASES))
+        .replace("__PORTRAIT_MAP_JSON__", js_json(portrait_map))
+        .replace("__ART_REVISION_JSON__", js_json(revision.hexdigest()[:12]))
     )
     phone_html = build_phone_html()
     host_filled = HOST_JS.replace("__PHONE_HTML_JSON__", js_json(phone_html))
@@ -3033,7 +3051,7 @@ def main():
 
     regex_paths = pregex.write_regex_pack(HERE)
 
-    print("Generated bundle:", out_bundle, os.path.getsize(out_bundle), "bytes | avatars:", len(avatar_map))
+    print("Generated bundle:", out_bundle, os.path.getsize(out_bundle), "bytes | avatars:", len(avatar_map), "| portraits:", len(portrait_map))
     print("Generated online:", out_online, os.path.getsize(out_online), "bytes")
     print("Generated offline:", out_script, os.path.getsize(out_script), "bytes")
     print("Generated wb:", out_wb, os.path.getsize(out_wb), "bytes")
