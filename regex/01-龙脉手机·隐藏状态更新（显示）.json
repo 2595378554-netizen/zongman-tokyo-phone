@@ -3,9 +3,9 @@
     "scriptName": "龙脉手机·本回合变化（显示）",
     "disabled": false,
     "runOnEdit": true,
-    "findRegex": "/(?:```[a-zA-Z]*\\s*\\n)?<\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>[\\s\\S]*?(?:<\\s*\\/\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>(?:\\s*\\n```)?|(?=<dream_option>|<\\/dream_plot>|<options>|<选项>|$))/gi",
+    "findRegex": "/(?:(?:^|\\r?\\n)[ \\t]*(`{3,})[ \\t]*[\\w-]+[ \\t]*\\r?\\n\\s*<\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>[\\s\\S]*?(?:<\\s*\\/\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>|(?=<dream_option>|<\\/dream_plot>|<options>|<选项>|\\r?\\n[ \\t]*`{3,}|$))(?:(?:[ \\t]*\\r?\\n)+[ \\t]*\\1`*[ \\t]*(?=\\r?\\n|$))?|(?:^|\\r?\\n)[ \\t]*(`{3,})[ \\t]*\\r?\\n\\s*<\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>[\\s\\S]*?(?:<\\s*\\/\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>|(?=<dream_option>|<\\/dream_plot>|<options>|<选项>|\\r?\\n[ \\t]*`{3,}|$))(?:[ \\t]*\\r?\\n)+[ \\t]*\\2`*[ \\t]*(?=\\r?\\n|$)|<\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>[\\s\\S]*?(?:<\\s*\\/\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>|(?=<dream_option>|<\\/dream_plot>|<options>|<选项>|\\r?\\n[ \\t]*`{3,}|$)))/gi",
     "trimStrings": [],
-    "replaceString": "\n\n<div class=\"zm-turn-receipt\"></div>\n\n",
+    "replaceString": "",
     "placement": [
         1,
         2

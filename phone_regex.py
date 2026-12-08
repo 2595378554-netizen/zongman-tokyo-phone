@@ -144,11 +144,21 @@ setTimeout(fit,30);
 
 def build_regex_scripts():
     """返回 6 条标准 SillyTavern 正则脚本（filename, script_dict）列表。"""
-    status_rx = (
-        r"/(?:```[a-zA-Z]*\s*\n)?<\s*状态(?:\s*更新|[\s_-]*update)\s*>[\s\S]*?"
-        r"(?:<\s*\/\s*状态(?:\s*更新|[\s_-]*update)\s*>(?:\s*\n```)?|"
-        r"(?=<dream_option>|<\/dream_plot>|<options>|<选项>|$))/gi"
+    tag = r"状态(?:\s*更新|[\s_-]*update)"
+    block = (
+        rf"<\s*{tag}\s*>[\s\S]*?(?:<\s*\/\s*{tag}\s*>|"
+        r"(?=<dream_option>|<\/dream_plot>|<options>|<选项>|\r?\n[ \t]*`{3,}|$))"
     )
+    # 只有状态块自己带了围栏，才吃掉其独占一行的闭合围栏。
+    fence_start = r"(?:^|\r?\n)[ \t]*(`{3,})"
+    after_opener = r"[ \t]*\r?\n\s*"
+    def closing_fence(reference):
+        return rf"(?:[ \t]*\r?\n)+[ \t]*{reference}`*[ \t]*(?=\r?\n|$)"
+
+    named_fence = fence_start + r"[ \t]*[\w-]+" + after_opener + block + "(?:" + closing_fence(r"\1") + ")?"
+    # 无语言标记的一行也可能是前一组件的结尾，只在能配对时处理。
+    bare_fence = fence_start + after_opener + block + closing_fence(r"\2")
+    status_rx = rf"/(?:{named_fence}|{bare_fence}|{block})/gi"
     prompt_trim_rx = (
         r"/(?:```[a-zA-Z]*\s*\n)?(?:<\s*状态(?:\s*更新|[\s_-]*update)\s*>[\s\S]*?"
         r"(?:<\s*\/\s*状态(?:\s*更新|[\s_-]*update)\s*>(?:\s*\n```)?|"
@@ -170,7 +180,7 @@ def build_regex_scripts():
                 "runOnEdit": True,
                 "findRegex": status_rx,
                 "trimStrings": [],
-                "replaceString": "\n\n<div class=\"zm-turn-receipt\"></div>\n\n",
+                "replaceString": "",
                 "placement": [1, 2],
                 "substituteRegex": 0,
                 "minDepth": None,
