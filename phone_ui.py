@@ -90,7 +90,7 @@ PHONE_UI_JS = r"""
     pmOn: false, pmVenue: '', pmCustom: '', pmTier: 5000, pmAdds: [], pmAddC: '', cpSel: '',
     fAmin: '', fAmax: '', fJob: '', fPer: '', fLook: '', fOth: '',
     smsTab: 'dm', smsQ: '', chatWith: '', chatDraft: {}, grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
-    herFilt: 'known', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
+    herFilt: 'known', herArea: 'all', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
     mapArea: 'academy', sgTab: 'slot', sgBet: 100, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
@@ -420,7 +420,8 @@ PHONE_UI_JS = r"""
       + Object.values(grp.unread || {}).reduce((a, x) => a + (+x || 0), 0)
       + (+mom.unread || 0);
     const ib = (st.日程 || []).filter(x => !x.done).length;
-    const T = [['home', SVG_IC.home, '首页', ib], ['date', SVG_IC.date, '约会', 0], ['sms', SVG_IC.sms, '聊天', sm], ['her', SVG_IC.her, '她们', 0], ['bag', SVG_IC.bag, '背包', 0]];
+    const herBd = Object.keys(st.角色 || {}).filter(n => st.角色[n].已认识 && E.pendingGate(st, n)).length;
+    const T = [['home', SVG_IC.home, '首页', ib], ['date', SVG_IC.date, '约会', 0], ['sms', SVG_IC.sms, '聊天', sm], ['her', SVG_IC.her, '她们', herBd], ['bag', SVG_IC.bag, '背包', 0]];
     const cur = UI.nav;
     const pop = UI._lastNav && UI._lastNav !== cur; UI._lastNav = cur;
     nav.innerHTML = T.map(([k, i, l, b]) => `<button data-nav="${k}" class="${cur === k ? ('on' + (pop ? ' pop' : '')) : ''}"><i>${i}</i>${l}${b ? `<em>${b > 9 ? '9+' : b}</em>` : ''}</button>`).join('');
@@ -1210,26 +1211,38 @@ PHONE_UI_JS = r"""
     </div>`;
     let body = '';
     if (UI.smsTab === 'grp') {
-      body = E.GROUPS_DEF.map(g => {
+      const grpKnown = g => g.members.filter(n => st.角色[n] && st.角色[n].已认识);
+      const unlockedGrps = E.GROUPS_DEF.filter(g => grpKnown(g).length > 0);
+      const lockedGrps = E.GROUPS_DEF.filter(g => grpKnown(g).length === 0);
+      const renderOpenGrp = g => {
+        const km = grpKnown(g);
         const last = (gd.msgs[g.id] || []).slice(-1)[0];
         const gun = (gd.unread && gd.unread[g.id]) || 0;
         const gm = (gd.memos && gd.memos[g.id]) || {};
         const pinTag = gm.pin ? '📌 ' : (gm.text ? '📝 ' : '');
         return `<div class="th" data-gid="${esc(g.id)}"><div class="av" style="background:linear-gradient(135deg,#ff5f8f,#b08fe9)">📡</div>
-          <div class="tx"><b>${pinTag}${esc(g.name)}</b><div>${last ? esc(last.from + ': ' + last.text) : esc(g.desc)}</div></div>
-          ${gun ? `<span class="bd">${gun > 9 ? '9+' : gun}</span>` : `<span class="tag">${g.members.length}人</span>`}</div>`;
-      }).join('');
+          <div class="tx"><b>${pinTag}${esc(g.name)}</b><div>${last ? esc(last.from + ': ' + last.text) : `已结识 ${km.slice(0, 3).join('、')}${km.length > 3 ? '等' : ''} · 点击进入群聊`}</div></div>
+          ${gun ? `<span class="bd">${gun > 9 ? '9+' : gun}</span>` : `<span class="tag">已识${km.length}/${g.members.length}</span>`}</div>`;
+      };
+      const renderLockedGrp = g => `<div class="th locked" data-glock="${esc(g.id)}"><div class="av" style="background:#b99ca8">🔒</div>
+        <div class="tx"><b>${esc(g.name)}</b><div>结识该区至少 1 位成员后自动拉群（${esc(g.desc.slice(0, 22))}…）</div></div>
+        <span class="tag">未解锁</span></div>`;
+      body = (unlockedGrps.length
+        ? unlockedGrps.map(renderOpenGrp).join('')
+        : '<div class="empty">暂未加入任何城区群，在剧情中结识某区角色后将自动解锁对应城区群。</div>')
+        + (lockedGrps.length ? `<div class="grp-div">🔒 待解锁城区群（结识该区成员自动入群）</div>${lockedGrps.map(renderLockedGrp).join('')}` : '');
     } else if (UI.smsTab === 'mom') {
       const meName = (window.zmUser ? window.zmUser() : '我') || '我';
       const cfg = window.zmSmsCfg ? window.zmSmsCfg() : { source: 'follow', model: '' };
       const apiTag = cfg.source === 'follow' ? '跟随主API' : (cfg.model ? `副API·${cfg.model}` : '独立副API');
+      const knownCnt = Object.keys(st.角色 || {}).filter(n => st.角色[n].已认识).length;
       const posts = (mom.posts || []).filter(p => {
         if (UI.momFilt === 'mine') return !!p.isMe;
         if (UI.momFilt === 'known') return !p.isMe && st.角色[p.author] && st.角色[p.author].已认识;
-        return true;
+        return !!p.isMe || (st.角色[p.author] && st.角色[p.author].已认识);
       });
       const composeHtml = UI.momCompose ? `<div class="mom-compose">
-        <textarea id="momText" placeholder="分享此刻的东京见闻、约会心情或日常…发布后好友们会自动来点赞评论"></textarea>
+        <textarea id="momText" placeholder="分享此刻的东京见闻、约会心情或日常…发布后已结识的好友们会自动来点赞评论"></textarea>
         <input id="momLoc" placeholder="📍 定位（留空默认：${esc(st.地点 || '东京2077')}）">
         <input id="momPhoto" placeholder="📷 配图画面文字描述（选填，例如：雨夜落地窗外的浮空神州霓虹）">
         <div class="ops" style="display:flex;gap:6px">
@@ -1267,7 +1280,7 @@ PHONE_UI_JS = r"""
           <div class="mom-ops">
             <button class="btn sub sm ${liked ? 'liked' : ''}" data-mlike="${esc(p.id)}">${liked ? '❤️ 已赞' : '🤍 赞'}${lkNames.length ? ' ' + lkNames.length : ''}</button>
             <button class="btn sub sm" data-mcmt="${esc(p.id)}">💬 评论${cmts.length ? ' ' + cmts.length : ''}</button>
-            ${!isMe && c ? `<button class="btn sub sm" data-mchat="${esc(p.author)}">✉️ 私聊</button>` : ''}
+            ${!isMe && c && c.已认识 ? `<button class="btn sub sm" data-mchat="${esc(p.author)}">✉️ 私聊</button>` : ''}
           </div>
           ${boxShow ? `<div class="mom-box">
             ${lkNames.length ? `<div class="mom-likes">❤️ ${esc(lkNames.join('、'))}</div>` : ''}
@@ -1283,33 +1296,44 @@ PHONE_UI_JS = r"""
             <button class="btn main sm" id="momCmtSend" data-mpid="${esc(p.id)}" ${isBusy ? 'disabled' : ''}>发送</button>
           </div>` : ''}
         </div>`;
-      }).join('') : `<div class="empty">${UI.momFilt === 'all' ? '朋友圈还是空的～点上方「✨ 刷新3条动态」看看东京少女们今天发了什么，或点「✍️ 发朋友圈」晒一条！' : '该筛选下暂无动态'}</div>`;
+      }).join('') : `<div class="empty">${UI.momFilt === 'mine' ? '你还没有发过朋友圈，点上方「✍️ 发朋友圈」晒一条！' : (knownCnt ? '好友圈还是空的～点上方「✨ 刷新好友动态」看看已结识的她今天发了什么！' : '暂无已结识好友，在剧情中结识她后即可互刷朋友圈。')}</div>`;
 
       body = `<div class="mom-bar">
-        <button class="btn main sm" id="momRefBtn" style="flex:1.4" ${mom.busyRefresh ? 'disabled' : ''}>${mom.busyRefresh ? '⏳ 刷新动态中…' : '✨ 刷新3条动态'}</button>
+        <button class="btn main sm" id="momRefBtn" style="flex:1.4" ${mom.busyRefresh ? 'disabled' : ''}>${mom.busyRefresh ? '⏳ 刷新动态中…' : '✨ 刷新好友动态'}</button>
         <button class="btn sub sm" id="momNewBtn" style="flex:1">${UI.momCompose ? '✕ 收起编辑' : '✍️ 发朋友圈'}</button>
       </div>
       <div class="chips" style="align-items:center;margin-bottom:8px">
-        ${[['all', '✨ 全部'], ['known', '💛 已结识'], ['mine', '📝 我的']].map(([k, l]) => `<button class="chip ${UI.momFilt === k ? 'on' : ''}" data-mfilt="${k}" style="min-height:28px;font-size:12px;padding:2px 10px">${l}</button>`).join('')}
+        ${[['all', '✨ 好友圈'], ['known', '💛 仅看她们'], ['mine', '📝 我的']].map(([k, l]) => `<button class="chip ${UI.momFilt === k ? 'on' : ''}" data-mfilt="${k}" style="min-height:28px;font-size:12px;padding:2px 10px">${l}</button>`).join('')}
         <button class="btn sub sm" id="momApiBtn" style="margin-left:auto;min-height:26px;font-size:11px;padding:0 8px">⚙️ ${esc(apiTag)}</button>
       </div>
       ${composeHtml}${cardsHtml}`;
     } else {
       const ppl = Object.keys(st.角色).filter(n => {
+        const hasHist = !!(sms.threads[n] && sms.threads[n].length);
+        if (!st.角色[n].已认识 && !hasHist) return false;
         const d = E.CHAR_MAP[n] || {};
         if (UI.smsQ) return n.includes(UI.smsQ) || (d.series || '').includes(UI.smsQ);
-        return st.角色[n].已认识 || (sms.threads[n] && sms.threads[n].length);
-      }).sort((a, b) => (sms.unread[b] || 0) - (sms.unread[a] || 0) || st.角色[b].好感 - st.角色[a].好感);
-      body = `<div class="searchbar"><input id="smsQ" value="${esc(UI.smsQ)}" placeholder="🔍 搜索全${rosterCount}名角色发私聊…"><button class="btn main sm" id="smsRandBtn">✨ 来信</button></div>`
+        return true;
+      }).sort((a, b) => {
+        const ua = sms.unread[a] || 0, ub = sms.unread[b] || 0;
+        if (ub !== ua) return ub - ua;
+        const la = (sms.threads[a] || []).slice(-1)[0], lb = (sms.threads[b] || []).slice(-1)[0];
+        const sa = (la && la.seq) || 0, sb = (lb && lb.seq) || 0;
+        if (sb !== sa) return sb - sa;
+        return (st.角色[b].好感 || 0) - (st.角色[a].好感 || 0);
+      });
+      body = `<div class="searchbar"><input id="smsQ" value="${esc(UI.smsQ)}" placeholder="🔍 搜索已结识好友…"><button class="btn main sm" id="smsRandBtn">✨ 来信</button></div>`
         + (ppl.length ? ppl.map(n => {
           const c = st.角色[n] || {}, last = (sms.threads[n] || []).slice(-1)[0], un = sms.unread[n] || 0;
           const dmM = (sms.memos && sms.memos[n]) || {};
           const pinTag = dmM.pin ? '📌 ' : (dmM.text ? '📝 ' : '');
-          return `<div class="th" data-chat="${esc(n)}">${avHtml(n)}<div class="tx"><b>${pinTag}${esc(n)} <small style="font-weight:400;color:#b48a9b">${esc(c.阶位)}</small></b>
-            <div>${last ? esc((last.from === 'me' ? '我: ' : '') + last.text) : '点击开启加密私聊'}</div></div>${un ? `<span class="bd">${un}</span>` : `<small style="color:#ff5f8f;font-weight:700">♥${c.好感}</small>`}</div>`;
-        }).join('') : '<div class="empty">暂无私聊记录，可在上方搜索角色发起私聊。</div>');
+          const shortT = last && last.t ? String(last.t).split(/\s+/).slice(-1)[0] : '';
+          return `<div class="th" data-chat="${esc(n)}">${avHtml(n)}<div class="tx"><b>${pinTag}${esc(n)} <small style="font-weight:400;color:#b48a9b">${esc(c.关系 || '')}</small></b>
+            <div>${last ? esc((last.from === 'me' ? '我: ' : '') + last.text) : '已结识 · 点击发起加密私聊'}</div></div>
+            <div class="dm-r">${shortT ? `<span class="dm-t">${esc(shortT)}</span>` : ''}${un ? `<span class="bd">${un}</span>` : `<span class="dm-t">${last ? '已读' : '在线'}</span>`}</div></div>`;
+        }).join('') : '<div class="empty">暂无已结识好友。请先在剧情中相遇，或去「👥 她们 → 🗺️ 寻访」查看各区偶遇线索。</div>');
     }
-    page('💬 聊天', '私聊 · 城区群聊 · 朋友圈', tabs + body, { right: '<button class="icon-btn" id="goSmsSet" title="AI接口设置">⚙️</button>' });
+    page('💬 聊天', '仅限已结识好友 · 群聊 · 朋友圈', tabs + body, { right: '<button class="icon-btn" id="goSmsSet" title="AI接口设置">⚙️</button>' });
     document.getElementById('goSmsSet').onclick = () => { UI.setBack = 'sms'; UI.view = 'smsset'; render(); };
     $v.querySelectorAll('[data-smst]').forEach(b => b.onclick = () => {
       UI.smsTab = b.dataset.smst;
@@ -1317,17 +1341,21 @@ PHONE_UI_JS = r"""
       render();
     });
     const sq = document.getElementById('smsQ'); if (sq) sq.oninput = e => { UI.smsQ = e.target.value.trim(); render(); const i = document.getElementById('smsQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
-    const sr = document.getElementById('smsRandBtn'); if (sr) sr.onclick = async () => { toast('📡 正在接通随机私聊…'); const r = await window.zmSmsAuto(); if (!r.ok) toast(r.err || '失败'); };
+    const sr = document.getElementById('smsRandBtn'); if (sr) sr.onclick = async () => { toast('📡 正在接通好友来信…'); const r = await window.zmSmsAuto(); if (!r.ok) toast(r.err || '暂无已结识好友'); };
     $v.querySelectorAll('[data-chat]').forEach(el => el.onclick = () => { UI.chatWith = el.dataset.chat; window.zmSmsRead(UI.chatWith); UI.view = 'chat'; render(); });
     $v.querySelectorAll('[data-gid]').forEach(el => el.onclick = () => { UI.grpWith = el.dataset.gid; if (window.zmGrpRead) window.zmGrpRead(UI.grpWith); UI.view = 'grp'; render(); });
+    $v.querySelectorAll('[data-glock]').forEach(el => el.onclick = () => {
+      const g = E.GROUPS_DEF.find(x => x.id === el.dataset.glock);
+      toast(`🔒 尚未结识「${g ? g.name : '该城区'}」成员，去「她们 → 🗺️ 寻访」偶遇该区角色后自动入群`);
+    });
 
     // 朋友圈事件绑定
     const mr = document.getElementById('momRefBtn');
     if (mr) mr.onclick = async () => {
       if (UI.momFilt === 'mine') UI.momFilt = 'all';
-      toast('🌸 正在用 AI 刷新朋友圈动态…');
-      const r = await window.zmMomRefresh(UI.momFilt === 'known' ? 'known' : 'mix');
-      if (r && r.ok) toast(`🌸 刷出 ${r.count} 条新动态！`);
+      toast('🌸 正在用 AI 刷新已结识好友的朋友圈…');
+      const r = await window.zmMomRefresh('known');
+      if (r && r.ok) toast(`🌸 刷出 ${r.count} 条好友新动态！`);
       else toast('⚠️ 刷新失败：' + ((r && r.err) || '请检查 AI 接口设置'));
       render();
     };
@@ -1342,9 +1370,9 @@ PHONE_UI_JS = r"""
       const loc = (document.getElementById('momLoc').value || '').trim();
       const photo = (document.getElementById('momPhoto').value || '').trim();
       UI.momCompose = false;
-      toast('🚀 动态已发布，正在等好友们来围观…');
+      toast('🚀 动态已发布，正在等已结识的好友们来围观…');
       const r = await window.zmMomPost(txt, loc, photo);
-      if (r && r.ok) toast('🌸 好友们已点赞并留言！');
+      if (r && r.ok) toast(r.noFriends ? '📝 动态已发布（结识好友后她们就会来点赞留言啦）' : '🌸 好友们已点赞并留言！');
       else toast('动态已保存，但 AI 评论暂未返回：' + ((r && r.err) || ''));
       render();
     };
@@ -1535,23 +1563,25 @@ PHONE_UI_JS = r"""
   function grpThreadView(st) {
     const g = E.GROUPS_DEF.find(x => x.id === UI.grpWith);
     if (!g) { UI.view = 'sms'; return render(); }
+    const knownMems = g.members.filter(n => st.角色[n] && st.角色[n].已认识);
+    if (!knownMems.length) {
+      UI.view = 'sms'; UI.smsTab = 'grp';
+      toast(`🔒 需先结识「${g.name}」至少 1 位成员后才能进入群聊`);
+      return render();
+    }
     const list = (window.zmGrpData().msgs[g.id] || []);
     const mInfo = typeof window.zmMemoInfo === 'function' ? window.zmMemoInfo('grp', g.id) : { text: '', archived: 0, pending: list.length, every: 20, pin: false, busy: false, updatedAt: '' };
     const fmtAt = s => esc(s).replace(/([@＠][^\s@＠，,。！？!?:：；;、()（）]{1,14})/g, '<span class="at-tag">$1</span>');
     const msgs = list.map(m => m.from === 'me'
       ? `<div class="smrow me"><div class="bb me tail">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div></div>`
       : `<div class="gm"><span class="g-av-hit" data-gdm="${esc(m.from)}" title="点击私聊 ${esc(m.from)}">${avHtml(m.from)}</span><div><div class="gn"><span class="gn-nm" data-gdm="${esc(m.from)}" title="点击私聊">${esc(m.from)}</span><button class="gn-at" type="button" data-gat="${esc(m.from)}" title="在群里 @ 她">@</button></div><div class="bb her">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div></div></div>`
-    ).join('') || `<div class="empty">点击右上角「✨ 刷群聊」看看 ${esc(g.name)} 大家正在聊什么！<br><small>小提示：点头像可直达私聊，点 @ 可在群里点名她回话</small></div>`;
-    const sortedMems = g.members.slice().sort((a, b) => {
-      const ca = st.角色[a] || {}, cb = st.角色[b] || {};
-      if (!!cb.已认识 !== !!ca.已认识) return cb.已认识 ? 1 : -1;
-      return (cb.好感 || 0) - (ca.好感 || 0);
-    });
+    ).join('') || `<div class="empty">点击右上角「✨ 刷群聊」看看 ${esc(g.name)} 里已结识的她们正在聊什么！<br><small>当前群内熟人：${esc(knownMems.join('、'))}</small></div>`;
+    const sortedMems = knownMems.slice().sort((a, b) => ((st.角色[b] && st.角色[b].好感) || 0) - ((st.角色[a] && st.角色[a].好感) || 0));
     const atTray = UI.grpAtOpen ? `<div class="at-tray">
-      <div class="at-tray-h"><span>选择要 @ 的群成员（被 @ 者本轮必回话）</span><button class="linkbtn" id="gAtClose" type="button" style="margin:0;padding:0 4px;font-size:11px">收起</button></div>
+      <div class="at-tray-h"><span>选择要 @ 的群内熟人（被 @ 者本轮必回话）</span><button class="linkbtn" id="gAtClose" type="button" style="margin:0;padding:0 4px;font-size:11px">收起</button></div>
       <div class="chips">${sortedMems.map(nm => {
         const c = st.角色[nm] || {};
-        return `<button class="chip" type="button" data-gat="${esc(nm)}">@${esc(nm)}${c.已认识 ? ` ♥${c.好感}` : ''}</button>`;
+        return `<button class="chip" type="button" data-gat="${esc(nm)}">@${esc(nm)} ♥${c.好感 || 0}</button>`;
       }).join('')}</div>
     </div>` : '';
     const memoPanel = UI.grpMemoOpen ? renderMemoPanel('g', mInfo, g.name) : '';
@@ -1559,11 +1589,11 @@ PHONE_UI_JS = r"""
     const body = `${memoPanel}<div class="msgs" id="gBox">${msgs}</div>
       ${atTray}
       <div class="sendrow">
-        <button class="btn sub sm ${UI.grpAtOpen ? 'on' : ''}" id="gAtBtn" type="button" title="@ 群成员">@</button>
-        <input id="gInp" value="${esc(UI.grpDraft || '')}" placeholder="在地方频道发言（点 @ 可点名成员）…">
+        <button class="btn sub sm ${UI.grpAtOpen ? 'on' : ''}" id="gAtBtn" type="button" title="@ 群内熟人">@</button>
+        <input id="gInp" value="${esc(UI.grpDraft || '')}" placeholder="在地方频道发言（点 @ 可点名熟人）…">
         <button class="btn main sm" id="gSend">发送</button>
       </div>`;
-    page(esc(g.name), `${g.members.length} 名成员 · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpMemoOpen = false; UI.grpDraft = ''; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<div class="bar-acts"><button class="${gMemoCls}" id="gMemoBtn" type="button" title="群聊记忆摘要与正文同步">${mInfo.busy ? '⏳' : (mInfo.pin ? '📌' : '📝')}</button><button class="btn main sm" id="gGen">✨ 刷群聊</button></div>` });
+    page(esc(g.name), `群内已识 ${knownMems.length} 人（本区共 ${g.members.length} 人） · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpMemoOpen = false; UI.grpDraft = ''; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<div class="bar-acts"><button class="${gMemoCls}" id="gMemoBtn" type="button" title="群聊记忆摘要与正文同步">${mInfo.busy ? '⏳' : (mInfo.pin ? '📌' : '📝')}</button><button class="btn main sm" id="gGen">✨ 刷群聊</button></div>` });
     const gb = document.getElementById('gBox'); if (gb) gb.scrollTop = gb.scrollHeight;
     const gmBtn = document.getElementById('gMemoBtn');
     if (gmBtn) gmBtn.onclick = () => { UI.grpMemoOpen = !UI.grpMemoOpen; render(); };
@@ -1600,6 +1630,7 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-gdm]').forEach(el => el.onclick = () => {
       const nm = el.dataset.gdm;
       if (!nm) return;
+      if (!(st.角色[nm] && st.角色[nm].已认识)) return toast(`🔒 尚未结识 ${nm}，请先在剧情中相遇`);
       UI.grpAtOpen = false;
       UI.grpDraft = '';
       UI.chatWith = nm;
@@ -1618,43 +1649,156 @@ PHONE_UI_JS = r"""
     };
   }
 
-  /* ==================== 5. 👥 她们 & 人物详细档案 ==================== */
+  /* ==================== 5. 👥 她们（立绘羁绊卡片墙 & 养成档案） ==================== */
+  function charAreaInfo(n, c) {
+    for (const a of (E.MAP_DEF || [])) {
+      if ((a.subs || []).some(s => (s.chars || []).includes(n))) return a;
+    }
+    const loc = String((c && c.位置) || '');
+    for (const a of (E.MAP_DEF || [])) {
+      if (loc && (loc.includes(a.name.slice(0, 2)) || (a.id === 'port' && loc.includes('港区')))) return a;
+    }
+    return (E.MAP_DEF || [])[0] || { id: 'academy', name: '东京', icon: '📍' };
+  }
+
   function herView(st) {
     const names = Object.keys(st.角色);
-    const maxJ = names.reduce((a, n) => Math.max(a, +(st.角色[n].醋意 || 0)), 0);
+    const knownCnt = names.filter(n => st.角色[n].已认识).length;
+    const gateCnt = names.filter(n => st.角色[n].已认识 && E.pendingGate(st, n)).length;
     const attCnt = names.filter(n => st.角色[n].学伴).length;
+    const jCnt = names.filter(n => (st.角色[n].醋意 || 0) > 0).length;
+    const maxJ = names.reduce((a, n) => Math.max(a, +(st.角色[n].醋意 || 0)), 0);
+    const isExplore = UI.herFilt === 'explore' || UI.herFilt === 'all';
+    const q = UI.herQ || '';
+
     const list = names.filter(n => {
       const c = st.角色[n], d = E.CHAR_MAP[n] || {};
-      if (UI.herQ && !n.includes(UI.herQ) && !(d.series || '').includes(UI.herQ)) return false;
-      if (UI.herFilt === 'known') return c.已认识;
+      if (q && !n.includes(q) && !(d.series || '').includes(q) && !(c.位置 || '').includes(q) && !(c.阶位 || '').includes(q)) return false;
+      if (UI.herFilt === 'known') return !!c.已认识;
+      if (UI.herFilt === 'gate') return !!c.已认识 && !!E.pendingGate(st, n);
       if (UI.herFilt === 'att') return !!c.学伴;
       if (UI.herFilt === 'j') return (c.醋意 || 0) > 0;
+      if (isExplore && UI.herArea && UI.herArea !== 'all') {
+        return charAreaInfo(n, c).id === UI.herArea;
+      }
       return true;
-    }).sort((a, b) => st.角色[b].好感 - st.角色[a].好感);
+    }).sort((a, b) => {
+      const ca = st.角色[a], cb = st.角色[b];
+      if (isExplore && !!cb.已认识 !== !!ca.已认识) return cb.已认识 ? 1 : -1;
+      const ga = ca.已认识 && E.pendingGate(st, a) ? 1 : 0;
+      const gb = cb.已认识 && E.pendingGate(st, b) ? 1 : 0;
+      if (gb !== ga) return gb - ga;
+      if ((cb.好感 || 0) !== (ca.好感 || 0)) return (cb.好感 || 0) - (ca.好感 || 0);
+      return (cb.醋意 || 0) - (ca.醋意 || 0);
+    });
 
-    const rows = list.map(n => {
-      const c = st.角色[n], pg = E.pendingGate(st, n);
-      return `<div class="pp" data-girl="${esc(n)}">${avHtml(n)}
-        <div class="tx"><div class="nm">${esc(n)}</div>
-          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}</span>${pg ? `<span class="dg">💌可突破${pg.at}</span>` : ''}${c.醋意 ? `<span class="dg">${'★'.repeat(c.醋意)}</span>` : ''}${c.学伴 ? '<span>📚学伴</span>' : ''}${c.签证 ? '<span>🛸签证</span>' : ''}</div>
+    const dash = `<div class="bond-dash">
+      <button class="bd-kpi ${UI.herFilt === 'known' ? 'on' : ''}" data-hf="known"><b>${knownCnt}<small style="font-size:10px;font-weight:600">/${rosterCount}</small></b><span>💞 已结识</span></button>
+      <button class="bd-kpi ${UI.herFilt === 'gate' ? 'on' : ''} ${gateCnt ? 'hot' : ''}" data-hf="gate"><b>${gateCnt}</b><span>💌 待突破</span></button>
+      <button class="bd-kpi ${UI.herFilt === 'att' ? 'on' : ''}" data-hf="att"><b>${attCnt}/5</b><span>📚 专属学伴</span></button>
+      <button class="bd-kpi ${UI.herFilt === 'j' ? 'on' : ''} ${maxJ >= 3 ? 'hot' : ''}" data-hf="j"><b>${jCnt}</b><span>⚡ 吃醋中</span></button>
+    </div>`;
+
+    const areaChips = isExplore ? `<div class="her-areas">
+      <button class="chip ${UI.herArea === 'all' ? 'on' : ''}" data-ha="all">🗺️ 全部城区</button>
+      ${(E.MAP_DEF || []).map(a => `<button class="chip ${UI.herArea === a.id ? 'on' : ''}" data-ha="${esc(a.id)}">${a.icon} ${esc(a.name.replace(/联合|东京总部|与鸣神大社|与联合研究所|东京湾重樱/, ''))}</button>`).join('')}
+    </div>` : '';
+
+    const cards = list.map(n => {
+      const c = st.角色[n], d = E.CHAR_MAP[n] || {};
+      const known = !!c.已认识;
+      const pg = known ? E.pendingGate(st, n) : null;
+      const area = charAreaInfo(n, c);
+      const shortLoc = String(c.位置 || area.name).split('·')[0];
+      const pic = characterImgTag(n, true) || `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:#fff;background:${d.color || '#ff8fb1'}">${esc(n[0] || '?')}</div>`;
+      if (!known) {
+        return `<div class="hcard locked" data-girl="${esc(n)}">
+          <div class="hcard-pic">${pic}<div class="hcard-scrim"></div>
+            <div class="hcard-top"><span class="hcard-pill lock">🔒 未结识</span><span class="hcard-pill">${esc(c.阶位 || '')}</span></div>
+            <div class="hcard-ov"><div class="hcard-nm">${esc(n)}</div><div class="hcard-sub">${esc(d.series || '综漫')} · ${esc(c.关系 || '')}</div></div>
+          </div>
+          <div class="hcard-ft"><div class="hcard-clue"><span>${area.icon} ${esc(shortLoc)}</span><b>偶遇线索 ›</b></div></div>
+        </div>`;
+      }
+      const flags = [];
+      if (c.学伴) flags.push('<span>📚学伴</span>');
+      if (c.签证 && c.阶位 !== '纯血天朝') flags.push('<span>🛸签证</span>');
+      if (c.醋意) flags.push(`<span class="jea">⚡${'★'.repeat(c.醋意)}</span>`);
+      return `<div class="hcard ${pg ? 'hot-gate' : ''}" data-girl="${esc(n)}">
+        <div class="hcard-pic">${pic}<div class="hcard-scrim"></div>
+          <div class="hcard-top">
+            <span class="hcard-pill">防线${esc(c.阶段)}</span>
+            <span class="hcard-pill ${pg ? 'gate' : 'fav'}">${pg ? `💌破${pg.at}` : `♥ ${c.好感}`}</span>
+          </div>
+          <div class="hcard-ov">
+            ${flags.length ? `<div class="hcard-flags">${flags.join('')}</div>` : ''}
+            <div class="hcard-nm">${esc(n)}</div>
+            <div class="hcard-sub">${esc(c.阶位)} · ${esc(d.series || '')}</div>
+          </div>
+        </div>
+        <div class="hcard-ft">
+          <div class="hcard-fmeta"><span>${area.icon} ${esc(shortLoc)}</span><span>${esc(E.STAGE_LABEL[c.阶段] || '')}</span></div>
           <div class="gauge"><i style="width:${Math.min(100, c.好感)}%"></i></div>
         </div>
-        <div class="fv">${c.好感}<small>好感</small></div><i class="go">›</i></div>`;
+      </div>`;
     }).join('');
 
-    const body = `<div class="dgl ${maxJ >= 4 ? 'danger-hot' : ''}"><span>⚡ 醋意修罗场</span><div class="gauge d"><i style="width:${maxJ * 20}%"></i></div><b>${maxJ >= 4 ? '暗流汹涌' : maxJ >= 2 ? '略有吃醋' : '风平浪静'}</b></div>
-      <div class="searchbar"><input id="herQ" value="${esc(UI.herQ)}" placeholder="🔍 搜索${rosterCount}位角色…"></div>
-      <div class="fbar">${[['known', '已结识'], ['all', `全${rosterCount}人`], ['att', `📚 专属学伴(${attCnt})`], ['j', '⚡ 吃醋中']].map(([k, l]) => `<button class="fchip ${UI.herFilt === k ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}</div>
-      ${rows || '<div class="empty">暂无符合条件的角色</div>'}`;
-    page('👥 她们', '点击查看完整档案、羁绊与赠礼', body);
+    const emptyTxt = UI.herFilt === 'known'
+      ? '暂无符合条件的已结识角色，可切换到「🗺️ 全' + rosterCount + '人寻访」查看各城区偶遇线索。'
+      : (UI.herFilt === 'gate' ? '当前没有待突破里程碑的角色（好感满 25/50/75/100 时会出现在这里）。' : '暂无符合条件的角色');
+
+    const body = `${dash}
+      <div class="dgl ${maxJ >= 4 ? 'danger-hot' : ''}"><span>⚡ 醋意修罗场</span><div class="gauge d"><i style="width:${maxJ * 20}%"></i></div><b>${maxJ >= 4 ? '暗流汹涌' : maxJ >= 2 ? '略有吃醋' : '风平浪静'}</b></div>
+      <div class="searchbar"><input id="herQ" value="${esc(UI.herQ)}" placeholder="${isExplore ? `🔍 搜索全${rosterCount}位角色/出处/地点…` : '🔍 搜索已结识角色…'}"></div>
+      <div class="fbar">${[
+        ['known', `💞 已结识(${knownCnt})`],
+        ['gate', `💌 待突破(${gateCnt})`],
+        ['att', `📚 学伴(${attCnt})`],
+        ['j', `⚡ 吃醋(${jCnt})`],
+        ['explore', `🗺️ 全${rosterCount}人寻访`]
+      ].map(([k, l]) => `<button class="fchip ${(UI.herFilt === k || (k === 'explore' && UI.herFilt === 'all')) ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}</div>
+      ${areaChips}
+      ${cards ? `<div class="her-grid">${cards}</div>` : `<div class="empty">${emptyTxt}</div>`}`;
+    page('👥 她们', '立绘羁绊墙 · 里程碑养成 · 城区寻访', body);
 
     const hq = document.getElementById('herQ'); if (hq) hq.oninput = e => { UI.herQ = e.target.value.trim(); render(); const i = document.getElementById('herQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
     $v.querySelectorAll('[data-hf]').forEach(b => b.onclick = () => { UI.herFilt = b.dataset.hf; render(); });
+    $v.querySelectorAll('[data-ha]').forEach(b => b.onclick = () => { UI.herArea = b.dataset.ha; render(); });
     $v.querySelectorAll('[data-girl]').forEach(el => el.onclick = () => { UI.girl = el.dataset.girl; UI.gOpen = ''; UI.view = 'girl'; render(); });
   }
 
   function girlView(st) {
     const n = UI.girl, c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { series: '综漫', role: '', voice: '' };
+    const known = !!c.已认识;
+    const area = charAreaInfo(n, c);
+    const portThumb = `<div class="gh-port">${characterImgTag(n, true) || `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#fff;background:${d.color || '#ff8fb1'}">${esc(n[0] || '?')}</div>`}</div>`;
+
+    if (!known) {
+      const body = `<div class="gh locked">${portThumb}
+          <div class="tx"><div class="nm">${esc(n)} <span class="tag">${esc(d.series)}</span></div>
+            <div class="meta"><span class="tag">🔒 尚未结识</span><span>${esc(c.阶位)}</span><span>${esc(c.关系)}</span></div>
+            <div class="note" style="margin:6px 0 0">${area.icon} 常驻：<b>${esc(c.位置 || area.name)}</b></div>
+          </div>
+        </div>
+        <div class="gact">
+          <button class="btn main" id="gaMeet">🗺️ 前往「${esc(area.name)}」偶遇她</button>
+        </div>
+        <div class="gsec"><h4>🔒 结识后解锁完整羁绊</h4>
+          <div class="note" style="margin:0">尚未与 <b>${esc(n)}</b> 正式结识，暂时无法隔空私聊、送礼、解锁好感里程碑或委任专属学伴。点击上方前往该城区偶遇，在正文相遇后即自动点亮立绘档案并开放全部互动！</div>
+        </div>
+        <div class="gsec"><h4>📖 人物传闻与线索</h4>
+          <div class="ln"><b>常驻地点：</b>${esc(c.位置 || area.name)}</div>
+          <div class="ln"><b>身份阶位：</b>${esc(c.关系)} · ${esc(c.阶位)}</div>
+          <div class="ln"><b>外界印象：</b>${esc(d.voice)}</div>
+        </div>`;
+      page(esc(n), `🔒 未结识 · ${esc(c.位置 || area.name)}`, body, { back: () => { UI.view = UI.nav; render(); } });
+      document.getElementById('gaMeet').onclick = () => {
+        const msg = `【🗺️ 寻访偶遇 · ${n}】\n目的地：${c.位置 || area.name}\n寻访对象：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}）\n性格印象：${d.voice}\n剧情方向：我今日动身前往「${c.位置 || area.name}」一带漫步巡访，机缘巧合下与 ${n} 初次相遇。请自然细腻地写出两人初见的氛围、她的第一反应与对纯血天朝来客的印象。\n（若两人正式搭话结识，请在正文末尾 <状态更新> 中写“认识+：${n}”，并更新当前地点。）`;
+        askSheet(msg, `🗺️ 前往偶遇 ${n}`);
+      };
+      return;
+    }
+
     const okLv = lvOk(st, c.需求等级 || 1);
     const pg = E.pendingGate(st, n);
     const brkCnt = c.突破 || 0;
@@ -1716,7 +1860,7 @@ PHONE_UI_JS = r"""
         </div>
         <div class="note" style="margin:6px 0 0">学伴需已结识且破25（防线②，上限${ATT_MAX}人）；浮空神州签证需 Lv4 且破75（防线④）。点击触发专属正文剧情，由 AI 在 &lt;状态更新&gt; 中生效。</div>`;
 
-    const body = `<div class="gh">${avHtml(n)}
+    const body = `<div class="gh">${portThumb}
         <div class="tx"><div class="nm">${esc(n)} <span class="tag">${esc(d.series)}</span></div>
           <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}·${esc(E.STAGE_LABEL[c.阶段] || '')}</span>${c.学伴 ? '<span class="tag">📚 专属学伴</span>' : ''}${c.签证 && !isCel ? '<span class="tag">🛸 神州签证</span>' : ''}${c.醋意 ? `<span class="dg">醋意${'★'.repeat(c.醋意)}</span>` : ''}</div>
           <div class="gauge"><i style="width:${Math.min(100, c.好感)}%"></i></div>

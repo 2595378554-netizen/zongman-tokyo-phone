@@ -1077,7 +1077,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.1';
+  const ZM_VER = '3.9.2';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -1984,6 +1984,10 @@ HOST_JS = r"""
 
   async function smsReply(name, text) {
     const st = curState(), c = st.角色[name] || {};
+    const hasHist = !!((smsData().threads[name] || []).length);
+    if (!c.已认识 && !hasHist) {
+      return { ok: false, err: `尚未结识 ${name}，请先在正文剧情中相遇` };
+    }
     const def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '按角色原设回复' };
     if (text) smsSave(d => { (d.threads[name] = d.threads[name] || []).push({ from: 'me', text, t: `${st.日期} ${st.时刻}`, seq: ++d.seq }); d.unread[name] = 0; });
     smsSave(d => { d.pending = name; d.failed = ''; });
@@ -2180,6 +2184,9 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
     const known = Object.keys(st.角色).filter(n => st.角色[n].已认识);
     if (!known.length) return { ok: false, err: '暂无已结识角色' };
     let name = targetName;
+    if (name && !(st.角色[name] && st.角色[name].已认识) && !((smsData().threads[name] || []).length)) {
+      return { ok: false, err: `尚未结识 ${name}，请先在正文剧情中相遇` };
+    }
     if (!name) {
       const sd = smsData();
       const sorted = known.slice().sort((a, b) => (st.角色[b].好感 || 0) - (st.角色[a].好感 || 0));
@@ -2233,17 +2240,22 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
     }
   }
 
+  function grpKnownMembers(st, g) {
+    const members = Array.isArray(g && g.members) ? g.members : [];
+    return members.filter(n => st && st.角色 && st.角色[n] && st.角色[n].已认识);
+  }
+
   function extractGrpMentions(st, g, text) {
     const src = String(text || '');
     if (!src || !src.includes('@') && !src.includes('＠')) return [];
     const hit = [];
-    const members = Array.isArray(g && g.members) ? g.members : [];
-    // 1. 直接匹配 @群成员全名（按长度降序避免前缀误匹配）
+    const members = grpKnownMembers(st, g);
+    // 1. 直接匹配 @已结识群成员全名（按长度降序避免前缀误匹配）
     const byLen = members.slice().sort((a, b) => b.length - a.length);
     for (const nm of byLen) {
       if ((src.includes('@' + nm) || src.includes('＠' + nm)) && !hit.includes(nm)) hit.push(nm);
     }
-    // 2. 匹配 @别名 / @简称
+    // 2. 匹配 @别名 / @简称（仅限已结识成员）
     const re = /[@＠]([^\s@＠，,。！？!?:：；;、()（）]{1,14})/g;
     let m;
     while ((m = re.exec(src)) !== null) {
@@ -2260,6 +2272,10 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
     const g = ZM_ENGINE.GROUPS_DEF.find(x => x.id === gid);
     if (!g) return { ok: false };
     const st = curState();
+    const allKnownMem = grpKnownMembers(st, g);
+    if (!allKnownMem.length) {
+      return { ok: false, err: `尚未结识「${g.name}」的任何成员，请先在剧情中相遇解锁该城区群` };
+    }
     if (userPost) {
       grpSave(d => {
         const sq = ++d.seq;
@@ -2278,9 +2294,8 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
       const mentioned = extractGrpMentions(st, g, userPost);
       const pool = [];
       mentioned.forEach(n => { if (pool.length < 4 && !pool.includes(n)) pool.push(n); });
-      const knownMem = g.members.filter(n => !pool.includes(n) && st.角色[n] && st.角色[n].已认识).sort(() => Math.random() - 0.5);
-      const restMem = g.members.filter(n => !pool.includes(n) && !(st.角色[n] && st.角色[n].已认识)).sort(() => Math.random() - 0.5);
-      knownMem.concat(restMem).forEach(n => { if (pool.length < 4 && !pool.includes(n)) pool.push(n); });
+      const knownMem = allKnownMem.filter(n => !pool.includes(n)).sort(() => Math.random() - 0.5);
+      knownMem.forEach(n => { if (pool.length < 4 && !pool.includes(n)) pool.push(n); });
       const wb = await loadWorldbookEntries();
       const wbBg = wbWorldBg(wb);
       const memInfo = pool.map(n => {
@@ -2482,24 +2497,13 @@ ${memInfo}
     const all = Object.keys(st.角色 || {});
     const recent = new Set((momData().posts || []).slice(0, 6).map(p => p.author));
     const known = all.filter(n => st.角色[n].已认识);
+    if (!known.length) return [];
     const chosen = [];
-    const addFrom = (pool, maxN) => {
-      const fresh = momShuffle(pool.filter(n => !chosen.includes(n) && !recent.has(n)));
-      const rest = momShuffle(pool.filter(n => !chosen.includes(n) && recent.has(n)));
-      fresh.concat(rest).slice(0, maxN).forEach(n => { if (chosen.length < count && !chosen.includes(n)) chosen.push(n); });
-    };
-    if (scope === 'known' && known.length) {
-      addFrom(known, count);
-    } else {
-      if (known.length) addFrom(known, Math.min(2, known.length));
-      const plc = String(st.地点 || '');
-      const localPool = all.filter(n => {
-        const pos = String((st.角色[n] && st.角色[n].位置) || '');
-        return plc && pos && (plc.includes(pos.split('·')[0]) || pos.includes(plc.split('·')[0]));
-      });
-      if (chosen.length < count && localPool.length) addFrom(localPool, 1);
-      if (chosen.length < count) addFrom(all, count - chosen.length);
-    }
+    const fresh = momShuffle(known.filter(n => !recent.has(n)));
+    const rest = momShuffle(known.filter(n => recent.has(n)));
+    fresh.concat(rest).slice(0, Math.min(count, known.length)).forEach(n => {
+      if (!chosen.includes(n)) chosen.push(n);
+    });
     return chosen;
   }
   function momCastBrief(st, names, wbEntries) {
@@ -2522,24 +2526,26 @@ ${memInfo}
     if (momBusy.refresh) return { ok: false, err: '正在刷新朋友圈，请稍候…' };
     const st = curState();
     const wantCnt = opts.count || 3;
-    const authors = momPickAuthors(st, scope || 'mix', wantCnt);
-    if (!authors.length) return { ok: false, err: '暂无可发动态的角色' };
+    const knownList = Object.keys(st.角色 || {}).filter(n => st.角色[n].已认识);
+    const knownSet = new Set(knownList);
+    const authors = momPickAuthors(st, 'known', wantCnt);
+    if (!authors.length) return { ok: false, err: '暂无已结识好友，请先在剧情中相遇后再刷朋友圈' };
     momBusy.refresh = true; refreshPhone();
     try {
       const wb = await loadWorldbookEntries();
       const wbBg = wbWorldBg(wb);
       const story = recentStoryCtx();
       const snap = buildStorySnapshot(st);
-      const sys = `你是「综漫东京2077 · 龙脉纪元」手机朋友圈动态引擎。请为下方指定的 ${authors.length} 位角色各生成 1 条生动贴人设的朋友圈动态。${wbBg ? `\n【世界观完整背景】\n${wbBg}\n` : ''}
+      const sys = `你是「综漫东京2077 · 龙脉纪元」手机朋友圈动态引擎。请为下方指定的 ${authors.length} 位已结识好友各生成 1 条生动贴人设的朋友圈动态。${wbBg ? `\n【世界观完整背景】\n${wbBg}\n` : ''}
 指定发动态的角色：
 ${momCastBrief(st, authors, wb)}
 
 要求：
 1. 每条动态严格对应上面 1 位角色，口吻高度还原原著性格与 2077 综漫东京世界观（浮空神州、天枢联合学园、星汉不夜城、鸣神大社、赛博霓虹、星海慕强与龙脉生态等）；
-2. 已与{{user}}结识且好感较高者，可自然流露暗戳戳的想念、炫耀或微醋；若近期主线剧情与角色有关可自然呼应；尚未结识者则展现其鲜活日常、高冷吐槽或名媛/校园/神社生活；
-3. 每条配 1 句有画面感的配图文字描述（photo，10~28字）、定位（loc）、2~5位围观点赞的综漫角色（likes）、1~2条同作品或同城区熟人的趣味互评（comments）；
+2. 根据她与{{user}}当前的好感、防线与近期主线剧情自然流露日常、分享或暗戳戳的想念/微醋；
+3. 每条配 1 句有画面感的配图文字描述（photo，10~28字）、定位（loc），以及仅限共同好友圈内的点赞（likes）与 0~2 条趣味互评（comments）；共同已结识好友仅限：${knownList.join('、')}（严禁编造或引入未结识角色）；
 4. 只输出严格 JSON 数组，不要任何多余文字：
-[{"author":"角色名","text":"25~90字朋友圈正文","photo":"配图画面简述","loc":"东京2077地标","likes":["点赞角色1","点赞角色2"],"comments":[{"who":"评论角色名","text":"8~32字评论"}]}]`;
+[{"author":"角色名","text":"25~90字朋友圈正文","photo":"配图画面简述","loc":"东京2077地标","likes":["点赞角色1"],"comments":[{"who":"评论角色名","text":"8~32字评论"}]}]`;
       const ctx = `【当前状态】\n${snap}${story ? '\n\n【近期正文剧情参考】\n' + story : ''}`;
       const raw = await callAI(sys, ctx, `按顺序输出恰好 ${authors.length} 条朋友圈的JSON数组：`, { expectJson: 'array' });
       const arr = parseJsonLoose(raw, 'array');
@@ -2551,18 +2557,18 @@ ${momCastBrief(st, authors, wb)}
           const text = momClean(x && (x.text || x.content), 220);
           if (!text) return;
           const au = momCanonWho(st, x && x.author) || authors[idx];
-          const author = au === '__ME__' ? authors[idx] : au;
+          const author = (au && au !== '__ME__' && knownSet.has(au)) ? au : authors[idx];
           const cObj = st.角色[author] || {};
           const likes = [];
           (Array.isArray(x && x.likes) ? x.likes : []).forEach(lk => {
             const nm = momCanonWho(st, lk);
-            if (nm && nm !== '__ME__' && nm !== author && !likes.includes(nm)) likes.push(nm);
+            if (nm && nm !== '__ME__' && nm !== author && knownSet.has(nm) && !likes.includes(nm)) likes.push(nm);
           });
           const comments = [];
           (Array.isArray(x && x.comments) ? x.comments : []).slice(0, 3).forEach(cm => {
             const who = momCanonWho(st, cm && (cm.who || cm.name));
             const ct = momClean(cm && (cm.text || cm.content), 90);
-            if (who && who !== '__ME__' && ct) comments.push({ who, isMe: false, text: ct, replyTo: '' });
+            if (who && who !== '__ME__' && knownSet.has(who) && ct) comments.push({ who, isMe: false, text: ct, replyTo: '' });
           });
           const post = {
             id: 'm' + (++d.seq),
@@ -2619,22 +2625,21 @@ ${momCastBrief(st, authors, wb)}
     try {
       const all = Object.keys(st.角色 || {});
       const known = all.filter(n => st.角色[n].已认识).sort((a, b) => ((st.角色[b].好感 || 0) + (st.角色[b].醋意 || 0) * 15) - ((st.角色[a].好感 || 0) + (st.角色[a].醋意 || 0) * 15));
-      const cands = known.slice(0, 4);
-      if (cands.length < 6) {
-        momShuffle(all.filter(n => !cands.includes(n))).slice(0, 6 - cands.length).forEach(n => cands.push(n));
-      }
+      const knownSet = new Set(known);
+      const cands = known.slice(0, 6);
+      if (!cands.length) return { ok: true, id: pid, noFriends: true };
       const wb = await loadWorldbookEntries();
       const wbBg = wbWorldBg(wb);
       const story = recentStoryCtx();
       const snap = buildStorySnapshot(st);
-      const sys = `你是「综漫东京2077」朋友圈互动引擎。{{user}}（纯血天朝真龙序列精英）刚发了一条朋友圈动态，请从下列候选角色里选出 2~5 人点赞、2~4 人留言互动：${wbBg ? `\n【世界观完整背景】\n${wbBg}\n` : ''}
+      const sys = `你是「综漫东京2077」朋友圈互动引擎。{{user}}（纯血天朝真龙序列精英）刚发了一条朋友圈动态，请仅从下列已结识好友里选出 1~${Math.min(5, cands.length)} 人点赞、1~${Math.min(4, cands.length)} 人留言互动（严禁引入列表之外的未结识角色）：${wbBg ? `\n【世界观完整背景】\n${wbBg}\n` : ''}
 ${momCastBrief(st, cands, wb)}
 
 要求：
-1. 已结识且高好感/有醋意者，留言可更亲昵、撒娇或暗暗争风吃醋；未结识者以刷到纯血天朝贵公子的敬畏、好奇或矜持口吻评论；
+1. 严格按各角色与{{user}}当前的好感、防线与醋意互动（高好感/有醋意者可更亲昵、撒娇或暗暗争风吃醋，初识者保持得体礼貌或好奇）；
 2. 评论自然口语化（8~40字），贴合各角色原著性格与近期剧情；
 3. 只输出严格 JSON 对象：
-{"likes":["角色1","角色2"],"comments":[{"who":"角色名","text":"评论内容"}]}`;
+{"likes":["角色1"],"comments":[{"who":"角色名","text":"评论内容"}]}`;
       const ctx = `【当前状态】\n${snap}${story ? '\n\n【近期正文剧情】\n' + story : ''}\n\n定位：${loc || st.地点}\n{{user}}的动态：${cleanText}${photo ? '\n[配图] ' + photo : ''}`;
       const raw = await callAI(sys, ctx, '输出点赞与评论的JSON对象：', { expectJson: 'object' });
       const obj = parseJsonLoose(raw, 'object');
@@ -2645,12 +2650,12 @@ ${momCastBrief(st, cands, wb)}
         if (!p) return;
         (Array.isArray(it.likes) ? it.likes : []).forEach(lk => {
           const nm = momCanonWho(st, lk);
-          if (nm && nm !== '__ME__' && !p.likes.includes(nm)) p.likes.push(nm);
+          if (nm && nm !== '__ME__' && knownSet.has(nm) && !p.likes.includes(nm)) p.likes.push(nm);
         });
         (Array.isArray(it.comments) ? it.comments : []).slice(0, 4).forEach(cm => {
           const who = momCanonWho(st, cm && (cm.who || cm.name));
           const ct = momClean(cm && (cm.text || cm.content), 90);
-          if (who && who !== '__ME__' && ct) p.comments.push({ who, isMe: false, text: ct, replyTo: '' });
+          if (who && who !== '__ME__' && knownSet.has(who) && ct) p.comments.push({ who, isMe: false, text: ct, replyTo: '' });
         });
       });
       later();
@@ -2684,8 +2689,9 @@ ${momCastBrief(st, cands, wb)}
         if (!c.isMe && c.who && !responders.includes(c.who) && responders.length < 3) responders.push(c.who);
       });
       if (!responders.length) {
-        momPickAuthors(st, 'mix', 2).forEach(n => responders.push(n));
+        momPickAuthors(st, 'known', 2).forEach(n => responders.push(n));
       }
+      if (!responders.length) return { ok: true, noReply: true };
       const wb = await loadWorldbookEntries();
       const wbBg = wbWorldBg(wb);
       const story = recentStoryCtx();
@@ -3134,7 +3140,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   }
 
   function pickAutoGroup(st) {
-    const groups = ZM_ENGINE.GROUPS_DEF || [];
+    const groups = (ZM_ENGINE.GROUPS_DEF || []).filter(g => grpKnownMembers(st, g).length > 0);
     if (!groups.length) return null;
     const plc = String(st.地点 || '');
     const hit = groups.find(g => plc && (plc.includes(g.name.slice(0, 2)) || (g.desc && g.desc.includes(plc.split('·')[0]))));
@@ -3166,10 +3172,11 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
     const st = curState(msgs);
     const known = Object.keys(st.角色 || {}).filter(n => st.角色[n].已认识);
+    const unlockedGroups = (ZM_ENGINE.GROUPS_DEF || []).filter(g => grpKnownMembers(st, g).length > 0);
     const cands = [];
     if (cfg.autoDm !== false && known.length) cands.push({ k: 'dm', w: 40 });
-    if (cfg.autoMom !== false) cands.push({ k: 'mom', w: 35 });
-    if (cfg.autoGrp !== false && (ZM_ENGINE.GROUPS_DEF || []).length) cands.push({ k: 'grp', w: 25 });
+    if (cfg.autoMom !== false && known.length) cands.push({ k: 'mom', w: 35 });
+    if (cfg.autoGrp !== false && unlockedGroups.length) cands.push({ k: 'grp', w: 25 });
     if (!cands.length) return { ok: false, skipped: 'no_channel' };
 
     const totalW = cands.reduce((a, x) => a + x.w, 0);
@@ -3187,7 +3194,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
         const target = missed.length && Math.random() < 0.6 ? missed[Math.floor(Math.random() * missed.length)] : '';
         res = await smsAuto(target, { bg: true });
       }
-      else if (pick === 'mom') res = await momRefresh('mix', { bg: true, count: 2 });
+      else if (pick === 'mom') res = await momRefresh('known', { bg: true, count: 2 });
       else {
         const g = pickAutoGroup(st);
         res = g ? await grpGenerate(g.id, '', { bg: true }) : { ok: false };
