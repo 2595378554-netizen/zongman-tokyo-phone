@@ -102,10 +102,15 @@ const BjRules = (() => {
     if(hands.some(p=>p.doubled && p.profit>0)) highlights.push("加倍获胜");
     if(hands.length===2 && hands.every(p=>p.profit>0)) highlights.push("分牌两手全胜");
     if(s.streak>=3 && net>0) highlights.push("拿下 "+s.streak+" 连胜");
+    if(net<0 && !h.fold){
+      if(dealer.natural) highlights.push("被庄家天生 21 点压制");
+      if(hands.some(p=>p.points>21)) highlights.push("贪牌爆牌");
+      if(hands.some(p=>p.doubled && p.profit<0)) highlights.push("加倍翻车");
+    }
     const reshuffled=s.shoe.length<65;
     if(reshuffled) s.shoe=shoe();
     const result={round:s.round,dealerName:s.dealerName,dealerPoints:dealer.points,hands,insuranceNet,
-      net,bonus,cashDelta,blackCard,streak:s.streak,reshuffled,highlights};
+      net,bonus,cashDelta,blackCard,streak:s.streak,reshuffled,highlights,fold:h.fold||""};
     h.phase="end";
     s.records.unshift(result);
     s.records.length=Math.min(s.records.length,30);
@@ -395,13 +400,13 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
     if($("name").textContent!==state.dealerName){
       $("name").textContent=state.dealerName;
       $("portrait").classList.remove("img-fail");
-      $("portrait").innerHTML=portrait(state.dealerName);
+      $("portrait").innerHTML=fx.avatar(options,state.dealerName);
     }
     drawDealer(h,flip);
     drawHands(h);
     let message,detail,actions;
     if(!h){
-      $("quick").innerHTML=fx.dealers.map(n=>`<button class="dealer-chip" data-dealer="${escape(n)}" aria-pressed="${n===state.dealerName}">${portrait(n)}${escape(n)}</button>`).join("");
+      $("quick").innerHTML=fx.quickDealers(options,state.dealerName).map(n=>`<button class="dealer-chip" data-dealer="${escape(n)}" aria-pressed="${n===state.dealerName}">${fx.avatar(options,n)}${escape(n)}</button>`).join("");
       $("chips").innerHTML=stakes.map(n=>`<button class="chip" data-stake="${n}" aria-label="${money(n)}" aria-pressed="${n===state.stake}" ${R.enough(wallet,n)?"":"disabled"}>${n}</button>`).join("");
       message=canDeal?"选择筹码":"余额不足";
       detail="天生 21 点赔 3 比 2 · 五小龙赔 2 倍 · 庄家软 17 停牌";
@@ -443,12 +448,14 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
   function restore(saved){
     if(modal.open) modal.close();
     state=saved || R.initial();
+    if(!state.handState) state.dealerName=fx.resolveDealer(options,saved?.dealerName || "");
     render();
     schedule(true);
     if(!state.handState) speak("welcome");
   }
   function selectDealer(name){
     if(state.dealerName===name) return;
+    if(!fx.isNpc(name) && !fx.rosterOf(options).some(c=>c.name===name && c.available)) return;
     state.dealerName=name;
     if(journal.write(state)){render();speak("welcome");}
   }
@@ -500,7 +507,7 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
         <p>首两张可加倍，只补一张。点值相同可分牌一次，两手各押同额，分出的手可加倍。分 A 每手只补一张。分牌后 21 点算普通牌。</p>
         <p>庄家明牌 A 时可花半注买保险。庄家天生时保险净赢两倍，否则损失保险金。未分牌、未买保险的首两张可投降，损失半注。认输则放弃全部已押筹码。</p>
         <p>本局筹码在结算时统一记账，亏损以钱包余额为限。黑卡只记胜负。净赢增加连胜，净输清零，和局保留。从第 3 连胜起，净赢另加 20% 彩金，向上取整到 ¥10。</p>
-        <p>净赢且有天生 21 点、五小龙、加倍获胜、分牌全胜或至少三连胜时，可以兑现牌桌彩头。</p></div>`;
+        <p>同行或同区空闲的已结识角色可直接担任荷官，跨区需好感≥20且空闲（好感≥50或学伴可抽空赴约），随时也可由翡翠沙龙驻场荷官发牌。有熟悉的角色担任荷官时，每局结算无论胜负、认输或平局均可写入剧情。</p></div>`;
     }else if(kind==="history"){
       title="最近 30 局";
       body=state.records.length?state.records.map(item=>
@@ -522,7 +529,9 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
       if(!r.blackCard && r.cashDelta!==r.net+r.bonus) body+="<p>已按钱包余额封顶</p>";
       body+="<p>当前钱包 "+money(balance())+"</p>";
       if(r.reshuffled) body+="<p>余牌不足 65 张，已洗入新靴。</p>";
-      if(r.net>0 && r.highlights.length) body+='<button class="story" data-action="story">🎲 兑现牌桌彩头（写入剧情）</button>';
+      const outcome=r.net>0?"win":r.net<0?"lose":"push";
+      if(!fx.isNpc(r.dealerName)) body+=`<button class="story" data-action="story">${fx.storyLabel(outcome)}</button>`;
+      else body+='<p class="story-hint">邀请熟悉的角色担任荷官即可在结算时触发牌桌彩头剧情</p>';
       actions=button("close","回看牌桌")+button("lobby","换筹码")+button("deal","再来一把",true,!R.enough(balance(),state.stake));
     }
     modal.innerHTML='<h2 id="heading">'+title+'</h2>'+body+'<div class="buttons">'+actions+'</div>';
@@ -543,11 +552,22 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
     if(["rules","history","quit","surrender","result"].includes(action)){show(action);return;}
     if(action==="story"){
       const r=state.records[0];
-      if(r.net>0 && r.highlights.length) fx.story(options,"21 点",[r.dealerName],r.highlights,r.blackCard?r.net:r.cashDelta,!!r.blackCard);
+      if(r && !fx.isNpc(r.dealerName)){
+        const outcome=r.net>0?"win":r.net<0?"lose":"push";
+        const summary="庄家 "+Number(r.dealerPoints)+" 点，我打出 "+r.hands.map(p=>Number(p.points)+"点（"+p.title+"）").join(" / ");
+        fx.story(options,{
+          game:"21 点", names:[r.dealerName], outcome, summary,
+          highlights:r.highlights || [],
+          cash:r.blackCard?r.net:r.cashDelta,
+          blackCard:!!r.blackCard,
+          folded:r.fold || ""
+        });
+      }
       return;
     }
     if(action==="lobby" && state.handState?.phase==="end"){
       state.handState=null;
+      state.dealerName=fx.resolveDealer(options,state.dealerName);
       if(journal.write(state)){render();speak("welcome");}
       return;
     }
@@ -570,7 +590,10 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
     },
     resume(){
       paused=false;
-      if(!journal.refresh() && state.handState?.phase!=="dealer") render();
+      if(!journal.refresh() && state.handState?.phase!=="dealer"){
+        if(!state.handState) state.dealerName=fx.resolveDealer(options,state.dealerName);
+        render();
+      }
       root.querySelector(".flip")?.getAnimations?.().forEach(animation=>{
         if(animation.playState==="paused") animation.play();
       });

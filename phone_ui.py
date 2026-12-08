@@ -2174,12 +2174,126 @@ PHONE_UI_JS = r"""
   /* 🎰 娱乐城 & 鸣神大社抽签（斗地主/21点独立牌桌 + 4款带完整物理/动效小游戏，兼容 no-anim 极简模式） */
   const salonBets = [100, 300, 1000, 3000];
   let ddzTable = null, bjTable = null;
+  function salonAreaOf(loc) {
+    const s = String(loc || '');
+    if (!s) return '';
+    const house = (E.HOUSES_DEF || []).find(h => h.id === s);
+    const t = house ? house.district : s;
+    if (/学园|校园|研讨会|学生会|三一|高中部/.test(t)) return '天枢联合学园';
+    if (/星汉|不夜城|沙龙|歌剧院|大剧院|秋叶原|绯月|暗巷/.test(t)) return '星汉不夜城';
+    if (/镇抚司|对空六课|六分街|治安局|云岿山/.test(t)) return '镇抚司';
+    if (/灵山|鸣神|神社|圣域|白鹭|静竹/.test(t)) return '灵山圣域';
+    if (/港区|重樱|东京湾|海港|军港|督察馆|天守/.test(t)) return '港区';
+    if (/罗德岛|研究所|实验室|制药/.test(t)) return '罗德岛';
+    if (/天朝特区|群玉阁|月海亭|瑝珑|令尹/.test(t)) return '天朝特区';
+    return t.split(/[·\/]/)[0];
+  }
+  function salonSlotBucket(moment) {
+    const b = E.slotBucket ? E.slotBucket(moment) : '';
+    if (b) return b;
+    const m = String(moment || '').match(/(\d{1,2})\s*[:：]/);
+    if (!m) return '下午';
+    const h = Number(m[1]);
+    if (h < 6 || h >= 23) return '深夜';
+    if (h < 12) return '上午';
+    if (h < 14) return '中午';
+    if (h < 17) return '下午';
+    if (h < 19) return '傍晚';
+    return '晚上';
+  }
+  function salonBusyForArea(area, bucket) {
+    const map = {
+      天枢联合学园: { 上午: '上午课程中', 深夜: '深夜宵禁休息' },
+      星汉不夜城: { 上午: '上午补觉休整' },
+      镇抚司: { 上午: '上午执勤巡检', 下午: '下午处理公干' },
+      天朝特区: { 上午: '上午处理政务', 下午: '下午公务会议', 深夜: '深夜休息中' },
+      港区: { 上午: '上午港区巡防', 深夜: '深夜歇息中' },
+      罗德岛: { 上午: '上午实验排班', 下午: '下午科研值守' },
+      灵山圣域: { 上午: '上午晨课修行', 深夜: '深夜清修休息' }
+    };
+    return (map[area] && map[area][bucket]) || '';
+  }
+  function salonContext() {
+    const st = window.zmState();
+    const ch = cheatD();
+    const place = st.地点 || '天枢联合学园·天朝国际部';
+    const moment = st.时刻 || '下午 15:30';
+    return {
+      place,
+      area: salonAreaOf(place),
+      moment,
+      bucket: salonSlotBucket(moment),
+      companions: Array.isArray(st.同行) ? st.同行.slice() : [],
+      bypass: !!ch.unlockAll
+    };
+  }
   function salonRoster() {
-    const chars = window.zmState().角色;
-    return Object.values(E.CHARS).map(c => ({
-      name: c.name, series: c.series, location: c.loc, voice: c.voice,
-      known: !!chars[c.name]?.已认识, favor: Number(chars[c.name]?.好感 || 0)
-    }));
+    const st = window.zmState();
+    const ctx = salonContext();
+    const chars = st.角色 || {};
+    const compSet = new Set(ctx.companions);
+    const today = st.calendarDate || '';
+    const busySched = new Set();
+    (st.日程 || []).forEach(x => {
+      if (!x || x.done || !x.who) return;
+      if (today && x.day !== today) return;
+      const xb = E.slotBucket ? E.slotBucket(x.slot) : '';
+      if (xb && ctx.bucket && xb !== ctx.bucket) return;
+      if (x.place && salonAreaOf(x.place) === ctx.area) return;
+      busySched.add(x.who);
+    });
+    return Object.values(E.CHARS).map(c => {
+      const cs = chars[c.name] || {};
+      const location = cs.位置 || c.loc || '';
+      const area = salonAreaOf(location);
+      const known = !!cs.已认识;
+      const favor = Number(cs.好感 || 0);
+      const attendant = !!cs.学伴;
+      const companion = compSet.has(c.name);
+      const sameArea = !!ctx.area && area === ctx.area;
+      const busyReason = busySched.has(c.name) ? '另有日程安排' : salonBusyForArea(area, ctx.bucket);
+      let available = false, mode = 'locked', badge = '未结识', reason = '尚未结识，请先在剧情中相遇', priority = 90;
+      if (companion) {
+        available = true; mode = 'companion'; badge = '同行中'; reason = '正在你身边同行'; priority = 0;
+      } else if (known && sameArea) {
+        if (!busyReason) {
+          available = true; mode = 'nearby'; badge = '同区空闲'; reason = '就在附近且空闲'; priority = 10;
+        } else if (favor >= 50 || attendant) {
+          available = true; mode = 'sneak'; badge = attendant ? '学伴抽空' : '抽空赴约'; reason = '为你从' + busyReason + '抽空赶来'; priority = 15;
+        } else if (ctx.bypass) {
+          available = true; mode = 'cheat'; badge = '金手指放行'; reason = '金手指已放行'; priority = 35;
+        } else {
+          badge = '忙碌'; reason = busyReason + '（好感≥50或学伴可抽空）'; priority = 60;
+        }
+      } else if (known) {
+        if (attendant) {
+          available = true; mode = busyReason ? 'sneak' : 'invite'; badge = busyReason ? '学伴抽空' : '学伴随约';
+          reason = busyReason ? ('专属学伴为你从' + busyReason + '抽空赶来') : '专属学伴随时可约'; priority = 20;
+        } else if (favor >= 50) {
+          available = true; mode = busyReason ? 'sneak' : 'invite'; badge = busyReason ? '抽空赴约' : '跨区邀约';
+          reason = busyReason ? ('为你从' + busyReason + '抽空赶来') : '可电话约来同桌'; priority = 22;
+        } else if (favor >= 20) {
+          if (!busyReason) {
+            available = true; mode = 'invite'; badge = '跨区邀约'; reason = '已结识且空闲，可电话约来'; priority = 25;
+          } else if (ctx.bypass) {
+            available = true; mode = 'cheat'; badge = '金手指放行'; reason = '金手指已放行'; priority = 35;
+          } else {
+            badge = '忙碌'; reason = busyReason + '（好感≥50可抽空）'; priority = 65;
+          }
+        } else if (ctx.bypass) {
+          available = true; mode = 'cheat'; badge = '金手指放行'; reason = '金手指已放行'; priority = 35;
+        } else {
+          badge = '好感不足'; reason = '跨区邀约需好感≥20（当前' + favor + '）'; priority = 70;
+        }
+      } else if (ctx.bypass) {
+        available = true; mode = 'cheat'; badge = '金手指放行'; reason = '金手指已放行'; priority = 40;
+      }
+      return {
+        name: c.name, series: c.series, location, area, voice: c.voice,
+        known, favor, attendant, companion, sameArea, busyReason,
+        available, mode, badge, reason, priority
+      };
+    });
   }
   function openTable(mount, key, save) {
     const host = document.createElement('div');
@@ -2192,6 +2306,7 @@ PHONE_UI_JS = r"""
       load: () => extV()[key] || '',
       save,
       roster: salonRoster,
+      context: salonContext,
       storyTrigger: (text, title) => askSheet(text, title),
       back: () => { UI.view = 'sg'; render(); }
     });

@@ -194,13 +194,19 @@ const DdzRules = (() => {
     return (g.bid||1)*multipliers(g).reduce((sum,n)=>sum+n,0);
   }
   function highlights(g,stake){
-    if(!(g.delta>0)) return [];
-    const wonAmount=g.blackCard ? g.delta*stake : g.cash;
+    if(!g.delta) return [];
+    const absAmt=Math.abs(g.blackCard ? g.delta*stake : g.cash);
     const best=Math.max(...multipliers(g));
     const result=[];
-    if(g.spring) result.push("打出了"+g.spring);
-    if(best>=4) result.push("单家倍率达到 "+best+" 倍");
-    if(wonAmount>=6*stake) result.push("赢到至少六倍底注");
+    if(g.delta>0){
+      if(g.spring) result.push("打出了"+g.spring);
+      if(best>=4) result.push("单家倍率冲到 "+best+" 倍");
+      if(absAmt>=6*stake) result.push("大赢至少六倍底注");
+    }else{
+      if(g.spring) result.push("惨遭对手打出"+g.spring);
+      if(best>=4) result.push("被拉到 "+best+" 倍高倍局");
+      if(absAmt>=6*stake) result.push("一口气输掉至少六倍底注");
+    }
     return result;
   }
   function finish(g,names){
@@ -575,7 +581,7 @@ function mountDdz(host,options){
       if(seat.dataset.name!==names[i]){
         seat.dataset.name=names[i];
         seat.classList.remove("img-fail");
-        seat.innerHTML=portrait(names[i])+'<span class="speech" hidden id="speech'+i+'"></span><strong>'+escape(names[i])+'</strong><div class="seat-info"></div>';
+        seat.innerHTML=fx.avatar(options,names[i])+'<span class="speech" hidden id="speech'+i+'"></span><strong>'+escape(names[i])+'</strong><div class="seat-info"></div>';
       }
       seat.classList.toggle("active",!!game && game.phase!=="end" && game.turn===i);
       seat.classList.toggle("urgent",!!game && [1,2].includes(game.hands[i].length));
@@ -607,12 +613,18 @@ function mountDdz(host,options){
   }
   function lobby(){
     const wallet=balance();
-    $("stats").textContent="第 "+round+" 局 · 钱包 "+money(wallet);
-    $("presets").innerHTML=fx.rooms.map(([name,left,right],i)=>
-      '<button class="tool '+(left===names[2] && right===names[1]?"chosen":"")+'" data-do="room'+i+'">'+name+'</button>').join("");
+    const ctx=options.context ? options.context() : null;
+    $("stats").textContent="第 "+round+" 局 · 钱包 "+money(wallet)+(ctx?.area?" · "+ctx.area:"");
+    const roomBtns=fx.rooms.map((_,i)=>{
+      const st=fx.roomStatus(options,i);
+      const chosen=st.names[0]===names[2] && st.names[1]===names[1];
+      const tip=st.ok ? st.names.join("、") : st.blocked.map(x=>x.name+"："+x.reason).join("；");
+      return '<button class="tool '+(chosen?"chosen":"")+'" data-do="room'+i+'" '+(st.ok?"":"disabled")+' title="'+escape(tip)+'">'+(st.ok?"":"🔒 ")+escape(st.title)+'</button>';
+    }).join("");
+    $("presets").innerHTML='<button class="tool" data-do="rec">✨ 推荐在场</button>'+roomBtns;
     $("message").textContent="选择每分金额";
     $("detail").textContent=wallet==="∞"?"无限黑卡场只记胜负":wallet<stakes[0]?"余额不足，至少需要 "+money(stakes[0]) :
-      "每家分别计算个人倍数。炸弹、春天和反春会让全桌翻倍。\n收起手机可续局。";
+      "每家分别计算个人倍数。炸弹、春天和反春会让全桌翻倍。\n点「更换牌友」可邀约同行、同区空闲或高好感角色。";
     $("actions").innerHTML=stakes.map(n=>button("stake"+n,money(n),n===stake?"chosen":"",wallet!=="∞" && wallet<n)).join("")+
       button("deal","发牌 · "+money(stake)+" / 分","primary",wallet!=="∞" && wallet<stake);
   }
@@ -675,10 +687,16 @@ function mountDdz(host,options){
     selected.clear();
     round=state?.round || 1;
     stake=stakes.includes(state?.stake)?state.stake:stakes[0];
-    names=state?.names || state?.game?.names || R.defaultNames.slice();
+    game=state?.game ? R.migrate(state.game) : null;
+    if(game){
+      names=state?.names || state?.game?.names || R.defaultNames.slice();
+    }else{
+      const savedPair=state?.names ? [state.names[2],state.names[1]] : null;
+      const [left,right]=fx.resolvePair(options,savedPair);
+      names=["你",right,left];
+    }
     autoPass=!!state?.autoPass;
     $("auto").checked=autoPass;
-    game=state?.game ? R.migrate(state.game) : null;
     refresh();
   }
   function persist(delta=0){
@@ -761,7 +779,8 @@ function mountDdz(host,options){
         <p>地主先出，跟牌须同型、等长且更大。两家不出就重新领牌。任一农民先出完，两名农民同赢。地主赢且农民都没出过牌为春天，农民赢且地主只出过一次为反春。</p>
         <p>大王 ＞ 小王 ＞ 2 ＞ A … ＞ 3。顺子至少五张，连对至少三对，飞机至少两组三张，连续牌最高到 A。三张和飞机可带单或对，四张可带两单或两对。炸弹压普通牌，王炸最大。</p>
         <p>点选或滑选，双击可直接打出合法选牌。「提示」轮换出法。记牌器显示扣除自己手牌和已出牌后的张数。</p>
-        <p>认输按当时倍数结算，未选倍数按 1，叫分中按一份计。最多扣到余额为零，黑卡只记胜负。净赢且单家倍率达 4、春天或反春、或赢够六倍底注，可在结算页兑现彩头。</p>`;
+        <p>认输按当时倍数结算，未选倍数按 1，叫分中按一份计。最多扣到余额为零，黑卡只记胜负。同行或同区空闲的已结识角色可直接入座，跨区需好感≥20且空闲（好感≥50或学伴可抽空赴约），缺人可补沙龙常客。</p>
+        <p>只要有熟悉的角色同桌，每局结算无论胜负或认输，均可把这局彩头写入剧情。</p>`;
     }else if(kind==="history"){
       title="第 "+round+" 局 · 牌局记录";
       body=game.history.length?"<ol>"+game.history.map(t=>"<li>"+escape(t)+"</li>").join("")+"</ol>":"刚发好牌，等待叫分。";
@@ -777,7 +796,9 @@ function mountDdz(host,options){
       body=`<p>${escape(game.last)}</p><div class="total">${game.blackCard?"黑卡场":signed(game.cash)}</div>
         <p>叫分 ${Number(game.bid)||1} · 对家结算倍数 ${R.multipliers(game).map(n=>"×"+n).join("、")}</p>
         <p>本局 ${Number(game.delta)} 分 × ${money(stake)}${capped?"（按余额扣款）":""} · 钱包 ${money(balance())}</p>${quotes}`;
-      if(R.highlights(game,stake).length) body+='<button class="story" data-do="story">🎲 兑现牌桌彩头（写入剧情）</button>';
+      const outcome=game.delta>0?"win":"lose";
+      if(names.slice(1).some(n=>!fx.isNpc(n))) body+=`<button class="story" data-do="story">${fx.storyLabel(outcome)}</button>`;
+      else body+='<p class="story-hint">邀请熟悉的角色同桌即可在结算时触发牌桌彩头剧情</p>';
       actions=button("close","回看牌桌")+button("next","再来一局","primary");
     }
     modal.innerHTML='<h2 id="heading">'+title+'</h2>'+body+'<div class="actions">'+actions+'</div>';
@@ -801,7 +822,12 @@ function mountDdz(host,options){
     if(modal.open) modal.close();
     if(!game){
       if(action==="change") fx.pick(root,options,[names[2],names[1]],changeSeats);
-      if(action.startsWith("room")) changeSeats(fx.rooms[Number(action.slice(4))].slice(1));
+      if(action==="rec") changeSeats(fx.recommendPair(options));
+      if(action.startsWith("room")){
+        const st=fx.roomStatus(options,Number(action.slice(4)));
+        if(st.ok) changeSeats(st.names);
+        else $("detail").textContent=st.blocked.map(x=>x.name+"："+x.reason).join("；");
+      }
       if(action.startsWith("stake")){
         stake=Number(action.slice(5));
         persist();render();fx.sound("chip");
@@ -810,14 +836,30 @@ function mountDdz(host,options){
       return;
     }
     if(game.phase==="end"){
-      if(action==="story" && R.highlights(game,stake).length)
-        fx.story(options,"斗地主",names.slice(1),R.highlights(game,stake),game.blackCard?game.delta*stake:game.cash,!!game.blackCard);
-      if(action==="next"){round++;game=null;selected.clear();if(persist()) refresh();}
+      if(action==="story" && names.slice(1).some(n=>!fx.isNpc(n))){
+        const outcome=game.delta>0?"win":"lose";
+        const summary=game.forfeited ? (game.landlord<0 ? "牌局还在叫分阶段" : game.landlord===0 ? "我坐庄当地主" : "我做农民对阵地主"+names[game.landlord]) :
+          (game.landlord===0 ? "我坐庄当地主" : "我做农民对阵地主"+names[game.landlord])+(game.delta>0?"拿下了胜利":"落败收场");
+        fx.story(options,{
+          game:"斗地主", names:names.slice(1), outcome, summary,
+          highlights:R.highlights(game,stake),
+          cash:game.blackCard?game.delta*stake:game.cash,
+          blackCard:!!game.blackCard,
+          folded:game.forfeited?"forfeit":""
+        });
+      }
+      if(action==="next"){
+        round++;game=null;selected.clear();
+        const [left,right]=fx.resolvePair(options,[names[2],names[1]]);
+        names=["你",right,left];
+        if(persist()) refresh();
+      }
       return;
     }
     if(action==="forfeit"){
       game.delta=-R.units(game);
       if(game.phase==="bid") game.landlord=-1;
+      game.forfeited=true;
       game.phase="end";
       R.note(game,"你选择了认输");
       commitAction();
@@ -900,7 +942,11 @@ function mountDdz(host,options){
       paused=false;
       if(!journal.refresh()){
         if(game) $("balance").textContent=money(balance());
-        else lobby();
+        else {
+          const [left,right]=fx.resolvePair(options,[names[2],names[1]]);
+          names=["你",right,left];
+          render();
+        }
       }
       if(!modal.open) clock.resume();
     }
