@@ -442,11 +442,10 @@ const ZM_ENGINE = (function () {
     st.等级 = levelOf(st.经验);
     st.称号 = LV_NAME[st.等级 - 1] || LV_NAME[4];
     st.下一级 = LV_XP[st.等级] || 0;
+    if (why) log.push(`✨ 经验 +${amt}（${why}）`);
     if (st.等级 > oldLv) {
       st.刚升级 = st.等级;
       log.push(`👑 龙脉权限晋升！Lv${oldLv} → Lv${st.等级}（${st.称号}）`);
-    } else if (why) {
-      log.push(`✨ 经验 +${amt}（${why}）`);
     }
   }
 
@@ -455,18 +454,20 @@ const ZM_ENGINE = (function () {
     const old = +st.钱包 || 0;
     st.钱包 = Math.max(0, old + delta);
     if (st.钱包 !== old) {
-      st.收支.push({ d: delta, why: why || (delta > 0 ? '收入' : '支出') });
+      const paid = st.钱包 - old;
+      st.收支.push({ d: paid, why: why || (paid > 0 ? '收入' : '支出') });
       if (st.收支.length > 60) st.收支 = st.收支.slice(-60);
-      if (log) log.push(`💰 ${delta > 0 ? '+' : ''}¥${delta.toLocaleString()}${why ? '（' + why + '）' : ''}`);
+      if (log) log.push(`💰 ${paid > 0 ? '+' : '−'}¥${Math.abs(paid).toLocaleString('en-US')}${why ? '（' + why + '）' : ''} · 余额 ¥${st.钱包.toLocaleString('en-US')}`);
     }
   }
 
-  function removeItem(list, item) {
+  function removeItem(list, item, log, label) {
     const b = baseName(item);
     let i = list.indexOf(item);
     if (i < 0) i = list.findIndex(x => baseName(x) === b || x.includes(b));
-    if (i >= 0) { list.splice(i, 1); return true; }
-    return false;
+    if (i < 0) return;
+    const [removed] = list.splice(i, 1);
+    log.push(`移除${label} · ${removed}`);
   }
 
   function applyFavDelta(st, n, c, rawDelta, exempt, log) {
@@ -474,7 +475,7 @@ const ZM_ENGINE = (function () {
     if (!rawDelta) return;
     if (rawDelta < 0) {
       c.好感 = Math.max(0, old + rawDelta);
-      if (c.好感 !== old) log.push(`${n} 好感 ${old}→${c.好感}`);
+      if (c.好感 !== old) log.push(`${n} · 好感 ${c.好感 - old}（${old} → ${c.好感}）`);
       return;
     }
     let delta = rawDelta;
@@ -487,10 +488,10 @@ const ZM_ENGINE = (function () {
     }
     const gCap = gateCapOf(st, c);
     const next = Math.min(gCap, old + delta);
-    const hitGate = !st.无视卡点 && (c.突破 || 0) < 3 && (old + delta >= gCap) && next === gCap;
+    const hitGate = !st.无视卡点 && (c.突破 || 0) < GATES.length && next === gCap;
     c.好感 = Math.max(0, Math.min(100, next));
     if (c.好感 !== old) {
-      log.push(`${n} 好感 ${old}→${c.好感}${hitGate ? `（💌达${gCap}瓶颈，待触发突破）` : hitDaily ? `（🔒今日达+${st.好感上限}上限）` : ''}`);
+      log.push(`${n} · 好感 +${c.好感 - old}（${old} → ${c.好感}）${hitGate ? ' · 待突破' : hitDaily ? ' · 今日已达上限' : ''}`);
     } else if (hitGate) {
       log.push(`💌 ${n} 好感卡在 ${gCap} 瓶颈，请触发突破剧情`);
     } else if (hitDaily) {
@@ -504,6 +505,7 @@ const ZM_ENGINE = (function () {
     if (!st.角色[n] && !/好感|阶段|关系|阶位|位置|认识|学伴|伴读|签证|醋意|危险/.test(String(val))) return;
     const c = ensureChar(st, n);
     c.已认识 = true;
+    const previousJealousy = c.醋意;
     String(val).split(/[｜|；;，,]/).map(T).filter(Boolean).forEach(tok => {
       let m;
       const exempt = /免限|礼物|奖励/.test(tok);
@@ -558,6 +560,7 @@ const ZM_ENGINE = (function () {
         if (!c.学伴) st.学伴 = st.学伴.filter(x => x !== n);
       }
     });
+    if (c.醋意 !== previousJealousy) log.push(`${n} · 醋意 ${previousJealousy} → ${c.醋意}`);
   }
 
   function dayTick(st) {
@@ -591,12 +594,17 @@ const ZM_ENGINE = (function () {
     if (key === '日期') { setStoryDate(st, val); return; }
     if (key === '天气') { st.天气 = val; return; }
     if (key === '大事件') {
-      if (op === '-') st.大事件 = st.大事件.filter(x => x.title !== val);
+      if (op === '-') {
+        const remaining = st.大事件.filter(x => x.title !== val);
+        if (remaining.length !== st.大事件.length) log.push(`日历移除 · ${val}`);
+        st.大事件 = remaining;
+      }
       else {
         const [rawDay, title, place = '', desc = ''] = val.split(/[｜|]/).map(T);
         const day = calendarDateKey(rawDay, st.calendarDate);
         if (day && title && !st.大事件.some(x => x.day === day && x.title === title)) {
           st.大事件.push({ day, title, place, desc });
+          log.push(`日历新增 · ${title}（${day}）`);
         }
       }
       return;
@@ -625,25 +633,31 @@ const ZM_ENGINE = (function () {
     }
 
     if (key === '优惠券' || key === '券') {
-      if (op === '-') splitList(val).forEach(x => removeItem(st.优惠券, x));
+      if (op === '-') splitList(val).forEach(x => removeItem(st.优惠券, x, log, '优惠券'));
       else splitList(val).forEach(x => { if (x && !/^(无|暂无)$/.test(x)) { st.优惠券.push(x); log.push(`🎟️ 获得 ${x}`); } });
       return;
     }
 
     if (key === '奇物') {
-      if (op === '-') splitList(val).forEach(x => removeItem(st.奇物, x));
+      if (op === '-') splitList(val).forEach(x => removeItem(st.奇物, x, log, '奇物'));
       else splitList(val).forEach(x => { if (x && !/^(无|暂无)$/.test(x)) { st.奇物.push(x); log.push(`✨ 获得奇物 ${x}`); } });
       return;
     }
 
     if (key === '认识') {
-      splitList(val).forEach(x => { const cn = canonName(st, x); if (cn) { ensureChar(st, cn).已认识 = true; log.push(`✨ 结识 ${cn}`); } });
+      splitList(val).forEach(x => {
+        const cn = canonName(st, x);
+        if (cn && !ensureChar(st, cn).已认识) { st.角色[cn].已认识 = true; log.push(`✨ 结识 ${cn}`); }
+      });
       return;
     }
 
     if (key === '同行') {
+      const previous = st.同行.slice();
       if (op === '-') splitList(val).forEach(x => { const cn = canonName(st, x); st.同行 = st.同行.filter(y => y !== cn); });
       else splitList(val).forEach(x => { const cn = canonName(st, x); if (cn) { ensureChar(st, cn).已认识 = true; if (op !== '+') st.同行 = []; if (!st.同行.includes(cn)) st.同行.push(cn); } });
+      previous.filter(n => !st.同行.includes(n)).forEach(n => log.push(`结束同行 · ${n}`));
+      st.同行.filter(n => !previous.includes(n)).forEach(n => log.push(`开始同行 · ${n}`));
       return;
     }
 
@@ -685,16 +699,21 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    if (key === '清醋意') { Object.keys(st.角色).forEach(k => { st.角色[k].醋意 = 0; }); log.push('🕊️ 全员醋意已平息'); return; }
+    if (key === '清醋意') {
+      const jealous = Object.values(st.角色).filter(c => c.醋意 > 0);
+      jealous.forEach(c => { c.醋意 = 0; });
+      if (jealous.length) log.push('🕊️ 全员醋意已平息');
+      return;
+    }
 
     if (key === '背包' || key === '礼物') {
-      if (op === '-') splitList(val).forEach(x => removeItem(st.背包, x));
+      if (op === '-') splitList(val).forEach(x => removeItem(st.背包, x, log, '礼物'));
       else splitList(val).forEach(x => { if (x && !/^(无|暂无|空)$/.test(x)) { st.背包.push(x); log.push(`🎁 获得礼物 ${x}`); } });
       return;
     }
 
     if (key === '物品' || key === '剧情物品') {
-      if (op === '-') splitList(val).forEach(x => removeItem(st.剧情物品, x));
+      if (op === '-') splitList(val).forEach(x => removeItem(st.剧情物品, x, log, '物品'));
       else splitList(val).forEach(x => { if (x && !/^(无|暂无|空)$/.test(x)) { if (!st.剧情物品.includes(x)) { st.剧情物品.push(x); log.push(`📦 获得剧情物品 ${x}`); } } });
       return;
     }
@@ -704,7 +723,11 @@ const ZM_ENGINE = (function () {
       if (op === '-') {
         splitList(val).forEach(x => {
           const b = baseName(x.split(/[｜|]/)[0]);
-          st.自定义不动产 = st.自定义不动产.filter(it => it.name !== b && !it.name.includes(b));
+          st.自定义不动产 = st.自定义不动产.filter(it => {
+            if (!b || (it.name !== b && !it.name.includes(b))) return true;
+            log.push(`移除${it.type === '车' ? '载具' : '不动产'} · ${it.name}`);
+            return false;
+          });
         });
       } else {
         const parts = val.split(/[｜|]/).map(T);
@@ -736,15 +759,18 @@ const ZM_ENGINE = (function () {
       const who = canonName(st, p[0] || '');
       if (!who) return;
       if (op === '-') {
+        const previousCount = st.日程.length;
         if (p.length < 5) st.日程 = st.日程.filter(x => x.who !== who);
         else {
           const index = st.日程.findIndex(x => pendingAppointment(x, who, p));
           if (index >= 0) st.日程.splice(index, 1);
         }
+        if (st.日程.length < previousCount) log.push(`取消日程 · ${who}${p[4] ? ' · ' + p[4] : ''}`);
       } else {
         const day = p[1] || st.日期;
         st.日程.push({ who, day: calendarDateKey(day, st.calendarDate) || day,
           slot: p[2] || '稍后', place: p[3] || '', what: p[4] || '私会', done: false });
+        log.push(`新增日程 · ${who} · ${day} ${p[2] || '稍后'} · ${p[4] || '私会'}`);
       }
       return;
     }
@@ -753,10 +779,10 @@ const ZM_ENGINE = (function () {
       const p = val.split(/[｜|]/).map(T);
       const who = canonName(st, p[0]);
       if (!who) return;
-      if (p.length < 5) st.日程.forEach(x => { if (x.who === who) x.done = true; });
-      else {
-        const entry = st.日程.find(x => pendingAppointment(x, who, p));
-        if (entry) entry.done = true;
+      const met = p.length < 5 ? st.日程.filter(x => x.who === who && !x.done) : [st.日程.find(x => pendingAppointment(x, who, p))].filter(Boolean);
+      for (const entry of met) {
+        entry.done = true;
+        log.push(`已赴约 · ${who} · ${entry.what}`);
       }
       return;
     }
@@ -794,10 +820,12 @@ const ZM_ENGINE = (function () {
       if (!title) return;
       if (op === '-') {
         const hit = findBounty(st.悬赏, title);
+        if (hit) log.push(`移除悬赏 · ${hit.title}`);
         st.悬赏 = st.悬赏.filter(x => x !== hit);
         if (st.当前悬赏 && hit && st.当前悬赏.title === hit.title) st.当前悬赏 = null;
       } else if (!st.悬赏.some(x => !x.done && cleanBTitle(x.title) === title)) {
         const d = bountyDefaults(p[5], p[1], p[7]);
+        log.push(`新增悬赏 · ${title}`);
         st.悬赏.unshift({
           id: 'q_' + detHash(title + ':' + st.悬赏.length),
           title,
@@ -923,7 +951,7 @@ const ZM_ENGINE = (function () {
     if (dblIdx >= 0) {
       st.优惠券.splice(dblIdx, 1);
       mul = 2;
-      log.push('💰 触发「赏金翻倍券」：本次约会结算赏金与经验双倍！');
+      log.push('🎟️ 已使用赏金翻倍券 · 本次约会赏金与经验双倍');
     }
 
     const cashAdd = (SETTLE_CASH[rate] || 1000) * mul;
@@ -982,6 +1010,7 @@ const ZM_ENGINE = (function () {
       st.刚升级 = 0;
       const m = msgs[i];
       if (m && m.role === 'assistant') {
+        const logStart = logs.length;
         const rawMsg = m.message || '';
         const mrx0 = /<里程碑完成\s+[^>]*对象\s*=\s*["']([^"']+)["'][^>]*\/?>/gi;
         let mm0;
@@ -989,6 +1018,10 @@ const ZM_ENGINE = (function () {
         const blk = extractBlock(rawMsg);
         if (blk) blk.split(/\r?\n/).forEach(l => applyLine(st, l, logs));
         parseSettlements(st, rawMsg, i, logs);
+        // Only the assistant's own settlement belongs on this message. Phone actions follow separately.
+        if (extra && extra.onTurn && logs.length > logStart) {
+          extra.onTurn(m.message_id ?? i, logs.slice(logStart));
+        }
       }
       (lByFloor[i + 1] || []).forEach(e => (e.lines || []).forEach(l => applyLine(st, l, logs)));
     }
@@ -1237,7 +1270,7 @@ HOST_JS = r"""
     try {
       const last = typeof getLastMessageId === 'function' ? getLastMessageId() : -1;
       if (last < 0) return [];
-      return (getChatMessages('0-' + last) || []).map(m => ({ role: m.role, message: m.message }));
+      return (getChatMessages('0-' + last) || []).map(m => ({ message_id: m.message_id, role: m.role, message: m.message }));
     } catch (e) { return []; }
   }
 
@@ -1700,6 +1733,45 @@ HOST_JS = r"""
     if (ch.unlockAll) Object.keys(st.角色).forEach(k => { st.角色[k].已认识 = true; });
   }
 
+  let turnReceipts = new Map();
+  const drawnReceipts = new WeakMap();
+  function drawTurnReceipt(slot, lines) {
+    const signature = lines.join('\n');
+    if (drawnReceipts.get(slot) === signature && !!slot.firstElementChild === !!lines.length) return;
+    drawnReceipts.set(slot, signature);
+    slot.replaceChildren();
+    if (!lines.length) return;
+    slot.classList.add('custom-zm-turn-receipt');
+    const title = D.createElement('strong');
+    title.textContent = '本回合变化';
+    const list = D.createElement('ul');
+    for (const line of lines) {
+      const row = D.createElement('li');
+      row.textContent = line;
+      list.appendChild(row);
+    }
+    slot.append(title, list);
+  }
+
+  function renderTurnReceipts() {
+    if (ZM_STOPPED) return;
+    const chat = D.getElementById('chat');
+    if (!chat) return;
+    for (const body of chat.querySelectorAll('.mes[mesid] .mes_text')) {
+      const id = Number(body.closest('.mes[mesid]').getAttribute('mesid'));
+      const lines = turnReceipts.get(id) || [];
+      // The ST sanitizer prefixes classes. Older editions of regex 01 remove the whole block.
+      const slots = body.querySelectorAll('.custom-zm-turn-receipt,.zm-turn-receipt');
+      if (slots.length) {
+        slots.forEach((slot, index) => drawTurnReceipt(slot, index === 0 ? lines : []));
+      } else if (lines.length && !body.textContent.includes('<状态更新>')) {
+        const slot = D.createElement('div');
+        body.appendChild(slot);
+        drawTurnReceipt(slot, lines);
+      }
+    }
+  }
+
   function recompute() {
     if (ZM_STOPPED) return;
     const msgs = readMsgs();
@@ -1710,7 +1782,16 @@ HOST_JS = r"""
       favCap: typeof ch.favCap === 'number' ? ch.favCap : 10,
       skipGate: !!ch.skipGate
     };
-    const full = ZM_ENGINE.replay(msgs, null, extra);
+    const receipts = new Map();
+    const full = ZM_ENGINE.replay(msgs, null, { ...extra, onTurn(id, lines) {
+      const visible = lines.filter(line =>
+        !(ch.infMoney && line.startsWith('💰')) &&
+        !(ch.maxLv && line.startsWith('👑')) &&
+        !(ch.unlockAll && line.startsWith('✨ 结识 ')));
+      if (visible.length) receipts.set(id, visible);
+    } });
+    turnReceipts = receipts;
+    renderTurnReceipts();
     const ui = ZM_ENGINE.lastUserIndex(msgs);
     const forPrompt = ui >= 0 ? ZM_ENGINE.replay(msgs, ui + 1, extra) : full;
     applyCheats(full, ch); applyCheats(forPrompt, ch);
@@ -3110,6 +3191,11 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     const s = D.createElement('style');
     s.id = 'zm-phone-style';
     s.textContent = `
+.mes_text .custom-zm-turn-receipt:empty{display:none}
+.mes_text .custom-zm-turn-receipt:not(:empty){display:block;box-sizing:border-box;max-width:34rem;margin:.85em 0 .25em;padding:.6em .9em;border-inline-start:3px solid #c77c97;border-radius:0 .45em .45em 0;background:rgba(185,104,136,.09);color:inherit;text-align:start;font-size:.91em;line-height:1.55;overflow-wrap:anywhere}
+.mes_text .custom-zm-turn-receipt>strong{display:block;font-size:.88em;letter-spacing:.06em;color:inherit}
+.mes_text .custom-zm-turn-receipt>ul{display:grid;gap:.15em;margin:.28em 0 0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
+.mes_text .custom-zm-turn-receipt li{margin:0;padding:0}
 /* ST 移动端的 html 高度可能为 0，弹层直接按浏览器视口定高。 */
 #zm-phone-ov{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;box-sizing:border-box;z-index:99999;background:rgba(12,8,16,.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:12px}
 #zm-phone-box{width:100%;max-width:420px;height:min(860px,94vh);background:#1d1a1f;border-radius:36px;padding:10px;box-shadow:0 24px 70px rgba(0,0,0,.62),0 0 0 1px rgba(255,143,177,.35);display:flex;flex-direction:column}
@@ -3612,7 +3698,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     .filter(Boolean).forEach(ev => eventOn(ev, later));
   if (T_EV.MESSAGE_RECEIVED) eventOn(T_EV.MESSAGE_RECEIVED, () => { setTimeout(checkMissing, 1800); scheduleAutoActive(); });
   if (T_EV.GENERATION_ENDED) eventOn(T_EV.GENERATION_ENDED, () => setTimeout(checkMissing, 2000));
-  if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; lastSig = ''; destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
+  [T_EV.CHARACTER_MESSAGE_RENDERED, T_EV.MORE_MESSAGES_LOADED].filter(Boolean).forEach(ev => eventOn(ev, renderTurnReceipts));
+  if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; lastSig = ''; turnReceipts.clear(); renderTurnReceipts(); destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
   [T_EV.GENERATION_STARTED, T_EV.GENERATION_AFTER_COMMANDS].filter(Boolean).forEach(ev => eventOn(ev, () => { lastSig = ''; recompute(); }));
 
   try {
@@ -3622,9 +3709,17 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
   try { const old = P.__ZM_INSTANCE; if (old && old.id !== ZM_ID && typeof old.stop === 'function') old.stop(); } catch (e) { }
   try { destroy(); } catch (e) { }
-  P.__ZM_INSTANCE = { ver: ZM_VER, build: ZM_BUILD, id: ZM_ID, stop: () => { ZM_STOPPED = true; try { clearInterval(beat); } catch (e) { } } };
+  function stop() {
+    if (ZM_STOPPED) return;
+    turnReceipts.clear();
+    renderTurnReceipts();
+    ZM_STOPPED = true;
+    clearTimeout(timer);
+    clearInterval(beat);
+  }
+  P.__ZM_INSTANCE = { ver: ZM_VER, build: ZM_BUILD, id: ZM_ID, stop };
 
-  window.addEventListener('pagehide', () => { destroy(); try { clearInterval(beat); } catch (e) { } });
+  window.addEventListener('pagehide', () => { if (!ZM_STOPPED) { stop(); destroy(); } });
   recompute(); bubble(); wand(); setTimeout(wand, 2500);
   beat = setInterval(() => { try { if (!D.getElementById('zm-bubble')) bubble(); else clampBubble(); wand(); } catch (e) { } }, 4000);
   try { P.addEventListener('resize', clampBubble); P.addEventListener('orientationchange', () => setTimeout(clampBubble, 300)); } catch (e) { }

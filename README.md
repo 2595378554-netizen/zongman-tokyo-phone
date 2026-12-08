@@ -7,7 +7,7 @@
    - **[dist/酒馆助手脚本-综漫东京·龙脉手机-在线版.json](dist/酒馆助手脚本-综漫东京·龙脉手机-在线版.json)**（仅 ~3 KB 壳脚本，采用**本地缓存 0 延迟秒开 + 后台静默更新**策略：首次联网缓存后，哪怕断网也不卡启动；后台自动通过 `cdn.jsdelivr.net` → `fastly.jsdelivr.net` → `gcore.jsdelivr.net` → `testingcf.jsdelivr.net` → `raw.githubusercontent.com` 5 路 CDN 检查新版并在下次刷新生效）。
 2. 在角色卡世界书中导入（仅需导入一次）：
    - **[dist/世界书条目-综漫东京·龙脉手机系统.json](dist/世界书条目-综漫东京·龙脉手机系统.json)**
-3. 在 SillyTavern 的 **扩展 → 正则（Regex）** 中点击「导入正则」，进入 **[regex/](regex/)** 目录全选（`Ctrl+A`）导入全部 6 条专用正则（其中 `01` 隐藏状态更新、`02` 裁掉 4 楼以前旧状态更新为**核心必装**，`03`～`06` 为约会结算卡、隐藏任务卡、里程碑突破卡与盲盒抽取防剧透）。
+3. 在 SillyTavern 的 **扩展 → 正则（Regex）** 中点击「导入正则」，进入 **[regex/](regex/)** 目录全选（`Ctrl+A`）导入全部 6 条专用正则（其中 `01` 在正文显示手机结算出的本回合变化、`02` 裁掉 4 楼以前旧状态更新为**核心必装**，`03`～`06` 为约会结算卡、隐藏任务卡、里程碑突破卡与盲盒抽取防剧透）。
 
 ## 角色头像与立绘
 1. 将 `300×400` 的 WebP 头像放入 `avatars/`，将保留原构图的 WebP 立绘放入 `portraits/`。两种图片都按精确角色名命名，例如 `星见雅.webp`。
@@ -27,7 +27,7 @@
 
 ## 仓库目录
 - `tokyo_data.py` / `phone_css.py` / `phone_ui.py` / `phone_regex.py` / `build_tokyo_phone.py`：模块化源码与构建脚本
-- `regex/`：6 条 SillyTavern 专用正则脚本（状态隐藏、旧状态裁剪、约会结算卡、隐藏任务卡、里程碑突破卡、盲盒抽取封存）
+- `regex/`：6 条 SillyTavern 专用正则脚本（本回合变化、旧状态裁剪、约会结算卡、隐藏任务卡、里程碑突破卡、盲盒抽取封存）
 - `dist/tokyo_phone.bundle.js`：在线版加载的完整构建脚本
 - `dist/`：在线版壳脚本、手机 bundle 与世界书条目
 - `avatars/`、`portraits/`：136 位角色的头像、立绘及构建生成的 `manifest.json`

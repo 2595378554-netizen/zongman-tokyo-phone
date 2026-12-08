@@ -1,11 +1,11 @@
 {
     "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0001",
-    "scriptName": "龙脉手机·隐藏状态更新（显示）",
+    "scriptName": "龙脉手机·本回合变化（显示）",
     "disabled": false,
     "runOnEdit": true,
     "findRegex": "/(?:```[a-zA-Z]*\\s*\\n)?<\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>[\\s\\S]*?(?:<\\s*\\/\\s*状态(?:\\s*更新|[\\s_-]*update)\\s*>(?:\\s*\\n```)?|(?=<dream_option>|<\\/dream_plot>|<options>|<选项>|$))/gi",
     "trimStrings": [],
-    "replaceString": "",
+    "replaceString": "\n\n<div class=\"zm-turn-receipt\"></div>\n\n",
     "placement": [
         1,
         2
