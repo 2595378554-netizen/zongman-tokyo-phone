@@ -1621,7 +1621,7 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
         arr.push(entry);
         if (arr.length > 400) d2.threads[name] = arr.slice(-400);
         d2.pending = '';
-        d2.unread[name] = 0;
+        if (!phoneIsOpen()) d2.unread[name] = (d2.unread[name] || 0) + 1;
       });
       later();
       maybeAutoSummarize('dm', name);
@@ -1900,7 +1900,7 @@ ${memInfo}
           parsed.forEach(p => { p.seq = ++d.seq; arr.push(p); });
           if (arr.length > 300) d.msgs[gid] = arr.slice(-300);
           d.lastSeq[gid] = d.seq;
-          if (opts.bg) d.unread[gid] = (d.unread[gid] || 0) + parsed.length;
+          if (opts.bg || !phoneIsOpen()) d.unread[gid] = (d.unread[gid] || 0) + parsed.length;
         });
         if (opts.bg && smsCfg().autoToast !== false) {
           const preview = `${parsed[0].from}：${parsed[0].text}`.slice(0, 44);
@@ -2166,7 +2166,7 @@ ${momCastBrief(st, authors, wb)}
         });
         if (created.length) {
           d.posts = created.reverse().concat(d.posts);
-          if (opts.bg) d.unread = (d.unread || 0) + created.length;
+          if (opts.bg || !phoneIsOpen()) d.unread = (d.unread || 0) + created.length;
         }
       });
       if (!created.length) throw new Error('未解析出有效动态');
@@ -2611,8 +2611,14 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     } catch (e) { }
   }
 
+  function phoneIsOpen() {
+    const ov = D.getElementById('zm-phone-ov');
+    return !!ov && ov.style.display !== 'none';
+  }
+
   function refreshPhone() {
     try {
+      if (!phoneIsOpen()) return;
       const f = D.getElementById('zm-phone-frame');
       if (f && f.contentWindow && f.contentWindow.__ZM_refresh) f.contentWindow.__ZM_refresh();
     } catch (e) { }
@@ -2709,6 +2715,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmGetV: () => getV(),
     zmPatchV: fn => { saveV(fn); refreshPhone(); },
     zmEngine: () => ZM_ENGINE,
+    zmPhoneIsOpen: phoneIsOpen,
     zmUser: () => userName(),
     zmLedger: lines => ledgerPush(lines),
     zmAiGenOdds: () => aiGenShopOdds(),

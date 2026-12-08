@@ -988,7 +988,7 @@ PHONE_UI_JS = r"""
     const dmUn = Object.values(sms.unread || {}).reduce((a, x) => a + (+x || 0), 0);
     const grpUn = Object.values(gd.unread || {}).reduce((a, x) => a + (+x || 0), 0);
     const momUn = +mom.unread || 0;
-    if (UI.smsTab === 'mom' && momUn && window.zmMomRead) window.zmMomRead();
+    if (UI.smsTab === 'mom' && momUn && window.zmPhoneIsOpen()) window.zmMomRead();
     const bd = n => n ? `<span class="bd">${n > 9 ? '9+' : n}</span>` : '';
     const tabs = `<div class="tabs">
       <button class="btn ${UI.smsTab === 'dm' ? 'main' : 'sub'}" data-smst="dm">💬 私聊${bd(dmUn)}</button>
