@@ -2489,7 +2489,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     const s = D.createElement('style');
     s.id = 'zm-phone-style';
     s.textContent = `
-#zm-phone-ov{position:fixed;inset:0;z-index:99999;background:rgba(12,8,16,.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:12px}
+/* ST 移动端的 html 高度可能为 0，弹层直接按浏览器视口定高。 */
+#zm-phone-ov{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;box-sizing:border-box;z-index:99999;background:rgba(12,8,16,.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:12px}
 #zm-phone-box{width:100%;max-width:420px;height:min(860px,94vh);background:#1d1a1f;border-radius:36px;padding:10px;box-shadow:0 24px 70px rgba(0,0,0,.62),0 0 0 1px rgba(255,143,177,.35);display:flex;flex-direction:column}
 #zm-phone-frame{width:100%;height:100%;border:none;border-radius:26px;background:#fff5f8;flex:1}
 #zm-bubble{position:fixed;right:16px;top:45%;z-index:99998;width:52px;height:52px;border-radius:26px;background:linear-gradient(135deg,#ff8fb1,#ff5f8f);border:2px solid rgba(255,255,255,.75);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:grab;box-shadow:0 6px 22px rgba(255,95,143,.45);user-select:none;touch-action:none;transition:transform .12s}
