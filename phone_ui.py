@@ -59,6 +59,7 @@ PHONE_UI_JS = r"""
     me: '<svg class="lric" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>',
     smsset: '<svg class="lric" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     theme: '<svg class="lric" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    update: '<svg class="lric" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.3 6.4"/><path d="M3 12a9 9 0 0 1 15.3-6.4"/><path d="M18.3 2.5v3.2h-3.2"/><path d="M5.7 21.5v-3.2h3.2"/></svg>',
     cheat: '<svg class="lric" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
     th_auto: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></svg>',
     th_dark: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
@@ -73,6 +74,7 @@ PHONE_UI_JS = r"""
     me: ['#fff0f6', '#ec4899', 'rgba(236,72,153,.18)', '#f9a8d4'],
     smsset: ['#f3f4f6', '#4b5563', 'rgba(156,163,175,.18)', '#d1d5db'],
     theme: ['#eef2ff', '#6366f1', 'rgba(99,102,241,.18)', '#a5b4fc'],
+    update: ['#ecfdf5', '#059669', 'rgba(16,185,129,.18)', '#6ee7b7'],
     cheat: ['#fff7ed', '#ea580c', 'rgba(234,88,12,.18)', '#fdba74']
   };
 
@@ -100,6 +102,7 @@ PHONE_UI_JS = r"""
     },
     achTab: 'ach', calDay: '', calAdd: false, calEdit: '', calParty: false, calAll: false,
     bountyConfirm: '',
+    updBusy: '', updRes: null,
     lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false, grpAtOpen: false, grpDraft: '', chatMemoOpen: false, grpMemoOpen: false
   };
 
@@ -2315,9 +2318,13 @@ PHONE_UI_JS = r"""
     });
   }
 
-  /* ==================== 8. ⚙️ 更多中心 & 子页面（地图/娱乐城/日程/成就/钱包/资料/金手指） ==================== */
+  /* ==================== 8. ⚙️ 更多中心 & 子页面（地图/娱乐城/日程/成就/钱包/资料/金手指/更新） ==================== */
   function moreView(st) {
     const tm = window.__zmThemeMode ? window.__zmThemeMode() : 'auto';
+    const up = window.zmUpdateInfo ? window.zmUpdateInfo() : { ver: '3.9.1', build: '', hasPending: false, cachedVer: '' };
+    const updSub = up.hasPending
+      ? `✨ 新版 v${up.cachedVer || up.ver} 已下载 · 点此刷新酒馆生效`
+      : `当前 v${up.ver}${up.build ? ' (' + up.build + ')' : ''} · 手动拉取最新版`;
     const rows = [
       ['cal', '日程表', '剧情月历 · 节日 · 赴约管理'],
       ['map', '东京全图', `7大城区 · 22子分区 · ${rosterCount}角色定位与传送`],
@@ -2327,13 +2334,14 @@ PHONE_UI_JS = r"""
       ['me', '我的龙脉资料', 'Lv1～Lv5 完整权限阶梯与战绩统计'],
       ['smsset', 'AI 接口设置', '私聊 / 群聊 / 朋友圈 / 商店与盲盒共用'],
       ['theme', '显示模式', '当前：' + ({ auto: '跟随系统', dark: '暗夜黑金', light: '樱粉浅色' }[tm] || tm)],
+      ['update', '检查更新', updSub],
       ['cheat', '龙傲天金手指', '无限黑卡∞ · 一键满级Lv5 · 全员/全玩法解锁']
     ];
     const body = rows.map(([k, l, s]) => {
       const tc = MICO_TINT[k] || ['#fff0f5', '#ff5f8f', 'rgba(255,95,143,.16)', '#ff9ec0'];
       return `<button class="mrow" data-m="${k}"><i class="mico" style="--mc:${tc[0]};--mcf:${tc[1]};--mcd:${tc[2]};--mcfd:${tc[3]}">${SVG_IC[k] || '✨'}</i><span>${l}<small>${s}</small></span><b class="go">›</b></button>`;
     }).join('');
-    page('⚙️ 更多功能', '综漫东京2077 · 龙脉终端 OS v3', body, { back: () => { UI.view = UI.nav; render(); } });
+    page('⚙️ 更多功能', `综漫东京2077 · 龙脉终端 OS v${up.ver}`, body, { back: () => { UI.view = UI.nav; render(); } });
     $v.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
       const k = b.dataset.m;
       if (k === 'theme') {
@@ -3708,6 +3716,123 @@ PHONE_UI_JS = r"""
     document.getElementById('cRepair').onclick = () => window.zmRepairLast();
   }
 
+  function fmtTs(ts) {
+    if (!ts) return '尚未检查';
+    try {
+      const d = new Date(ts);
+      if (!isFinite(d.getTime())) return '尚未检查';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    } catch (e) { return '尚未检查'; }
+  }
+
+  function updateView() {
+    const info = window.zmUpdateInfo ? window.zmUpdateInfo() : {
+      ver: '3.9.1', build: '', hasCache: false, cachedVer: '', cachedBuild: '', cachedSize: 0,
+      hasPending: false, forcePending: false, lastCheckAt: 0, lastSource: '', lastStatus: '', lastCommit: null
+    };
+    const busy = UI.updBusy;
+    const res = UI.updRes;
+    const statusLabel = {
+      updated: '已下载新版（待刷新生效）',
+      pending: '新版已在缓存中（待刷新生效）',
+      forced: '已强制重拉最新整包（待刷新生效）',
+      latest: '已是最新版本',
+      error: '检查失败'
+    };
+    const cacheText = !info.hasCache
+      ? '暂未检测到在线缓存（点下方按钮可立即拉取）'
+      : info.hasPending
+        ? `✨ 已写入 v${info.cachedVer || info.ver}${info.cachedBuild ? ' (' + info.cachedBuild + ')' : ''} · ${Math.round(info.cachedSize / 1024)} KB（等待刷新生效）`
+        : `v${info.cachedVer || info.ver}${info.cachedBuild ? ' (' + info.cachedBuild + ')' : ''} · ${Math.round(info.cachedSize / 1024)} KB（与当前一致）`;
+
+    const reloadBanner = info.hasPending ? `
+      <div class="gsec" id="updPendingBox" style="border:1px solid rgba(16,185,129,.45)">
+        <h4>🎉 新版本已写入本地缓存</h4>
+        <div class="note" style="margin:0 0 8px">
+          ${info.forcePending
+            ? `已强制重新拉取 v${esc(info.cachedVer || info.ver)}${info.cachedBuild ? ' (' + esc(info.cachedBuild) + ')' : ''} 并覆盖本地缓存，刷新酒馆页面后立即生效。`
+            : `检测到新版本 v${esc(info.cachedVer || info.ver)}${info.cachedBuild ? ' (' + esc(info.cachedBuild) + ')' : ''}（当前运行 v${esc(info.ver)}${info.build ? ' (' + esc(info.build) + ')' : ''}），点击下方按钮刷新酒馆即可切换。`}
+        </div>
+        <button class="btn main" id="updReload" style="width:100%">🔄 立即刷新酒馆页面生效</button>
+        <div class="note" style="margin:6px 0 0;opacity:.85">提示：刷新将重新加载当前酒馆页面，请确认 AI 当前未在流式输出回复中。</div>
+      </div>` : '';
+
+    let resHtml = '';
+    if (res) {
+      const headline = !res.ok
+        ? `⚠️ ${esc(res.err || '检查更新失败')}`
+        : res.status === 'forced'
+          ? `✅ 已强制重拉最新整包：v${esc(res.remoteVer || info.ver)}${res.remoteBuild ? ' (' + esc(res.remoteBuild) + ')' : ''}（${Math.round((res.size || 0) / 1024)} KB）`
+          : (res.status === 'updated' || res.status === 'pending')
+            ? `🎉 发现新版本：v${esc(res.remoteVer || info.ver)}${res.remoteBuild ? ' (' + esc(res.remoteBuild) + ')' : ''}，已写入缓存！请点击上方刷新按钮生效。`
+            : `✨ 当前已是最新版本：v${esc(res.remoteVer || info.ver)}${res.remoteBuild ? ' (' + esc(res.remoteBuild) + ')' : ''}`;
+      const commitLine = res.commit
+        ? `<div class="note" style="margin:6px 0 0">最新提交：<b>${esc(res.commit.sha)}</b>${res.commit.msg ? ' · ' + esc(res.commit.msg) : ''}</div>`
+        : '';
+      const attRows = (res.attempts || []).map(a => `
+        <div class="sdrow" style="padding:5px 0">
+          <div><b>${a.ok ? '✅' : '❌'} ${esc(a.label)}</b><small>${esc(a.note || '')}</small></div>
+          <span style="font-size:11px;opacity:.75;white-space:nowrap">${a.ms || 0}ms</span>
+        </div>`).join('');
+      resHtml = `<div class="gsec" id="updResultBox">
+        <h4>📡 本次检测结果</h4>
+        <div class="note" style="margin:0">${headline}</div>
+        ${commitLine}
+        ${attRows ? `<div style="margin-top:8px">${attRows}</div>` : ''}
+      </div>`;
+    }
+
+    const body = `${reloadBanner}
+    <div class="gsec">
+      <h4>📱 当前终端版本与缓存</h4>
+      <div class="sdrow"><div><b>当前运行版本</b><small>渠道：${esc(info.channel || '正式版')}（${esc(info.branch || 'main')}）</small></div><span class="chip on">v${esc(info.ver)}${info.build ? ' · ' + esc(info.build) : ''}</span></div>
+      <div class="sdrow"><div><b>本地缓存状态</b><small>${esc(cacheText)}</small></div></div>
+      <div class="sdrow"><div><b>上次检查记录</b><small>${esc(fmtTs(info.lastCheckAt))}${info.lastSource ? ' · ' + esc(info.lastSource) : ''}${info.lastStatus ? ' · ' + esc(statusLabel[info.lastStatus] || info.lastStatus) : ''}</small></div></div>
+    </div>
+    <div class="gsec">
+      <h4>🔄 手动拉取更新</h4>
+      <div class="note" style="margin:0 0 10px">酒馆自动更新偶尔受 CDN 缓存或网络波动影响时，可在此手动核对 GitHub 最新提交并直接覆盖本地缓存。</div>
+      <div class="actions" style="gap:8px">
+        <button class="btn main" id="updCheck" style="flex:1" ${busy ? 'disabled' : ''}>${busy === 'check' ? '⏳ 正在检查更新…' : '🔍 检查并更新'}</button>
+        <button class="btn sub" id="updForce" style="flex:1" ${busy ? 'disabled' : ''}>${busy === 'force' ? '⏳ 正在强制重拉…' : '🧹 强制重拉并清缓存'}</button>
+      </div>
+      <div class="note" style="margin:8px 0 0;opacity:.85">「强制重拉」会绕过缓存重新下载最新整包覆盖本地；若网络失败会自动保留现有缓存，不会导致白屏。</div>
+    </div>
+    ${resHtml}`;
+
+    page('🔄 检查更新', '手动拉取最新版 · 绕过酒馆与 CDN 缓存滞后', body, { back: () => { UI.view = 'more'; render(); } });
+
+    const reloadBtn = document.getElementById('updReload');
+    if (reloadBtn) reloadBtn.onclick = () => {
+      toast('🔄 正在刷新酒馆页面…');
+      if (window.zmReloadHost) window.zmReloadHost();
+    };
+    const runCheck = async force => {
+      if (UI.updBusy || !window.zmCheckUpdate) return;
+      UI.updBusy = force ? 'force' : 'check';
+      render();
+      try {
+        const r = await window.zmCheckUpdate({ force });
+        UI.updRes = r;
+        if (!r || !r.ok) toast('⚠️ ' + ((r && r.err) || '检查更新失败'));
+        else if (r.status === 'forced') toast('✅ 已强制拉取最新整包，点击刷新酒馆生效');
+        else if (r.status === 'updated' || r.status === 'pending') toast(`🎉 发现新版 v${r.remoteVer || ''}，点击刷新酒馆生效`);
+        else toast('✨ 当前已是最新版本');
+      } catch (e) {
+        UI.updRes = { ok: false, status: 'error', err: (e && e.message) || '检查更新异常', attempts: [] };
+        toast('⚠️ 检查更新异常');
+      } finally {
+        UI.updBusy = '';
+        render();
+      }
+    };
+    const chkBtn = document.getElementById('updCheck');
+    if (chkBtn) chkBtn.onclick = () => runCheck(false);
+    const frcBtn = document.getElementById('updForce');
+    if (frcBtn) frcBtn.onclick = () => runCheck(true);
+  }
+
   /* ===== 顶栏状态按钮绑定（主题/动效/收起） ===== */
   function bindNotch() {
     const xb = document.getElementById('xbtn');
@@ -3773,6 +3898,7 @@ PHONE_UI_JS = r"""
     else if (UI.view === 'wallet') walletView(st);
     else if (UI.view === 'me') meView(st);
     else if (UI.view === 'smsset') smsSetView();
+    else if (UI.view === 'update') updateView();
     else if (UI.view === 'cheat') cheatView(st);
     else homeView(st);
 

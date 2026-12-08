@@ -1077,10 +1077,20 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.0', ZM_ID = Math.random().toString(36).slice(2);
+  const ZM_VER = '3.9.1';
+  const ZM_BUILD = __BUILD_HASH_JSON__;
+  const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
+  let updateBusy = false, forceUpdatedInSession = false;
   const P = (function () { try { return window.parent || window; } catch (e) { return window; } })();
   const D = P.document;
+  const LOADER_CFG = (P && P.__ZM_LOADER_CFG && typeof P.__ZM_LOADER_CFG === 'object') ? P.__ZM_LOADER_CFG : null;
+  const UPDATE_REPO = (LOADER_CFG && LOADER_CFG.repo) || __GITHUB_REPO_JSON__;
+  const UPDATE_BRANCH = (LOADER_CFG && LOADER_CFG.branch) || __GITHUB_BRANCH_JSON__;
+  const UPDATE_FILE = 'dist/tokyo_phone.bundle.js';
+  const UPDATE_CACHE_KEY = (LOADER_CFG && LOADER_CFG.cacheKey) || 'zm_tokyo_phone_bundle_cache_v1';
+  const UPDATE_META_KEY = (LOADER_CFG && LOADER_CFG.metaKey) || 'zm_tokyo_phone_update_meta_v1';
+  const UPDATE_CHANNEL = (LOADER_CFG && LOADER_CFG.channel) || (UPDATE_BRANCH === 'main' ? '正式版' : UPDATE_BRANCH);
 
   const SMS_KEY = 'zm_sms_v2', SMS_SET = 'zm_sms_cfg_v2', LEDGER_KEY = 'zm_ledger_v2',
         GRP_KEY = 'zm_groups_v2', MOM_KEY = 'zm_moments_v1', CHEAT_KEY = 'zm_cheat_v2', SIGN_KEY = 'zm_signin_v2';
@@ -3315,6 +3325,214 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     ['zm-phone-ov', 'zm-bubble', 'zm-phone-style', 'zm-wand'].forEach(id => { const el = D.getElementById(id); if (el) el.remove(); });
   }
 
+  /* ===== 在线更新检查与缓存管理（抗 CDN 缓存滞后 + 强制重拉） ===== */
+  function validBundleCode(txt) {
+    return typeof txt === 'string' && txt.length > 10000 && txt.includes('ZM_ENGINE') && txt.includes('__ZM_API');
+  }
+  function extractBundleMeta(code) {
+    const s = String(code || '');
+    if (!validBundleCode(s)) return null;
+    const vm = s.match(/const\s+ZM_VER\s*=\s*['"]([^'"]+)['"]/);
+    const bm = s.match(/const\s+ZM_BUILD\s*=\s*['"]([^'"]+)['"]/);
+    return { ver: vm ? vm[1] : '', build: bm ? bm[1] : '', size: s.length };
+  }
+  function readUpdateMeta() {
+    try {
+      const raw = P.localStorage.getItem(UPDATE_META_KEY);
+      const obj = raw ? JSON.parse(raw) : null;
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function saveUpdateMeta(patch) {
+    try {
+      const next = Object.assign({}, readUpdateMeta(), patch || {});
+      P.localStorage.setItem(UPDATE_META_KEY, JSON.stringify(next));
+      return next;
+    } catch (e) { return {}; }
+  }
+  function getUpdateInfo() {
+    let cached = '';
+    try { cached = P.localStorage.getItem(UPDATE_CACHE_KEY) || ''; } catch (e) { }
+    const cm = extractBundleMeta(cached);
+    const meta = readUpdateMeta();
+    const diffBuild = !!(cm && cm.build && ZM_BUILD && cm.build !== ZM_BUILD);
+    const diffVer = !!(cm && cm.ver && cm.ver !== ZM_VER);
+    const hasPending = !!(diffBuild || diffVer || forceUpdatedInSession);
+    return {
+      ver: ZM_VER,
+      build: ZM_BUILD,
+      repo: UPDATE_REPO,
+      branch: UPDATE_BRANCH,
+      channel: UPDATE_CHANNEL,
+      hasCache: !!cm,
+      cachedVer: cm ? cm.ver : '',
+      cachedBuild: cm ? cm.build : '',
+      cachedSize: cm ? cm.size : 0,
+      hasPending,
+      forcePending: !!forceUpdatedInSession,
+      lastCheckAt: Number(meta.lastCheckAt) || 0,
+      lastSource: String(meta.lastSource || ''),
+      lastStatus: String(meta.lastStatus || ''),
+      lastCommit: meta.lastCommit || null
+    };
+  }
+  async function fetchWithTimeout(url, opts, timeoutMs) {
+    const fn = typeof fetch === 'function' ? fetch : (P && typeof P.fetch === 'function' ? P.fetch.bind(P) : null);
+    if (!fn) throw new Error('当前环境不支持网络请求');
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 10000) : 0;
+    try {
+      const init = Object.assign({ cache: 'no-store' }, opts || {});
+      if (ctrl) init.signal = ctrl.signal;
+      return await fn(url, init);
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
+  }
+  async function checkPhoneUpdate(opts) {
+    const force = !!(opts && opts.force);
+    if (updateBusy) return { ok: false, status: 'busy', err: '正在检查更新，请稍候…', info: getUpdateInfo() };
+    updateBusy = true;
+    const attempts = [];
+    let commitInfo = null;
+    try {
+      const ts = Date.now();
+      // Step 1: 优先查询 GitHub 最新 commit SHA，以精确 commit 走 CDN 彻底避开 @main 缓存滞后
+      const apiUrl = `https://api.github.com/repos/${UPDATE_REPO}/commits/${UPDATE_BRANCH}`;
+      const t0 = Date.now();
+      try {
+        const res = await fetchWithTimeout(apiUrl, { headers: { Accept: 'application/vnd.github+json' } }, 4500);
+        const ms = Date.now() - t0;
+        if (res && res.ok) {
+          const j = await res.json();
+          const sha = String((j && j.sha) || '').trim();
+          if (/^[0-9a-f]{7,40}$/i.test(sha)) {
+            const rawMsg = String((j && j.commit && j.commit.message) || '').split('\n')[0].trim();
+            const cDate = String((j && j.commit && ((j.commit.committer && j.commit.committer.date) || (j.commit.author && j.commit.author.date))) || '');
+            commitInfo = { sha: sha.slice(0, 8), fullSha: sha, msg: rawMsg.slice(0, 60), date: cDate };
+            attempts.push({ label: 'GitHub 提交索引', ok: true, ms, note: `锁定 ${commitInfo.sha}` });
+          } else {
+            attempts.push({ label: 'GitHub 提交索引', ok: false, ms, note: '返回数据缺少提交号' });
+          }
+        } else {
+          const st = res ? res.status : 0;
+          attempts.push({ label: 'GitHub 提交索引', ok: false, ms, note: st === 403 ? '频率受限，改走直连与镜像' : ('HTTP ' + st) });
+        }
+      } catch (e) {
+        attempts.push({ label: 'GitHub 提交索引', ok: false, ms: Date.now() - t0, note: '连接超时或不可达' });
+      }
+
+      // Step 2: 组装候选源（有精确 SHA 时优先高速 jsDelivr@sha；否则优先 raw 直连源站再走镜像）
+      const fullSha = commitInfo ? commitInfo.fullSha : '';
+      const candidates = fullSha ? [
+        { id: 'cdn', label: 'jsDelivr 主节点（精确提交）', url: `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@${fullSha}/${UPDATE_FILE}`, exact: true },
+        { id: 'fastly', label: 'jsDelivr Fastly（精确提交）', url: `https://fastly.jsdelivr.net/gh/${UPDATE_REPO}@${fullSha}/${UPDATE_FILE}`, exact: true },
+        { id: 'gcore', label: 'jsDelivr GCore（精确提交）', url: `https://gcore.jsdelivr.net/gh/${UPDATE_REPO}@${fullSha}/${UPDATE_FILE}`, exact: true },
+        { id: 'testingcf', label: 'jsDelivr CF（精确提交）', url: `https://testingcf.jsdelivr.net/gh/${UPDATE_REPO}@${fullSha}/${UPDATE_FILE}`, exact: true },
+        { id: 'raw', label: 'GitHub Raw 源站（精确提交）', url: `https://raw.githubusercontent.com/${UPDATE_REPO}/${fullSha}/${UPDATE_FILE}`, exact: true }
+      ] : [
+        { id: 'raw', label: 'GitHub Raw 源站', url: `https://raw.githubusercontent.com/${UPDATE_REPO}/${UPDATE_BRANCH}/${UPDATE_FILE}?t=${ts}`, exact: true },
+        { id: 'cdn', label: 'jsDelivr 主节点', url: `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@${UPDATE_BRANCH}/${UPDATE_FILE}?t=${ts}`, exact: false },
+        { id: 'fastly', label: 'jsDelivr Fastly', url: `https://fastly.jsdelivr.net/gh/${UPDATE_REPO}@${UPDATE_BRANCH}/${UPDATE_FILE}?t=${ts}`, exact: false },
+        { id: 'gcore', label: 'jsDelivr GCore', url: `https://gcore.jsdelivr.net/gh/${UPDATE_REPO}@${UPDATE_BRANCH}/${UPDATE_FILE}?t=${ts}`, exact: false },
+        { id: 'testingcf', label: 'jsDelivr CF', url: `https://testingcf.jsdelivr.net/gh/${UPDATE_REPO}@${UPDATE_BRANCH}/${UPDATE_FILE}?t=${ts}`, exact: false }
+      ];
+
+      let cached = '';
+      try { cached = P.localStorage.getItem(UPDATE_CACHE_KEY) || ''; } catch (e) { }
+      let picked = null, sameFallback = null;
+
+      for (const c of candidates) {
+        const s0 = Date.now();
+        try {
+          const res = await fetchWithTimeout(c.url, {}, 10000);
+          const ms = Date.now() - s0;
+          if (!res || !res.ok) {
+            attempts.push({ label: c.label, ok: false, ms, note: 'HTTP ' + (res ? res.status : 0) });
+            continue;
+          }
+          const txt = await res.text();
+          const rm = extractBundleMeta(txt);
+          if (!rm) {
+            attempts.push({ label: c.label, ok: false, ms, note: '校验失败（非完整手机包）' });
+            continue;
+          }
+          const isDiff = !cached || txt !== cached;
+          attempts.push({
+            label: c.label, ok: true, ms,
+            note: `v${rm.ver || '?'}${rm.build ? ' (' + rm.build + ')' : ''}${isDiff ? ' · 发现变化' : ' · 与本地缓存一致'}`
+          });
+          if (c.exact || isDiff) {
+            picked = { code: txt, meta: rm, label: c.label };
+            break;
+          }
+          if (!sameFallback) sameFallback = { code: txt, meta: rm, label: c.label };
+        } catch (e) {
+          attempts.push({ label: c.label, ok: false, ms: Date.now() - s0, note: '超时或网络中断' });
+        }
+      }
+
+      if (!picked) picked = sameFallback;
+      const now = Date.now();
+      if (!picked) {
+        saveUpdateMeta({ lastCheckAt: now, lastStatus: 'error', lastSource: '', lastCommit: commitInfo });
+        return {
+          ok: false, status: 'error',
+          err: '全部更新源均拉取失败，请检查网络连接或代理设置后重试',
+          attempts, commit: commitInfo, info: getUpdateInfo()
+        };
+      }
+
+      const fresh = picked.code;
+      const rm = picked.meta;
+      const diffRunning = (rm.build && ZM_BUILD) ? (rm.build !== ZM_BUILD) : (rm.ver !== ZM_VER || (!!cached && fresh !== cached));
+      const diffCache = !cached || fresh !== cached;
+
+      if (force || diffCache) {
+        try {
+          P.localStorage.setItem(UPDATE_CACHE_KEY, fresh);
+        } catch (e) {
+          saveUpdateMeta({ lastCheckAt: now, lastStatus: 'error', lastSource: picked.label, lastCommit: commitInfo });
+          return {
+            ok: false, status: 'error',
+            err: '写入本地缓存失败（可能浏览器存储空间已满或被隐私模式禁用）',
+            attempts, commit: commitInfo, info: getUpdateInfo()
+          };
+        }
+      }
+
+      let status = 'latest';
+      if (force) {
+        forceUpdatedInSession = true;
+        status = 'forced';
+      } else if (diffRunning) {
+        status = diffCache ? 'updated' : 'pending';
+      } else if (diffCache) {
+        status = cached ? 'updated' : 'latest';
+      }
+
+      saveUpdateMeta({ lastCheckAt: now, lastStatus: status, lastSource: picked.label, lastCommit: commitInfo });
+      return {
+        ok: true, status,
+        changed: diffRunning || diffCache,
+        currentVer: ZM_VER, currentBuild: ZM_BUILD,
+        remoteVer: rm.ver || ZM_VER, remoteBuild: rm.build || '',
+        source: picked.label, size: fresh.length,
+        commit: commitInfo, attempts,
+        info: getUpdateInfo()
+      };
+    } finally {
+      updateBusy = false;
+    }
+  }
+  function reloadHostPage() {
+    try {
+      const loc = (P && P.location) || (typeof location !== 'undefined' ? location : null);
+      if (loc && typeof loc.reload === 'function') { loc.reload(); return true; }
+    } catch (e) { }
+    return false;
+  }
+
   P.__ZM_close = close;
   P.__ZM_API = {
     zmState: () => curState(),
@@ -3376,7 +3594,10 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmCheatSave: o => { saveV(v => { v[CHEAT_KEY] = Object.assign({}, cheatCfg(), o); }); lastSig = ''; recompute(); },
     zmSendChat: (txt, go) => sendToChat(txt, go),
     zmRepairLast: () => { const id = typeof getLastMessageId === 'function' ? getLastMessageId() : -1; if (id > 0) return repairStatus(id); },
-    zmRecompute: () => { lastSig = ''; recompute(); }
+    zmRecompute: () => { lastSig = ''; recompute(); },
+    zmUpdateInfo: () => getUpdateInfo(),
+    zmCheckUpdate: opts => checkPhoneUpdate(opts),
+    zmReloadHost: () => reloadHostPage()
   };
 
   const T_EV = typeof tavern_events !== 'undefined' ? tavern_events : {};
@@ -3394,7 +3615,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
   try { const old = P.__ZM_INSTANCE; if (old && old.id !== ZM_ID && typeof old.stop === 'function') old.stop(); } catch (e) { }
   try { destroy(); } catch (e) { }
-  P.__ZM_INSTANCE = { ver: ZM_VER, id: ZM_ID, stop: () => { ZM_STOPPED = true; try { clearInterval(beat); } catch (e) { } } };
+  P.__ZM_INSTANCE = { ver: ZM_VER, build: ZM_BUILD, id: ZM_ID, stop: () => { ZM_STOPPED = true; try { clearInterval(beat); } catch (e) { } } };
 
   window.addEventListener('pagehide', () => { destroy(); try { clearInterval(beat); } catch (e) { } });
   recompute(); bubble(); wand(); setTimeout(wand, 2500);
@@ -3502,6 +3723,7 @@ def build_online_loader():
         f"  const REPO = {json.dumps(GITHUB_REPO)};\n"
         f"  const FILE = 'dist/tokyo_phone.bundle.js';\n"
         f"  const CACHE_KEY = 'zm_tokyo_phone_bundle_cache_v1';\n"
+        f"  const META_KEY = 'zm_tokyo_phone_update_meta_v1';\n"
         f"  const URLS = [\n"
         f"    `https://cdn.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
         f"    `https://fastly.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
@@ -3510,6 +3732,7 @@ def build_online_loader():
         f"    `https://raw.githubusercontent.com/${{REPO}}/{GITHUB_BRANCH}/${{FILE}}`\n"
         f"  ];\n"
         f"  const P = (function () {{ try {{ return window.parent || window; }} catch (e) {{ return window; }} }})();\n"
+        f"  try {{ P.__ZM_LOADER_CFG = {{ repo: REPO, branch: {json.dumps(GITHUB_BRANCH)}, cacheKey: CACHE_KEY, metaKey: META_KEY, channel: '正式版' }}; }} catch (e) {{ }}\n"
         f"  function runCode(code) {{\n"
         f"    if (typeof document !== 'undefined' && (document.head || document.documentElement)) {{\n"
         f"      const s = document.createElement('script');\n"
@@ -3519,40 +3742,72 @@ def build_online_loader():
         f"      (new Function(code))();\n"
         f"    }}\n"
         f"  }}\n"
-        f"  async function fetchLatest() {{\n"
-        f"    for (const url of URLS) {{\n"
-        f"      try {{\n"
-        f"        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;\n"
-        f"        const tid = ctrl ? setTimeout(() => ctrl.abort(), 5000) : 0;\n"
-        f"        const res = await fetch(url, {{ cache: 'no-cache', signal: ctrl ? ctrl.signal : undefined }});\n"
-        f"        if (tid) clearTimeout(tid);\n"
-        f"        if (res.ok) {{\n"
-        f"          const txt = await res.text();\n"
-        f"          if (txt && txt.includes('ZM_ENGINE')) return txt;\n"
-        f"        }}\n"
-        f"      }} catch (e) {{ }}\n"
-        f"    }}\n"
+        f"  function validBundle(txt) {{\n"
+        f"    return typeof txt === 'string' && txt.length > 10000 && txt.includes('ZM_ENGINE') && txt.includes('__ZM_API');\n"
+        f"  }}\n"
+        f"  function saveMeta(patch) {{\n"
+        f"    try {{\n"
+        f"      const prev = JSON.parse(P.localStorage.getItem(META_KEY) || '{{}}') || {{}};\n"
+        f"      P.localStorage.setItem(META_KEY, JSON.stringify(Object.assign(prev, patch)));\n"
+        f"    }} catch (e) {{ }}\n"
+        f"  }}\n"
+        f"  async function pullOne(url, ts) {{\n"
+        f"    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;\n"
+        f"    const tid = ctrl ? setTimeout(() => ctrl.abort(), 10000) : 0;\n"
+        f"    try {{\n"
+        f"      const sep = url.includes('?') ? '&' : '?';\n"
+        f"      const res = await fetch(url + sep + 't=' + ts, {{ cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }});\n"
+        f"      if (res && res.ok) {{\n"
+        f"        const txt = await res.text();\n"
+        f"        if (validBundle(txt)) return txt;\n"
+        f"      }}\n"
+        f"    }} catch (e) {{ }} finally {{ if (tid) clearTimeout(tid); }}\n"
         f"    return '';\n"
+        f"  }}\n"
+        f"  async function fetchLatest(prevCached) {{\n"
+        f"    const ts = Date.now();\n"
+        f"    let same = '';\n"
+        f"    for (let i = 0; i < URLS.length; i++) {{\n"
+        f"      const url = URLS[i];\n"
+        f"      const txt = await pullOne(url, ts);\n"
+        f"      if (!txt) continue;\n"
+        f"      if (!prevCached || txt !== prevCached) return {{ code: txt, url }};\n"
+        f"      if (!same) same = txt;\n"
+        f"      if (i < URLS.length - 1) {{\n"
+        f"        const rawUrl = URLS[URLS.length - 1];\n"
+        f"        const rawTxt = await pullOne(rawUrl, ts);\n"
+        f"        if (rawTxt && rawTxt !== prevCached) return {{ code: rawTxt, url: rawUrl }};\n"
+        f"        return {{ code: same, url }};\n"
+        f"      }}\n"
+        f"    }}\n"
+        f"    return same ? {{ code: same, url: URLS[URLS.length - 1] }} : null;\n"
         f"  }}\n"
         f"  let cached = '';\n"
         f"  try {{\n"
         f"    const c = P.localStorage.getItem(CACHE_KEY);\n"
-        f"    if (c && c.includes('ZM_ENGINE')) cached = c;\n"
+        f"    if (validBundle(c)) cached = c;\n"
         f"  }} catch (e) {{ }}\n"
         f"  if (cached) {{\n"
         f"    runCode(cached);\n"
-        f"    fetchLatest().then(fresh => {{\n"
-        f"      if (fresh && fresh !== cached) {{\n"
-        f"        try {{ P.localStorage.setItem(CACHE_KEY, fresh); }} catch (e) {{ }}\n"
-        f"        if (typeof toastr !== 'undefined') toastr.info('已后台下载新版本，刷新页面生效', '📱 龙脉手机');\n"
+        f"    fetchLatest(cached).then(res => {{\n"
+        f"      if (!res) return;\n"
+        f"      const src = (res.url.match(/^https?:\\/\\/([^/]+)/) || [])[1] || res.url;\n"
+        f"      if (res.code && res.code !== cached) {{\n"
+        f"        try {{ P.localStorage.setItem(CACHE_KEY, res.code); }} catch (e) {{ }}\n"
+        f"        saveMeta({{ lastCheckAt: Date.now(), lastStatus: 'updated', lastSource: src + '（后台）' }});\n"
+        f"        if (typeof toastr !== 'undefined') toastr.info('已后台下载新版本，刷新页面生效（也可在手机「更多→检查更新」一键刷新）', '📱 龙脉手机');\n"
+        f"      }} else {{\n"
+        f"        saveMeta({{ lastCheckAt: Date.now(), lastStatus: 'latest', lastSource: src + '（后台）' }});\n"
         f"      }}\n"
         f"    }}).catch(() => {{ }});\n"
         f"    return;\n"
         f"  }}\n"
-        f"  const code = await fetchLatest();\n"
-        f"  if (code) {{\n"
-        f"    try {{ P.localStorage.setItem(CACHE_KEY, code); }} catch (e) {{ }}\n"
-        f"    runCode(code);\n"
+        f"  const res = await fetchLatest('');\n"
+        f"  if (res && res.code) {{\n"
+        f"    const src = (res.url.match(/^https?:\\/\\/([^/]+)/) || [])[1] || res.url;\n"
+        f"    try {{ P.localStorage.setItem(CACHE_KEY, res.code); }} catch (e) {{ }}\n"
+        f"    saveMeta({{ lastCheckAt: Date.now(), lastStatus: 'latest', lastSource: src + '（首次）' }});\n"
+        f"    runCode(res.code);\n"
         f"    return;\n"
         f"  }}\n"
         f"  if (typeof toastr !== 'undefined') {{\n"
@@ -3601,7 +3856,14 @@ def main():
         .replace("__ART_REVISION_JSON__", js_json(revision.hexdigest()[:12]))
     )
     phone_html = build_phone_html()
-    host_filled = HOST_JS.replace("__PHONE_HTML_JSON__", js_json(phone_html))
+    host_pre = (
+        HOST_JS
+        .replace("__PHONE_HTML_JSON__", js_json(phone_html))
+        .replace("__GITHUB_REPO_JSON__", js_json(GITHUB_REPO))
+        .replace("__GITHUB_BRANCH_JSON__", js_json(GITHUB_BRANCH))
+    )
+    build_hash = hashlib.sha256((engine_filled + "\n" + host_pre).encode("utf-8")).hexdigest()[:8]
+    host_filled = host_pre.replace("__BUILD_HASH_JSON__", js_json(build_hash))
     full_script = engine_filled.strip() + "\n\n" + host_filled.strip() + "\n"
 
     dist_dir = os.path.join(HERE, "dist")
