@@ -57,6 +57,7 @@ const ZM_ENGINE = (function () {
   const HOUSES_DEF = __HOUSES_DEF_JSON__;
   const ACHIEVEMENTS_DEF = __ACHIEVEMENTS_JSON__;
   const RANDOM_POOL = __RANDOM_POOL_JSON__;
+  const BOUNTY_POOL = __BOUNTY_POOL_JSON__;
   const AVATAR_BASES = __AVATAR_BASES_JSON__;
   const AVATAR_MAP = __AVATAR_MAP_JSON__;
   const PORTRAIT_BASES = __PORTRAIT_BASES_JSON__;
@@ -358,10 +359,9 @@ const ZM_ENGINE = (function () {
       大事件: [],
       S结算次数: 0,
       撞见记录: [],
-      悬赏: [
-        { id: 'q1', title: '巡视天枢联合学园学伴名录', reward: 1500, xp: 20, desc: '前往研讨会或学生会室核查学伴候补名单。', done: false },
-        { id: 'q2', title: '夜访星汉不夜城·丽都大剧院', reward: 3000, xp: 25, desc: '了解星汉不夜城夜场演艺或约一位一阶/未入会少女同行。', done: false }
-      ],
+      悬赏: [],
+      当前悬赏: null,
+      悬赏完成数: 0,
       情报: [
         '【龙脉简报】近地轨道「浮空神州」本周向东京镇抚司下发新一轮高纯度以太源石配额。',
         '【暗网动态】媚华国际「龙脉密约」终端 v3.4 已上线：商店奇物/盲袋与心动盲盒支持 AI 脑洞口胡出货，约会结算直发赏金与特权券！'
@@ -761,18 +761,128 @@ const ZM_ENGINE = (function () {
       return;
     }
 
+    function cleanBTitle(s) {
+      return T(s).replace(/^[「『《【"'\s]+|[」』》】"'\s]+$/g, '');
+    }
+    function normRank(r, reward) {
+      const m = String(r || '').toUpperCase().match(/[SBAC]/);
+      if (m) return m[0];
+      const n = Number(reward) || 0;
+      return n >= 8500 ? 'S' : n >= 5200 ? 'A' : n >= 3200 ? 'B' : 'C';
+    }
+    function bountyDefaults(rank, rewardRaw, xpRaw) {
+      const defR = { C: 2200, B: 3800, A: 6400, S: 10500 };
+      const defX = { C: 22, B: 32, A: 48, S: 72 };
+      const rk = normRank(rank, rewardRaw);
+      const reward = Math.max(500, toNum(rewardRaw) || defR[rk] || 2200);
+      const xp = Math.max(10, toNum(xpRaw) || defX[rk] || 22);
+      return { rank: rk, reward, xp };
+    }
+    function findBounty(list, rawTitle, statusFilter) {
+      const nt = cleanBTitle(rawTitle);
+      if (!nt) return null;
+      return list.find(x => {
+        if (statusFilter && x.status !== statusFilter) return false;
+        const xt = cleanBTitle(x.title);
+        return xt === nt || xt.includes(nt) || nt.includes(xt);
+      }) || null;
+    }
+
     if (key === '悬赏' || key === '任务') {
       const p = val.split(/[｜|]/).map(T);
-      if (op === '-') st.悬赏 = st.悬赏.filter(x => x.title !== p[0]);
-      else if (p[0] && !st.悬赏.some(x => x.title === p[0])) {
-        st.悬赏.unshift({ id: 'q_' + Date.now(), title: p[0], reward: toNum(p[1] || '1500') || 1500, xp: 20, desc: p[2] || p[0], done: false });
+      const title = cleanBTitle(p[0]);
+      if (!title) return;
+      if (op === '-') {
+        const hit = findBounty(st.悬赏, title);
+        st.悬赏 = st.悬赏.filter(x => x !== hit);
+        if (st.当前悬赏 && hit && st.当前悬赏.title === hit.title) st.当前悬赏 = null;
+      } else if (!st.悬赏.some(x => !x.done && cleanBTitle(x.title) === title)) {
+        const d = bountyDefaults(p[5], p[1], p[7]);
+        st.悬赏.unshift({
+          id: 'q_' + detHash(title + ':' + st.悬赏.length),
+          title,
+          reward: d.reward,
+          xp: d.xp,
+          desc: p[2] || title,
+          place: p[3] || st.地点 || '东京',
+          client: p[4] || '龙脉悬赏板',
+          rank: d.rank,
+          cat: p[6] || '专项委托',
+          status: 'open',
+          source: 'story',
+          done: false
+        });
       }
       return;
     }
 
+    if (key === '悬赏接取' || key === '接取悬赏' || key === '任务接取' || key === '接取任务') {
+      const p = val.split(/[｜|]/).map(T);
+      const title = cleanBTitle(p[0]);
+      if (!title) return;
+      if (st.当前悬赏 && !st.当前悬赏.done && cleanBTitle(st.当前悬赏.title) !== title) return;
+      let q = findBounty(st.悬赏, title, 'open') || findBounty(st.悬赏, title, 'active');
+      const d = bountyDefaults(p[5] || (q && q.rank), p[1] || (q && q.reward), p[7] || (q && q.xp));
+      if (!q) {
+        q = {
+          id: 'q_' + detHash(title + ':' + Date.now() + ':' + st.悬赏.length),
+          title,
+          reward: d.reward,
+          xp: d.xp,
+          desc: p[2] || title,
+          place: p[3] || st.地点 || '东京',
+          client: p[4] || '龙脉悬赏板',
+          rank: d.rank,
+          cat: p[6] || '专项委托',
+          status: 'active',
+          source: p[8] || 'board',
+          done: false
+        };
+        st.悬赏.unshift(q);
+      } else {
+        if (p[1]) q.reward = d.reward;
+        if (p[2]) q.desc = p[2];
+        if (p[3]) q.place = p[3];
+        if (p[4]) q.client = p[4];
+        if (p[5]) q.rank = d.rank;
+        if (p[6]) q.cat = p[6];
+        if (p[7]) q.xp = d.xp;
+        q.status = 'active';
+        q.done = false;
+      }
+      st.当前悬赏 = q;
+      log.push(`📜 已接取[${q.rank}级]悬赏「${q.title}」（赏金 ¥${q.reward.toLocaleString('en-US')}）`);
+      return;
+    }
+
+    if (key === '悬赏放弃' || key === '放弃悬赏' || key === '任务放弃' || key === '放弃任务') {
+      const target = val ? (findBounty(st.悬赏, val, 'active') || findBounty(st.悬赏, val, 'open')) : st.当前悬赏;
+      if (!target) return;
+      st.悬赏 = st.悬赏.filter(x => x !== target);
+      if (st.当前悬赏 && cleanBTitle(st.当前悬赏.title) === cleanBTitle(target.title)) st.当前悬赏 = null;
+      log.push(`🚫 已放弃悬赏「${target.title}」`);
+      return;
+    }
+
     if (key === '悬赏完成' || key === '任务完成') {
-      const q = st.悬赏.find(x => x.title === val || val.includes(x.title));
-      if (q && !q.done) { q.done = true; addMoney(st, q.reward || 1500, log, q.title); gainXP(st, q.xp || 20, log, q.title); }
+      const nt = cleanBTitle(val.split(/[｜|]/)[0]);
+      let q = null;
+      if (st.当前悬赏 && !st.当前悬赏.done) {
+        const at = cleanBTitle(st.当前悬赏.title);
+        if (!nt || nt === at || at.includes(nt) || nt.includes(at) || /^(完成|已完成|达成|交差)$/.test(nt)) {
+          q = st.当前悬赏;
+        }
+      }
+      if (!q && nt) q = findBounty(st.悬赏, nt, 'active') || findBounty(st.悬赏, nt, 'open');
+      if (!q && st.当前悬赏 && !st.当前悬赏.done) q = st.当前悬赏;
+      if (q && !q.done) {
+        q.status = 'done';
+        q.done = true;
+        if (st.当前悬赏 && cleanBTitle(st.当前悬赏.title) === cleanBTitle(q.title)) st.当前悬赏 = null;
+        st.悬赏完成数 = (st.悬赏完成数 || 0) + 1;
+        addMoney(st, q.reward || 2200, log, `悬赏赏金·${q.title}`);
+        gainXP(st, q.xp || 22, log, `悬赏·${q.title}`);
+      }
       return;
     }
 
@@ -926,6 +1036,16 @@ const ZM_ENGINE = (function () {
     } else {
       lines.push(`· 当前订单：无`);
     }
+    if (st.当前悬赏 && !st.当前悬赏.done) {
+      const q = st.当前悬赏;
+      lines.push(`· 📜【进行中的悬赏委托（正经赚钱任务）】：[${q.rank || 'B'}级·${q.cat || '专项委托'}]「${q.title}」｜委托方：${q.client || '龙脉悬赏板'}｜地点：${q.place || '东京'}｜报酬：¥${Number(q.reward || 2200).toLocaleString('en-US')} + ${q.xp || 22}经验｜目标：${q.desc || q.title}`);
+      lines.push(`  ※ 悬赏提示：这是玩家接取的正经公事/赚钱委托（绝非约会），请围绕调查、稽查、护送、交涉、排险等务实流程推进正文；当正文演到委托目标明确达成并交差验收时，务必在末尾 <状态更新> 中写“悬赏完成：${q.title}”（手机将自动发放赏金与经验，勿再重复写钱包+该笔赏金）。`);
+    } else {
+      const openStoryQ = (st.悬赏 || []).filter(x => !x.done && x.status === 'open');
+      if (openStoryQ.length) {
+        lines.push(`· 待接取剧情委托：${openStoryQ.slice(0, 3).map(x => `「${x.title}」(¥${x.reward})`).join('；')}`);
+      }
+    }
     lines.push(...calendarAppointmentLines(st).map(line => '· ' + line));
     const events = (st.大事件 || []).filter(x => {
       const days = diffDays(x.day, st.calendarDate);
@@ -941,7 +1061,7 @@ const ZM_ENGINE = (function () {
     CALL_NAMES, MENU_ACTS_GROUPS, MENU_OUTFITS_GROUPS, MIX_PARTS, MIX_IC, MIX_DEF_TEXT,
     COMMON_PLACES, PREM_VENUES, PREM_ADDS, COUPONS_DEF, SHOP_COUPON_POOL,
     GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
-    ACHIEVEMENTS_DEF, RANDOM_POOL, AVATAR_BASES, AVATAR_MAP,
+    ACHIEVEMENTS_DEF, RANDOM_POOL, BOUNTY_POOL, AVATAR_BASES, AVATAR_MAP,
     PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
     LV_XP, LV_NAME, LV_DESC, TIERS, STAGE_LABEL, GATES, GATE_INFO,
     levelOf, canonName, initial, replay, toText, pendingGate, gateCapOf,
@@ -987,8 +1107,13 @@ HOST_JS = r"""
 礼物+：盲盒或商店礼物名（或 礼物-：送出的礼物名）
 日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）
 大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明（用于记录学园祭、演唱会、行动日等未来事件）
+悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅当剧情中确实有人正式派发正经委托时可选填写）
+悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确完成并交差时写；手机自动发放赏金与经验，勿重复写钱包+该笔赏金）
 </状态更新>
-3. 若当前处于【进行中的密约订单】：
+3. 若当前处于【进行中的悬赏委托】：
+   - 悬赏委托是正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请按务实工作/特勤节奏推进；
+   - 仅在正文明确演到目标达成并交差验收的回合，在 <状态更新> 中输出“悬赏完成：委托标题”。
+4. 若当前处于【进行中的密约订单】：
    - 必须严格落实玩家指定的整套服装或 6 部位自由混搭（含「不穿/真空」部位）与全部侍奉/玩法要求；
    - 约会中途可自然插入 1 次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；
    - 约会结束那一回合，必须在正文末尾、<状态更新>之前输出：
@@ -2690,6 +2815,72 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     }
   }
 
+  function cleanBountyTxt(s, maxLen) {
+    return String(s == null ? '' : s)
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/[｜|]/g, '·')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen || 60);
+  }
+
+  async function aiGenBounties() {
+    const st = curState();
+    const lv = Math.max(1, Math.min(5, Number(st.等级 || 1)));
+    const rankRule = lv >= 4 ? 'B/A/S（偏向A级与S级高薪机密单，赏金¥4000~¥14000）'
+      : lv === 3 ? 'B/A/S（含A级高危与1条S级大单，赏金¥3200~¥10500）'
+      : lv === 2 ? 'C/B/A（以B级和A级为主，赏金¥2200~¥7200）'
+      : 'C/B（以C级常规公干与B级专项协办为主，赏金¥1800~¥4500）';
+    const doneTitles = (st.悬赏 || []).filter(x => x.done).map(x => x.title).slice(-8);
+    const story = recentStoryCtx();
+    const sys = `你是「综漫东京2077 · 龙脉纪元」龙脉终端的【正经悬赏委托发布官】。
+核心定位：悬赏委托是玩家用来赚钱与积累权限经验的正经工作任务，必须 100% 是正经公事/业务单（如治安特勤、空洞排查、商贸稽查、账目审计、科研协力、灵脉维护、港务督察、物资押运、情报安保、危机谈判等）。
+严禁铁律：
+1. 绝不允许出现任何约会、陪逛、撩妹、暧昧、女仆服务或风花雪月内容！角色只能作为正规委托方、联络官或公事交接人出场。
+2. 紧贴 2077 综漫东京世界观（镇抚司、对空六课、天枢联合学园、群玉阁总督府、罗德岛与联合研究所、鸣神大社、东煌督察馆、星汉不夜城商贸等），尽量自然呼应当前近期剧情、地点或人物动向。
+3. 请生成恰好 3 条互不重复的委托，评级分布符合当前 Lv${lv} 档位：${rankRule}。
+4. 只输出严格 JSON 数组，不要任何多余解释：
+[{"rank":"C|B|A|S","cat":"治安特勤|商贸稽查|科研协力|灵脉维护|情报安保|港务督察","title":"简练公文风标题(8~18字)","client":"委托机构或代表人物(6~18字)","place":"具体东京地点(6~20字)","reward":整数赏金,"xp":20到85之间的整数,"desc":"具体务实的任务目标与验收条件(22~52字)"}]`;
+    const ctx = [
+      aiCtxBrief(st),
+      `玩家权限：Lv${lv}·${st.称号 || '龙脉初醒'}｜已完成委托数：${st.悬赏完成数 || 0}`,
+      doneTitles.length ? `近期已完成委托（勿重复）：${doneTitles.join('、')}` : '',
+      story ? `【近期剧情参考】\n${story.slice(0, 1400)}` : ''
+    ].filter(Boolean).join('\n');
+    try {
+      const raw = await callAI(sys, ctx, '输出3条正经悬赏委托的JSON数组：', { expectJson: 'array' });
+      const arr = parseJsonLoose(raw, 'array');
+      if (!Array.isArray(arr) || !arr.length) throw new Error(diagnoseAiFail(raw, '返回格式非JSON数组'));
+      const cats = ['治安特勤', '商贸稽查', '科研协力', '灵脉维护', '情报安保', '港务督察'];
+      const rBounds = { C: [1600, 3000], B: [3000, 5200], A: [5200, 8400], S: [8800, 15000] };
+      const xDef = { C: 22, B: 34, A: 50, S: 75 };
+      const items = arr.slice(0, 3).map((x, idx) => {
+        const rkM = String((x && x.rank) || '').toUpperCase().match(/[SBAC]/);
+        const rank = rkM ? rkM[0] : (lv >= 3 ? 'A' : lv >= 2 ? 'B' : 'C');
+        const [lo, hi] = rBounds[rank] || rBounds.B;
+        const rRaw = parseInt(x && x.reward, 10);
+        const reward = isFinite(rRaw) ? Math.max(lo, Math.min(hi, Math.round(rRaw / 100) * 100)) : Math.round((lo + hi) / 200) * 100;
+        const xRaw = parseInt(x && x.xp, 10);
+        const xp = isFinite(xRaw) ? Math.max(15, Math.min(90, xRaw)) : (xDef[rank] || 30);
+        const cat = cats.includes(x && x.cat) ? x.cat : cats[idx % cats.length];
+        const title = cleanBountyTxt(x && (x.title || x.name), 24);
+        const client = cleanBountyTxt(x && (x.client || x.from || x.employer), 24) || '龙脉悬赏板';
+        const place = cleanBountyTxt(x && (x.place || x.location), 26) || st.地点 || '东京';
+        const desc = cleanBountyTxt(x && (x.desc || x.goal || x.detail), 70);
+        if (!title || !desc) return null;
+        return {
+          id: 'bai_' + Date.now() + '_' + idx,
+          rank, cat, reqLv: 1, title, client, place, reward, xp, desc,
+          ai: true, used: false
+        };
+      }).filter(Boolean);
+      if (!items.length) throw new Error('未解析出有效委托');
+      return { ok: true, items };
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    }
+  }
+
   function calendarTransaction(update) {
     let result;
     const saved = saveV(v => {
@@ -3139,6 +3330,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmAiGenOdds: () => aiGenShopOdds(),
     zmAiGenBag: tier => aiGenMysteryBag(tier),
     zmAiGenGacha: (rarities, synthFrom) => aiGenGachaGifts(rarities, synthFrom),
+    zmAiGenBounties: () => aiGenBounties(),
     zmSignIn: () => dailySignIn(),
     zmSignedToday: () => signMeta().signedToday,
     zmSignMeta: () => signMeta(),
@@ -3401,6 +3593,7 @@ def main():
         .replace("__HOUSES_DEF_JSON__", js_json(td.HOUSES_DEF))
         .replace("__ACHIEVEMENTS_JSON__", js_json(td.ACHIEVEMENTS_DEF))
         .replace("__RANDOM_POOL_JSON__", js_json(td.RANDOM_POOL))
+        .replace("__BOUNTY_POOL_JSON__", js_json(td.BOUNTY_POOL))
         .replace("__AVATAR_BASES_JSON__", js_json(AVATAR_BASES))
         .replace("__AVATAR_MAP_JSON__", js_json(avatar_map))
         .replace("__PORTRAIT_BASES_JSON__", js_json(PORTRAIT_BASES))
@@ -3455,7 +3648,7 @@ def main():
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
                 "position": 4, "role": 0, "depth": 1, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略）：\n- 所有人好感从 0 起步，上涨务必克制：普通日常互动 0～+2，真心开心的约会 +2～+4，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n</状态更新>\n3. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略）：\n- 所有人好感从 0 起步，上涨务必克制：普通日常互动 0～+2，真心开心的约会 +2～+4，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }

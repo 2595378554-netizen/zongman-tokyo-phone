@@ -99,6 +99,7 @@ PHONE_UI_JS = r"""
       omi: { state: 'idle', rank: '', desc: '', delta: 0 }
     },
     achTab: 'ach', calDay: '', calAdd: false, calEdit: '', calParty: false, calAll: false,
+    bountyConfirm: '',
     lastToast: null, fetchedModels: [], fetchingModels: false, editBuiltin: false, grpAtOpen: false, grpDraft: '', chatMemoOpen: false, grpMemoOpen: false
   };
 
@@ -253,6 +254,74 @@ PHONE_UI_JS = r"""
     R = { day, items, re: nextRe };
     patchExt(vv => { vv.zm_daily_rec = R; });
     return R;
+  }
+
+  /* ===== 悬赏委托板（本地精选池轮换 + AI 贴合剧情刷单，严格正经赚钱任务） ===== */
+  function ensureDailyBounties(st, forceNew) {
+    const day = E.dayKey(st.日期) || 'd0';
+    const v = extV();
+    let B = v.zm_bounty_board;
+    if (!forceNew && B && B.day === day && Array.isArray(B.items) && B.items.length) return B;
+    const pool = Array.isArray(E.BOUNTY_POOL) ? E.BOUNTY_POOL : [];
+    const eligible = pool.filter(x => lvOk(st, x.reqLv || 1));
+    const basePool = eligible.length ? eligible : pool;
+    const doneSet = new Set((st.悬赏 || []).filter(x => x.done).map(x => x.title));
+    const activeTitle = st.当前悬赏 && !st.当前悬赏.done ? st.当前悬赏.title : '';
+    const prevTitles = new Set(forceNew && B && Array.isArray(B.items) ? B.items.map(x => x.title) : []);
+    let cands = basePool.filter(x => !doneSet.has(x.title) && x.title !== activeTitle && !prevTitles.has(x.title));
+    if (cands.length < 3) cands = basePool.filter(x => x.title !== activeTitle && !prevTitles.has(x.title));
+    if (cands.length < 3) cands = basePool.filter(x => x.title !== activeTitle);
+    const shuffled = cands.slice().sort(() => Math.random() - 0.5);
+    const items = [];
+    const usedCat = new Set();
+    for (const it of shuffled) {
+      if (items.length >= 3) break;
+      if (!usedCat.has(it.cat)) {
+        usedCat.add(it.cat);
+        items.push(Object.assign({}, it, { ai: false, used: false }));
+      }
+    }
+    for (const it of shuffled) {
+      if (items.length >= 3) break;
+      if (!items.some(x => x.title === it.title)) {
+        items.push(Object.assign({}, it, { ai: false, used: false }));
+      }
+    }
+    const nextRe = forceNew ? ((B && B.day === day ? (+B.re || 0) : 0) + 1) : 0;
+    B = { day, items, ai: false, re: nextRe };
+    patchExt(vv => { vv.zm_bounty_board = B; });
+    return B;
+  }
+
+  function acceptBounty(st, q, boardIdx) {
+    if (!q || !q.title) return;
+    if (st.当前悬赏 && !st.当前悬赏.done) {
+      toast(`⚠️ 当前已有进行中的委托「${st.当前悬赏.title}」，同一时间仅限接取 1 条！`);
+      return;
+    }
+    const clean = s => String(s == null ? '' : s).replace(/[｜|\r\n]+/g, '·').trim();
+    const rank = q.rank || 'B';
+    const cat = q.cat || '专项委托';
+    const client = q.client || '龙脉悬赏板';
+    const place = q.place || st.地点 || '东京';
+    const reward = Number(q.reward) || 2200;
+    const xp = Number(q.xp) || 22;
+    const desc = q.desc || q.title;
+    const src = q.source || (q.ai ? 'ai' : 'board');
+    const ledgerLine = `悬赏接取：${clean(q.title)}｜${reward}｜${clean(desc)}｜${clean(place)}｜${clean(client)}｜${rank}｜${clean(cat)}｜${xp}｜${src}`;
+    const preview = `【龙脉悬赏·接取委托】我通过龙脉终端正式接下[${rank}级·${cat}]正经悬赏「${q.title}」（委托方：${client}｜地点：${place}｜报酬：¥${fmtMoney(reward)}）。\n任务目标：${desc}\n我随即整装出发，前往对接并着手处理这项正经事务。`;
+    askSheet(preview, '📜 接取悬赏委托', () => {
+      UI.bountyConfirm = '';
+      window.zmLedger([ledgerLine]);
+      if (typeof boardIdx === 'number' && boardIdx >= 0) {
+        patchExt(vv => {
+          if (vv.zm_bounty_board && vv.zm_bounty_board.items && vv.zm_bounty_board.items[boardIdx]) {
+            vv.zm_bounty_board.items[boardIdx].used = true;
+          }
+        });
+      }
+      showStamp(`📜 接取[${rank}级]委托`, false);
+    });
   }
 
   /* ===== 每日商店货架（优惠券 + 奇物 + 盲袋） ===== */
@@ -460,9 +529,59 @@ PHONE_UI_JS = r"""
         </div>`;
       }).join('') : '<div class="ibempty">今日推荐已处理完毕，可点右上角「🔄 换一批」或去「约会」自由点单。</div>'}`;
 
-    const questsHtml = (st.悬赏 || []).filter(q => !q.done).map(q => `<div class="ib">
-      <div class="ih"><span class="ic">📜</span><div class="it">${esc(q.title)}<small>${esc(q.desc)} · 奖励 ¥${fmtMoney(q.reward)} + ${q.xp}XP</small></div>
-      <button class="btn sub sm" data-qdone="${esc(q.title)}">完成</button></div></div>`).join('');
+    const questsBoard = ensureDailyBounties(st, false);
+    const activeBounty = st.当前悬赏 && !st.当前悬赏.done ? st.当前悬赏 : null;
+    if (!activeBounty && UI.bountyConfirm) UI.bountyConfirm = '';
+    const activeBountyCard = activeBounty ? `<div class="bactive" id="activeBountyCard">
+      <div class="bhd">
+        <span class="brank ${esc(activeBounty.rank || 'B')}">${esc(activeBounty.rank || 'B')}级</span>
+        <span class="bcat">${esc(activeBounty.cat || '专项委托')}</span>
+        <span class="bsrc">🔥 进行中</span>
+        <span class="bpay">💰 ¥${fmtMoney(activeBounty.reward)}<small>+${activeBounty.xp || 22}XP</small></span>
+      </div>
+      <div class="bttl">📜 ${esc(activeBounty.title)}</div>
+      <div class="bmeta"><span>🏛️ ${esc(activeBounty.client || '龙脉悬赏板')}</span><span>📍 ${esc(activeBounty.place || '东京')}</span></div>
+      <div class="bdesc">${esc(activeBounty.desc || activeBounty.title)}</div>
+      <div class="bft">
+        <button class="btn bmain" id="bActTurnin">✅ 交差验收</button>
+        <button class="btn sub" id="bActClaim">${UI.bountyConfirm === 'claim' ? '确认补领？' : '💰 补领'}</button>
+        <button class="btn bwarn" id="bActDrop">${UI.bountyConfirm === 'drop' ? '确认放弃？' : '放弃'}</button>
+      </div>
+    </div>` : '';
+
+    const storyOpenBounties = (st.悬赏 || []).filter(q => !q.done && q.status === 'open');
+    const boardOpenBounties = (questsBoard.items || [])
+      .map((it, k) => ({ it, k }))
+      .filter(({ it }) => !it.used && (!activeBounty || it.title !== activeBounty.title) && !storyOpenBounties.some(s => s.title === it.title));
+    const renderBountyCard = (q, idxAttr, srcBadge) => {
+      const rk = q.rank || 'B';
+      const locked = !!activeBounty;
+      return `<div class="bcard rk-${esc(rk)}">
+        <div class="bhd">
+          <span class="brank ${esc(rk)}">${esc(rk)}级</span>
+          <span class="bcat">${esc(q.cat || '专项委托')}</span>
+          ${srcBadge ? `<span class="bsrc">${srcBadge}</span>` : ''}
+          <span class="bpay">💰 ¥${fmtMoney(q.reward)}<small>+${q.xp || 22}XP</small></span>
+        </div>
+        <div class="bttl">${esc(q.title)}</div>
+        <div class="bmeta"><span>🏛️ ${esc(q.client || '龙脉悬赏板')}</span><span>📍 ${esc(q.place || '东京')}</span></div>
+        <div class="bdesc">${esc(q.desc || q.title)}</div>
+        <div class="bft">
+          <button class="btn bmain" ${idxAttr} ${locked ? 'disabled' : ''}>${locked ? '🔒 已有进行中委托（仅限1条）' : '📜 接取委托'}</button>
+        </div>
+      </div>`;
+    };
+    const bountyCardsHtml = [
+      ...storyOpenBounties.map((q, si) => renderBountyCard(q, `data-bacc-story="${si}"`, '📌 剧情派单')),
+      ...boardOpenBounties.map(({ it, k }) => renderBountyCard(it, `data-bacc="${k}"`, it.ai ? '✨ AI贴合剧情' : ''))
+    ].join('');
+    const bountyBusy = UI.aiBusy === 'bounty';
+    const bountyHtml = `<div class="ibh">📜 悬赏委托${st.悬赏完成数 ? ` <span class="fn">已办${st.悬赏完成数}</span>` : ''}
+      <div class="bops">
+        <button class="btn sub sm" id="bountyRe" ${bountyBusy ? 'disabled' : ''}>🔄 换一批</button>
+        <button class="btn sub sm" id="bountyAi" ${bountyBusy ? 'disabled' : ''}>${bountyBusy ? '✨ 拟定中...' : '✨ AI刷单'}</button>
+      </div></div>
+      ${bountyCardsHtml || '<div class="ibempty">当前公告板委托已处理完毕，可点右上角「🔄 换一批」或「✨ AI刷单」刷新正经悬赏。</div>'}`;
 
     const rc = (st.最近 || []).slice(-8).reverse();
     const recentFold = rc.length ? `<div class="fold hf ${UI.homeFolds.recent ? 'open' : ''}">
@@ -473,7 +592,7 @@ PHONE_UI_JS = r"""
     const todayBar = outlook.length || payday.canClaim ? `<div class="home-cal">
       <button class="btn sub" id="homeCalOutlook">📅 今日历象${outlook.length ? ' · ' + esc(outlook.join(' · ')) : ' · 月度发薪'}</button>
       ${paydayButton(payday, 'homePayday')}</div>` : '';
-    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + todayBar + orderCard + gatesHtml + schDue + recHtml + (questsHtml ? '<div class="ibh">📜 悬赏委托</div>' + questsHtml : '') + recentFold, {
+    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + todayBar + orderCard + activeBountyCard + gatesHtml + schDue + recHtml + bountyHtml + recentFold, {
       right: '<button class="icon-btn" id="topMore" title="更多">⚙️</button>'
     });
 
@@ -524,9 +643,78 @@ PHONE_UI_JS = r"""
       UI.sel = it.who.slice(); UI.rec = Object.assign({ k }, it); UI.bPlace = it.place;
       UI.view = 'book'; render();
     });
-    $v.querySelectorAll('[data-qdone]').forEach(b => b.onclick = () => {
-      window.zmLedger([`悬赏完成：${b.dataset.qdone}`]);
-      toast('✅ 委托已完成，赏金与经验已到账！');
+    const bRe = document.getElementById('bountyRe');
+    if (bRe) bRe.onclick = () => {
+      ensureDailyBounties(st, true);
+      toast('🔄 已刷新本地悬赏委托板');
+      render();
+    };
+    const bAi = document.getElementById('bountyAi');
+    if (bAi) bAi.onclick = async () => {
+      if (UI.aiBusy) return;
+      if (typeof window.zmAiGenBounties !== 'function') return toast('⚠️ 当前环境不支持 AI 刷单');
+      UI.aiBusy = 'bounty'; render();
+      const r = await window.zmAiGenBounties();
+      UI.aiBusy = '';
+      if (r && r.ok && Array.isArray(r.items) && r.items.length) {
+        const day = E.dayKey(st.日期) || 'd0';
+        patchExt(vv => {
+          const prevRe = (vv.zm_bounty_board && vv.zm_bounty_board.day === day) ? (+vv.zm_bounty_board.re || 0) : 0;
+          vv.zm_bounty_board = { day, items: r.items, ai: true, re: prevRe + 1 };
+        });
+        showStamp('✨ AI 新单上架', true);
+        toast(`✨ AI 已结合剧情拟定 ${r.items.length} 条正经悬赏委托！`);
+      } else {
+        toast(`⚠️ AI 刷单失败（${(r && r.err) || '未知错误'}），保持现有委托板`);
+      }
+      render();
+    };
+    const bTurnin = document.getElementById('bActTurnin');
+    if (bTurnin && activeBounty) bTurnin.onclick = () => {
+      UI.bountyConfirm = '';
+      askSheet(
+        `【龙脉悬赏·交差验收】我已办妥委托「${activeBounty.title}」（委托方：${activeBounty.client || '龙脉悬赏板'}），现带回成果与凭证办理验收结算。（若剧情中委托目标确已达成，请描写交差反馈并在末尾<状态更新>中写“悬赏完成：${activeBounty.title}”，勿重复写钱包+该笔赏金）`,
+        '✅ 悬赏交差验收'
+      );
+    };
+    const bClaim = document.getElementById('bActClaim');
+    if (bClaim && activeBounty) bClaim.onclick = () => {
+      if (UI.bountyConfirm !== 'claim') {
+        UI.bountyConfirm = 'claim';
+        toast('💡 若正文已演完但 AI 漏写结算标签，再点一次「确认补领？」即可手动入账');
+        render();
+        return;
+      }
+      UI.bountyConfirm = '';
+      const rew = activeBounty.reward || 2200;
+      window.zmLedger([`悬赏完成：${activeBounty.title}`]);
+      floatMoney(rew, '悬赏赏金');
+      showStamp('✅ 委托办结', true);
+      toast(`✅ 委托已补领结算，赏金 ¥${fmtMoney(rew)} 与经验已到账！`);
+      render();
+    };
+    const bDrop = document.getElementById('bActDrop');
+    if (bDrop && activeBounty) bDrop.onclick = () => {
+      if (UI.bountyConfirm !== 'drop') {
+        UI.bountyConfirm = 'drop';
+        toast('⚠️ 再点一次「确认放弃？」将放弃当前委托并释放名额');
+        render();
+        return;
+      }
+      UI.bountyConfirm = '';
+      window.zmLedger([`悬赏放弃：${activeBounty.title}`]);
+      toast('🚫 已放弃当前悬赏委托，可重新接取新单');
+      render();
+    };
+    $v.querySelectorAll('[data-bacc]').forEach(b => b.onclick = () => {
+      const k = +b.dataset.bacc;
+      const it = (questsBoard.items || [])[k];
+      if (it) acceptBounty(st, it, k);
+    });
+    $v.querySelectorAll('[data-bacc-story]').forEach(b => b.onclick = () => {
+      const si = +b.dataset.baccStory;
+      const it = storyOpenBounties[si];
+      if (it) acceptBounty(st, it, -1);
     });
   }
 
