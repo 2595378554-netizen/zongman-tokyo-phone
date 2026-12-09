@@ -1404,12 +1404,14 @@ HOST_JS = r"""
 
     const gObj = isGrp ? (ZM_ENGINE.GROUPS_DEF || []).find(x => x.id === key) : null;
     const label = isGrp ? (gObj ? gObj.name : key) : key;
-    const transcript = batch.map(m => {
+    const transcriptOf = messages => messages.map(m => {
       const who = m.from === 'me' ? '{{user}}' : (isGrp ? m.from : key);
       const inv = m.invite ? `（邀约:${m.invite.day} ${m.invite.slot} ${m.invite.place}·${m.invite.what}｜状态:${m.invite.status}）` : '';
       return `${who}: ${m.text}${inv}`;
     }).join('\n');
 
+    const transcript = transcriptOf(batch);
+    const chatId = phoneChatId();
     memoBusy[lockKey] = true;
     refreshPhone();
     try {
@@ -1423,6 +1425,11 @@ HOST_JS = r"""
       const cleaned = String(raw || '').replace(/^(?:摘要|记忆摘要|更新后的记忆摘要|总结)[：:]\s*/i, '').replace(/\n{2,}/g, '；').replace(/\n/g, ' ').trim();
       if (!cleaned) throw new Error(diagnoseAiFail(raw, '摘要为空'));
 
+      const current = isGrp ? grpData().msgs[key] : smsData().threads[key];
+      const currentBatch = memoUnarchived(current, prevMemo.uptoSeq).slice(0, batch.length);
+      if (ZM_STOPPED || phoneChatId() !== chatId || transcriptOf(currentBatch) !== transcript) {
+        return { ok: false, err: '待归档的聊天记录已变化，请重新总结' };
+      }
       const st = curState();
       const saver = isGrp ? grpSave : smsSave;
       let newUpto = +prevMemo.uptoSeq || 0;
@@ -2086,33 +2093,95 @@ HOST_JS = r"""
     return { text: cleaned, fav: 0, jea: 0, invite: null };
   }
 
-  async function smsReply(name, text) {
-    const st = curState(), c = st.角色[name] || {};
-    const hasHist = !!((smsData().threads[name] || []).length);
-    if (!c.已认识 && !hasHist) {
-      return { ok: false, err: `尚未结识 ${name}，请先在正文剧情中相遇` };
+  let chatGeneration = 0;
+  function phoneChatId() {
+    const ctx = P.SillyTavern?.getContext?.();
+    return ctx?.chatId ?? ctx?.getCurrentChatId?.() ?? chatGeneration;
+  }
+
+  function messageIndex(list, ref) {
+    if (ZM_STOPPED || !ref || ref.chatId !== phoneChatId()) return -1;
+    // Early saves have no seq. Check sender, timestamp and original text at the displayed position.
+    const i = ref.seq ? list.findIndex(m => m.seq === ref.seq) : ref.index;
+    const m = list[i];
+    return m && m.from === ref.from && m.t === ref.t && m.text === ref.text ? i : -1;
+  }
+
+  function editChatMessage(kind, key, ref, text) {
+    const next = typeof text === 'string' && text.trim();
+    if (!next) return { ok: false, err: '消息不能为空' };
+    if (kind !== 'dm' && kind !== 'grp') return { ok: false, err: '未知会话' };
+    const store = kind === 'dm' ? SMS_KEY : GRP_KEY;
+    const field = kind === 'dm' ? 'threads' : 'msgs';
+    let matched = false;
+    const saved = saveV(v => {
+      const data = v[store], threads = data?.[field], list = threads?.[key] || [];
+      const i = messageIndex(list, ref);
+      if (i < 0) throw new Error('stale message');
+      matched = true;
+      const updated = list.slice();
+      updated[i] = { ...list[i], text: next };
+      v[store] = { ...data, [field]: { ...threads, [key]: updated } };
+    });
+    if (!saved) return { ok: false, err: matched ? '保存失败，请重试' : '聊天记录已变化，请重新选择消息' };
+    later();
+    return { ok: true };
+  }
+
+  function latestSmsIndex(list) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].from === 'her') return i;
     }
-    const def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '按角色原设回复' };
-    if (text) smsSave(d => { (d.threads[name] = d.threads[name] || []).push({ from: 'me', text, t: `${st.日期} ${st.时刻}`, seq: ++d.seq }); d.unread[name] = 0; });
-    smsSave(d => { d.pending = name; d.failed = ''; });
+    return -1;
+  }
+
+  const rerolling = new Set();
+  const rerollKey = name => JSON.stringify([phoneChatId(), name]);
+
+  async function rerollSms(name, ref) {
+    const busyKey = rerollKey(name);
+    if (rerolling.has(busyKey)) return { ok: false, err: '这条回复正在重 roll' };
+    const d = smsData(), list = d.threads[name] || [];
+    const i = messageIndex(list, ref);
+    if (i < 0 || i !== latestSmsIndex(list)) return { ok: false, err: '请选择最新一条角色回复' };
+    const snapshot = JSON.stringify(list);
+    rerolling.add(busyKey);
     refreshPhone();
     try {
-      const d = smsData();
-      const dmMemo = (d.memos && d.memos[name]) || {};
-      const thArr = buildChatWindow(d.threads[name] || [], dmMemo, false);
-      const th = thArr.map(m => `${m.from === 'me' ? '{{user}}' : name}: ${m.text}`).join('\n');
-      const wb = await loadWorldbookEntries();
-      const wbBg = wbWorldBg(wb);
-      const wbChar = wbCharLore(wb, name);
-      const story = recentStoryCtx();
-      const snap = buildStorySnapshot(st, name);
-      const favInfo = smsFavDayInfo(st, name);
-      const favRule = favInfo.cap === 0
-        ? '当前玩家已关闭私聊好感变动，fav 必须填 0。'
-        : `好感变动 fav 必须极度克制（普通闲聊 0；很开心/撩到位 +1；极度戳心 +2；敷衍/踩雷 -1~-2；若角色处于防线①或刚初识勿轻易白给）。`;
-      const sys = `你正在扮演「综漫东京2077 · 龙脉纪元」里的 ${name}（《${def.series}》，身份：${def.role}，媚华阶位：${c.阶位}）。
+      const memo = d.memos[name] || {};
+      // An archive covering the target could give the model the reply it should replace.
+      const priorMemo = memo.uptoSeq && (!ref.seq || ref.seq <= memo.uptoSeq) ? {} : memo;
+      const parsed = await generateSmsReply(curState(), name, list.slice(0, i), priorMemo, list[i]);
+      if (ref.chatId !== phoneChatId() || JSON.stringify(smsData().threads[name]) !== snapshot) {
+        return { ok: false, err: '聊天记录已变化，请重新选择消息' };
+      }
+      return editChatMessage('dm', name, ref, parsed.text);
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    } finally {
+      rerolling.delete(busyKey);
+      refreshPhone();
+    }
+  }
+
+  async function generateSmsReply(st, name, history, dmMemo, rerollTarget) {
+    const c = st.角色[name] || {};
+    const def = ZM_ENGINE.CHAR_MAP[name] || { series: '综漫', role: c.关系 || '熟人', voice: '按角色原设回复' };
+    const thArr = buildChatWindow(history, dmMemo, false);
+    const th = thArr.map(m => `${m.from === 'me' ? '{{user}}' : name}: ${m.text}`).join('\n');
+    const wb = await loadWorldbookEntries();
+    const wbBg = wbWorldBg(wb);
+    const wbChar = wbCharLore(wb, name);
+    const story = recentStoryCtx();
+    const snap = buildStorySnapshot(st, name);
+    const favInfo = smsFavDayInfo(st, name);
+    const favRule = favInfo.cap === 0
+      ? '当前玩家已关闭私聊好感变动，fav 必须填 0。'
+      : `好感变动 fav 必须极度克制（普通闲聊 0；很开心/撩到位 +1；极度戳心 +2；敷衍/踩雷 -1~-2；若角色处于防线①或刚初识勿轻易白给）。`;
+    const persona = `你正在扮演「综漫东京2077 · 龙脉纪元」里的 ${name}（《${def.series}》，身份：${def.role}，媚华阶位：${c.阶位}）。
 【角色性格与口癖摘要】
-${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）】\n${wbChar}` : ''}${wbBg ? `\n\n【世界观背景参考】\n${wbBg}` : ''}
+${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）】\n${wbChar}` : ''}${wbBg ? `\n\n【世界观背景参考】\n${wbBg}` : ''}`;
+    const sys = `${persona}
 
 【私聊互动与正文联动规则】
 1. 用贴合人设的手机聊天口吻回复 1～3 句，自然接住【近期正文剧情】、历史记忆摘要和聊天上下文，不写长篇小说旁白；
@@ -2121,10 +2190,35 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
 4. 主动邀约/应约卡片 invite：仅当{{user}}明确提出见面邀约且你答应了，或者你们聊到兴头上/高好感下你真心想主动约{{user}}出来见面时，才填写对象 {"day":"今天/明天/具体日期","slot":"时段","place":"东京具体地点","what":"做什么(6~24字)"}；平时普通聊天请填 null；
 5. 只输出严格 JSON 对象，不要多余解释：
 {"reply":"1~3句手机回复正文","fav":0,"jea":0,"invite":null}`;
-      const ctx = `【当前状态与日程】\n${snap}${story ? '\n\n【近期正文剧情上下文】\n' + story : ''}${dmMemo.text ? '\n\n【历史私聊记忆摘要（早期对话沉淀）】\n' + dmMemo.text : ''}\n\n【近期手机私聊记录】\n${th || '（刚开启对话）'}`;
-      const raw = await callAI(sys, ctx, `以 ${name} 的口吻输出包含回复与情绪/邀约判定的 JSON 对象：`, { expectJson: 'object' });
-      const parsed = parseSmsPayload(st, raw);
-      if (!parsed || !parsed.text) throw new Error(diagnoseAiFail(raw, '空回复'));
+    const ctx = `【当前状态与日程】\n${snap}${story ? '\n\n【近期正文剧情上下文】\n' + story : ''}${dmMemo.text ? '\n\n【历史私聊记忆摘要（早期对话沉淀）】\n' + dmMemo.text : ''}\n\n【近期手机私聊记录】\n${th || '（刚开启对话）'}`;
+    if (rerollTarget) {
+      const inv = rerollTarget.invite;
+      const inviteRule = inv ? `已有邀约为「${inv.day} ${inv.slot}，${inv.place}，${inv.what}」，保留原约定。` : '本条没有邀约卡片。';
+      const action = rerollTarget.proactive || history.at(-1)?.from !== 'me' ? '主动发一条私信' : '接住玩家上一条私信';
+      const tail = `请${action}，用 ${name} 的口吻重新写 1～3 句。${inviteRule} 只返回 {"reply":"消息正文"}，不要增加或变更已结算的效果。`;
+      const raw = await callAI(persona, ctx, tail, { expectJson: 'object' });
+      const obj = parseJsonLoose(rawText(raw), 'object');
+      if (typeof obj?.reply !== 'string' || !obj.reply.trim()) throw new Error('未收到有效的私信正文，请重试');
+      return { text: obj.reply.trim() };
+    }
+    const raw = await callAI(sys, ctx, `以 ${name} 的口吻输出包含回复与情绪/邀约判定的 JSON 对象：`, { expectJson: 'object' });
+    const parsed = parseSmsPayload(st, raw);
+    if (!parsed || !parsed.text) throw new Error(diagnoseAiFail(raw, '空回复'));
+    return parsed;
+  }
+
+  async function smsReply(name, text) {
+    const st = curState(), c = st.角色[name] || {};
+    const hasHist = !!((smsData().threads[name] || []).length);
+    if (!c.已认识 && !hasHist) {
+      return { ok: false, err: `尚未结识 ${name}，请先在正文剧情中相遇` };
+    }
+    if (text) smsSave(d => { (d.threads[name] = d.threads[name] || []).push({ from: 'me', text, t: `${st.日期} ${st.时刻}`, seq: ++d.seq }); d.unread[name] = 0; });
+    smsSave(d => { d.pending = name; d.failed = ''; });
+    refreshPhone();
+    try {
+      const d = smsData();
+      const parsed = await generateSmsReply(st, name, d.threads[name] || [], d.memos[name] || {});
       const fx = applySmsOutcome(name, parsed.fav, parsed.jea);
       const hasFx = !!(fx.fav || fx.jea || fx.capped || fx.gated);
       let msgSeq = 0;
@@ -2328,7 +2422,7 @@ ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）�
       let msgSeq = 0;
       smsSave(d2 => {
         msgSeq = ++d2.seq;
-        const entry = { from: 'her', text: parsed.text, t: `${st.日期} ${st.时刻}`, seq: msgSeq };
+        const entry = { from: 'her', text: parsed.text, t: `${st.日期} ${st.时刻}`, seq: msgSeq, proactive: true };
         if (parsed.invite) entry.invite = parsed.invite;
         (d2.threads[name] = d2.threads[name] || []).push(entry);
         d2.pending = '';
@@ -3679,6 +3773,11 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmSmsData: () => smsData(),
     zmSmsRead: n => smsSave(d => { d.unread[n] = 0; }),
     zmSmsReply: (n, t) => smsReply(n, t),
+    zmPhoneChatId: phoneChatId,
+    zmEditChatMessage: editChatMessage,
+    zmSmsLatestReplyIndex: latestSmsIndex,
+    zmSmsReroll: rerollSms,
+    zmSmsRerollBusy: n => rerolling.has(rerollKey(n)),
     zmSmsAuto: n => smsAuto(n),
     zmSmsAcceptInvite: (n, seq) => smsAcceptInvite(n, seq),
     zmSmsDeclineInvite: (n, seq) => smsDeclineInvite(n, seq),
@@ -3722,7 +3821,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   if (T_EV.MESSAGE_RECEIVED) eventOn(T_EV.MESSAGE_RECEIVED, () => { setTimeout(checkMissing, 1800); scheduleAutoActive(); });
   if (T_EV.GENERATION_ENDED) eventOn(T_EV.GENERATION_ENDED, () => setTimeout(checkMissing, 2000));
   [T_EV.CHARACTER_MESSAGE_RENDERED, T_EV.MORE_MESSAGES_LOADED].filter(Boolean).forEach(ev => eventOn(ev, renderTurnReceipts));
-  if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; lastSig = ''; turnReceipts.clear(); renderTurnReceipts(); destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
+  if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; chatGeneration++; lastSig = ''; turnReceipts.clear(); renderTurnReceipts(); destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
   [T_EV.GENERATION_STARTED, T_EV.GENERATION_AFTER_COMMANDS].filter(Boolean).forEach(ev => eventOn(ev, () => { lastSig = ''; recompute(); }));
 
   try {
@@ -3773,7 +3872,7 @@ def build_phone_html():
         '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">\n'
         '<meta name="color-scheme" content="light dark">\n'
         '<title>综漫东京 · 龙脉密约手机 v3</title>\n'
-        '<style>\n' + pcss.PHONE_CSS + pcss.PHONE_CALENDAR_CSS + '\n</style>\n'
+        '<style>\n' + pcss.PHONE_CSS + pcss.PHONE_CALENDAR_CSS + pcss.PHONE_CHAT_CSS + '\n</style>\n'
         '<script>\n'
         '(function(){var de=document.documentElement,mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;\n'
         'function mode(){try{return localStorage.getItem("zm-theme-v3")||"auto";}catch(e){return "auto";}}\n'

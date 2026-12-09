@@ -1,4 +1,34 @@
 # -*- coding: utf-8 -*-
+PHONE_CHAT_CSS = """
+.msg-col { min-width: 0; max-width: 82%; }
+.msg-col .bb { max-width: none; width: fit-content; }
+.smrow.me .bb { margin-left: auto; }
+.msgs .bb { white-space: pre-line; }
+.msg-actions, .msg-editor-ops { display: flex; align-items: center; gap: 8px; }
+.smrow.me .msg-actions, .msg-editor-ops { justify-content: flex-end; }
+.msg-actions button {
+  min-width: 44px; min-height: 30px; padding: 2px 6px; border: 0;
+  background: transparent; color: #843654; font: inherit; font-size: 12px; cursor: pointer;
+}
+.dk .msg-actions button { color: #ffb7d0; }
+.msg-actions button:disabled { opacity: .7; cursor: wait; }
+@media (pointer: coarse) { .msg-actions button, .msg-editor button { min-height: 44px; } }
+.msg-editor {
+  margin: auto; width: min(340px, calc(100% - 28px)); max-height: 90%;
+  padding: 16px; border: 1px solid #e5b8ca; border-radius: 16px; background: #fff8fb; color: #442532;
+}
+.msg-editor::backdrop { background: rgba(24, 12, 19, .52); }
+.msg-editor label { display: block; margin-bottom: 8px; font-weight: 700; }
+.msg-editor textarea {
+  width: 100%; padding: 8px; border: 1px solid #ac7e90; border-radius: 8px;
+  font: inherit; font-size: 16px; color: inherit; background: transparent; resize: vertical;
+}
+.msg-error { color: #98243f; font-size: 13px; }
+.msg-editor-ops { margin-top: 8px; }
+.dk .msg-editor { background: #32272d; color: #fff1f6; border-color: #79586b; }
+.dk .msg-error { color: #ffb8c8; }
+"""
+
 PHONE_CALENDAR_CSS = """
 .cal-month, .cal-appointments, .cal-all, .cal-chronicle, .home-cal {
   --cal-text: #422531;

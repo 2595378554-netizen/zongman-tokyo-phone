@@ -1464,6 +1464,62 @@ PHONE_UI_JS = r"""
     };
   }
 
+  function messageActions(index, reroll, busy) {
+    return `<div class="msg-actions"><button type="button" data-msgedit="${index}">编辑</button>${reroll ? `<button type="button" data-msgreroll="${index}" ${busy ? 'disabled' : ''}>${busy ? '重 roll 中…' : '重 roll'}</button>` : ''}</div>`;
+  }
+
+  function openMessageEditor(kind, key, ref) {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'msg-editor';
+    dlg.setAttribute('aria-labelledby', 'msgEditTitle');
+    const archived = ref.seq && ref.seq <= window.zmMemoInfo(kind, key).uptoSeq;
+    dlg.innerHTML = `<form><label id="msgEditTitle" for="msgEditText">编辑消息</label>
+      <textarea id="msgEditText" rows="4" required></textarea>
+      ${archived ? '<small>这条消息已归档。如需修改已有摘要，可打开「记忆」编辑。</small>' : ''}
+      <div class="msg-error" role="alert"></div>
+      <div class="msg-editor-ops"><button class="btn sub sm" type="button">取消</button><button class="btn main sm" type="submit">保存</button></div></form>`;
+    document.body.appendChild(dlg);
+    const input = dlg.querySelector('textarea');
+    input.value = ref.text;
+    dlg.querySelector('button[type=button]').onclick = () => dlg.close();
+    dlg.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      const r = window.zmEditChatMessage(kind, key, ref, input.value);
+      if (!r.ok) { dlg.querySelector('[role=alert]').textContent = r.err; return; }
+      dlg.close();
+      toast('消息已保存');
+      render();
+    };
+    dlg.onclose = () => dlg.remove();
+    dlg.showModal();
+    input.focus();
+  }
+
+  function bindMessageActions(kind, key, list) {
+    const chatId = window.zmPhoneChatId();
+    function reference(index) {
+      const { seq, from, t, text } = list[index];
+      return { index, seq, from, t, text, chatId };
+    }
+    $v.querySelectorAll('[data-msgedit]').forEach(b => {
+      b.onclick = () => openMessageEditor(kind, key, reference(+b.dataset.msgedit));
+    });
+    $v.querySelectorAll('[data-msgreroll]').forEach(b => {
+      b.onclick = async () => {
+        const r = await window.zmSmsReroll(key, reference(+b.dataset.msgreroll));
+        if (UI.view === 'chat' && UI.chatWith === key && window.zmPhoneChatId() === chatId) {
+          toast(r.ok ? '回复已更新' : r.err);
+        }
+      };
+    });
+  }
+
+  function threadScrollTop(id, key) {
+    const box = document.getElementById(id);
+    if (box?.dataset?.thread === key && box.scrollHeight - box.clientHeight - box.scrollTop > 24) return box.scrollTop;
+    return null;
+  }
+
   function chatThreadView(st) {
     const n = UI.chatWith, c = st.角色[n] || {}, sms = window.zmSmsData(), list = sms.threads[n] || [], pend = sms.pending === n;
     const fInfo = typeof window.zmSmsFavInfo === 'function' ? window.zmSmsFavInfo(n) : { cap: 3, used: 0, remain: 3 };
@@ -1492,16 +1548,20 @@ PHONE_UI_JS = r"""
       }
       return `<div class="inv-wrap"><div class="inv"><div class="inv-h">📅 ${esc(n)} 的见面邀约</div><div class="inv-m">🕒 ${esc(inv.day)} ${esc(inv.slot)} ｜ 📍 ${esc(inv.place)}<br>✨ ${esc(inv.what)}</div>${foot}</div></div>`;
     };
-    const msgs = list.map(m => {
-      if (m.from === 'me') return `<div class="smrow me"><div class="bb me tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div></div>`;
-      return `<div class="smrow her">${avHtml(n)}<div style="min-width:0;max-width:82%"><div class="bb her tail" style="max-width:none">${esc(m.text)}<small>${esc(m.t || '')}</small></div>${renderFx(m.fx)}</div></div>${renderInv(m)}`;
+    const latest = window.zmSmsLatestReplyIndex(list);
+    const busy = window.zmSmsRerollBusy(n);
+    const msgs = list.map((m, i) => {
+      const actions = messageActions(i, i === latest, busy);
+      if (m.from === 'me') return `<div class="smrow me"><div class="msg-col"><div class="bb me tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div>${actions}</div></div>`;
+      return `<div class="smrow her">${avHtml(n)}<div class="msg-col"><div class="bb her tail">${esc(m.text)}<small>${esc(m.t || '')}</small></div>${renderFx(m.fx)}${actions}</div></div>${renderInv(m)}`;
     }).join('') || `<div class="empty">已接通 ${esc(n)} 的龙脉加密频段</div>`;
 
     const capTag = fInfo.cap === 0 ? '' : (fInfo.cap < 0 ? ' · 私聊好感不限' : ` · 今日私聊♥${fInfo.used}/${fInfo.cap}`);
     const memoPanel = UI.chatMemoOpen ? renderMemoPanel('c', mInfo, n) : '';
     const memoBtnCls = (UI.chatMemoOpen || mInfo.pin || mInfo.text) ? 'btn main sm' : 'btn sub sm';
     const memoBtnTxt = mInfo.busy ? '⏳ 整理中' : (mInfo.pin ? '📌 记忆' : (mInfo.text ? '📝 记忆' : '📌 记忆'));
-    const body = `${memoPanel}<div class="msgs" id="msgBox">${msgs}${pend ? `<div class="typing">${esc(n)} 正在输入……</div>` : ''}</div>
+    const scrollTop = threadScrollTop('msgBox', n);
+    const body = `${memoPanel}<div class="msgs" id="msgBox" data-thread="${esc(n)}">${msgs}${pend ? `<div class="typing">${esc(n)} 正在输入……</div>` : ''}</div>
       <div style="padding:6px 10px;display:flex;gap:5px;flex-wrap:wrap;border-top:1px dashed rgba(255,150,180,.25)">
         <button class="btn sub sm" id="cRed">🧧 红包</button>
         <button class="btn sub sm" id="cAskDate">📅 约她见面</button>
@@ -1511,7 +1571,8 @@ PHONE_UI_JS = r"""
       </div>
       <div class="sendrow"><input id="cInp" value="${esc(UI.chatDraft[n] || '')}" placeholder="输入加密私信…"><button class="btn main sm" id="cSend" ${pend ? 'disabled' : ''}>发送</button></div>`;
     page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}${capTag}`, body, { smsBody: true, back: () => { UI.chatMemoOpen = false; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<button class="${memoBtnCls}" id="cMemoBtn" type="button" title="查看/编辑聊天记忆摘要与正文同步">${memoBtnTxt}</button>` });
-    const mb = document.getElementById('msgBox'); if (mb) mb.scrollTop = mb.scrollHeight;
+    const mb = document.getElementById('msgBox'); if (mb) mb.scrollTop = scrollTop ?? mb.scrollHeight;
+    bindMessageActions('dm', n, list);
     const cmBtn = document.getElementById('cMemoBtn');
     if (cmBtn) cmBtn.onclick = () => { UI.chatMemoOpen = !UI.chatMemoOpen; render(); };
     if (UI.chatMemoOpen) bindMemoPanel('c', 'dm', n, () => { UI.chatMemoOpen = false; });
@@ -1572,9 +1633,9 @@ PHONE_UI_JS = r"""
     const list = (window.zmGrpData().msgs[g.id] || []);
     const mInfo = typeof window.zmMemoInfo === 'function' ? window.zmMemoInfo('grp', g.id) : { text: '', archived: 0, pending: list.length, every: 20, pin: false, busy: false, updatedAt: '' };
     const fmtAt = s => esc(s).replace(/([@＠][^\s@＠，,。！？!?:：；;、()（）]{1,14})/g, '<span class="at-tag">$1</span>');
-    const msgs = list.map(m => m.from === 'me'
-      ? `<div class="smrow me"><div class="bb me tail">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div></div>`
-      : `<div class="gm"><span class="g-av-hit" data-gdm="${esc(m.from)}" title="点击私聊 ${esc(m.from)}">${avHtml(m.from)}</span><div><div class="gn"><span class="gn-nm" data-gdm="${esc(m.from)}" title="点击私聊">${esc(m.from)}</span><button class="gn-at" type="button" data-gat="${esc(m.from)}" title="在群里 @ 她">@</button></div><div class="bb her">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div></div></div>`
+    const msgs = list.map((m, i) => m.from === 'me'
+      ? `<div class="smrow me"><div class="msg-col"><div class="bb me tail">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div>${messageActions(i)}</div></div>`
+      : `<div class="gm"><span class="g-av-hit" data-gdm="${esc(m.from)}" title="点击私聊 ${esc(m.from)}">${avHtml(m.from)}</span><div><div class="gn"><span class="gn-nm" data-gdm="${esc(m.from)}" title="点击私聊">${esc(m.from)}</span><button class="gn-at" type="button" data-gat="${esc(m.from)}" title="在群里 @ 她">@</button></div><div class="bb her">${fmtAt(m.text)}<small>${esc(m.t || '')}</small></div>${messageActions(i)}</div></div>`
     ).join('') || `<div class="empty">点击右上角「✨ 刷群聊」看看 ${esc(g.name)} 里已结识的她们正在聊什么！<br><small>当前群内熟人：${esc(knownMems.join('、'))}</small></div>`;
     const sortedMems = knownMems.slice().sort((a, b) => ((st.角色[b] && st.角色[b].好感) || 0) - ((st.角色[a] && st.角色[a].好感) || 0));
     const atTray = UI.grpAtOpen ? `<div class="at-tray">
@@ -1586,7 +1647,8 @@ PHONE_UI_JS = r"""
     </div>` : '';
     const memoPanel = UI.grpMemoOpen ? renderMemoPanel('g', mInfo, g.name) : '';
     const gMemoCls = (UI.grpMemoOpen || mInfo.pin || mInfo.text) ? 'btn main sm' : 'btn sub sm';
-    const body = `${memoPanel}<div class="msgs" id="gBox">${msgs}</div>
+    const scrollTop = threadScrollTop('gBox', g.id);
+    const body = `${memoPanel}<div class="msgs" id="gBox" data-thread="${esc(g.id)}">${msgs}</div>
       ${atTray}
       <div class="sendrow">
         <button class="btn sub sm ${UI.grpAtOpen ? 'on' : ''}" id="gAtBtn" type="button" title="@ 群内熟人">@</button>
@@ -1594,7 +1656,8 @@ PHONE_UI_JS = r"""
         <button class="btn main sm" id="gSend">发送</button>
       </div>`;
     page(esc(g.name), `群内已识 ${knownMems.length} 人（本区共 ${g.members.length} 人） · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpMemoOpen = false; UI.grpDraft = ''; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<div class="bar-acts"><button class="${gMemoCls}" id="gMemoBtn" type="button" title="群聊记忆摘要与正文同步">${mInfo.busy ? '⏳' : (mInfo.pin ? '📌' : '📝')}</button><button class="btn main sm" id="gGen">✨ 刷群聊</button></div>` });
-    const gb = document.getElementById('gBox'); if (gb) gb.scrollTop = gb.scrollHeight;
+    const gb = document.getElementById('gBox'); if (gb) gb.scrollTop = scrollTop ?? gb.scrollHeight;
+    bindMessageActions('grp', g.id, list);
     const gmBtn = document.getElementById('gMemoBtn');
     if (gmBtn) gmBtn.onclick = () => { UI.grpMemoOpen = !UI.grpMemoOpen; render(); };
     if (UI.grpMemoOpen) bindMemoPanel('g', 'grp', g.id, () => { UI.grpMemoOpen = false; });
