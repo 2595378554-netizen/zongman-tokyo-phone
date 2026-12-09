@@ -3662,7 +3662,7 @@ PHONE_UI_JS = r"""
     const useWbLore = cfg.useWbLore !== false;
     const syncSocial = cfg.syncSocial !== false;
     const autoOn = cfg.autoOn !== false;
-    const every = +cfg.autoEvery || 3;
+    const autoStatus = n => autoOn ? `已开启 · 每 ${n} 楼自动推送 1 条动态` : '已暂停 · 仅手动点击时触发';
     const autoDm = cfg.autoDm !== false;
     const autoMom = cfg.autoMom !== false;
     const autoGrp = cfg.autoGrp !== false;
@@ -3729,10 +3729,13 @@ PHONE_UI_JS = r"""
     </div>
     <div class="gsec"><h4>🔔 小手机后台自动活跃（默认开启 · 方案A单抽省流）</h4>
       <div class="note" style="margin:0 0 8px">每推进指定 AI 楼层，自动发起 <b>1 次</b>后台请求，从已开启的频道中智能随机挑 1 项活跃（已结识角色主动私信 / 朋友圈新动态 / 城区群聊八卦），并显示红点与轻提示。</div>
-      <div class="sdrow"><div><b>后台自动活跃总开关</b><small>${autoOn ? '已开启 · 每 ' + every + ' 楼自动推送 1 条动态' : '已暂停 · 仅手动点击时触发'}</small></div><button class="chip ${autoOn ? 'on' : ''}" id="autoOnBtn">${autoOn ? '已开启' : '开启'}</button></div>
-      <div class="sec" style="margin-top:8px"><label>触发间隔（按 AI 回复楼层计，重刷/删楼不重复触发）</label>
-        <div class="chips">${[2, 3, 5, 8].map(n => `<button class="chip ${every === n ? 'on' : ''}" data-aev="${n}">每 ${n} 楼${n === 3 ? '（推荐）' : ''}</button>`).join('')}</div>
-      </div>
+      <div class="sdrow"><div><b>后台自动活跃总开关</b><small id="autoStatus">${autoStatus(cfg.autoEvery)}</small></div><button class="chip ${autoOn ? 'on' : ''}" id="autoOnBtn">${autoOn ? '已开启' : '开启'}</button></div>
+      <form class="sec" id="autoEveryForm" style="margin-top:8px"><label for="autoEveryInput">触发间隔（AI 回复楼数，默认 5 楼）</label>
+        <div style="display:flex;align-items:center;gap:8px">
+          <input id="autoEveryInput" type="number" inputmode="numeric" min="1" step="1" required value="${cfg.autoEvery}" style="flex:1;min-width:0;margin:0">
+          <button class="btn sub sm" type="submit" style="white-space:nowrap">应用间隔</button>
+        </div>
+      </form>
       <div class="sec" style="margin-top:6px"><label>自动活跃频道与行为</label>
         <div class="chips">
           <button class="chip ${autoDm ? 'on' : ''}" data-atog="autoDm">💬 主动私信</button>
@@ -3858,7 +3861,16 @@ PHONE_UI_JS = r"""
       render();
     };
     document.getElementById('autoOnBtn').onclick = () => { window.zmSmsSaveCfg({ autoOn: !autoOn }); render(); toast(!autoOn ? '🔔 已开启后台自动活跃' : '已暂停后台自动活跃'); };
-    $v.querySelectorAll('[data-aev]').forEach(b => b.onclick = () => { window.zmSmsSaveCfg({ autoEvery: +b.dataset.aev }); render(); toast(`已设为每 ${b.dataset.aev} 楼触发`); });
+    document.getElementById('autoEveryForm').onsubmit = e => {
+      e.preventDefault();
+      const input = document.getElementById('autoEveryInput');
+      const n = Number(input.value);
+      if (!Number.isSafeInteger(n) || n < 1) { toast('请输入大于 0 的有效整数楼数'); return; }
+      window.zmSmsSaveCfg({ autoEvery: n });
+      input.value = String(n);
+      document.getElementById('autoStatus').textContent = autoStatus(n);
+      toast(`已设为每 ${n} 楼触发`);
+    };
     $v.querySelectorAll('[data-atog]').forEach(b => b.onclick = () => { const k = b.dataset.atog; window.zmSmsSaveCfg({ [k]: !(cfg[k] !== false) }); render(); });
     document.getElementById('cfgSumSave').onclick = () => {
       window.zmSmsSaveCfg({ sumTag: (document.getElementById('cfgSumTag').value || '').trim() });

@@ -1209,13 +1209,14 @@ HOST_JS = r"""
   function cheatCfg() { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: 10, skipGate: false }, getV()[CHEAT_KEY] || {}); }
   function smsCfg() {
     const g = getG()[SMS_SET] || {};
+    const every = typeof g.autoEvery === 'string' ? Number(g.autoEvery) : g.autoEvery;
     return Object.assign({
       source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', maxTokens: 0,
       useBuiltin: true, builtinPrompt: '', extra: '',
       smsFavCap: 3, useWbLore: true, syncSocial: true, memoEvery: 20,
-      autoOn: true, autoEvery: 3, autoDm: true, autoMom: true, autoGrp: true,
+      autoOn: true, autoDm: true, autoMom: true, autoGrp: true,
       autoCtx: true, autoToast: true, sumTag: ''
-    }, g);
+    }, g, { autoEvery: Number.isSafeInteger(every) && every > 0 ? every : 5 });
   }
   function smsData() {
     const d = getV()[SMS_KEY] || {};
@@ -3360,7 +3361,6 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
     const msgs = readMsgs();
     const aiCount = msgs.filter(m => m.role === 'assistant').length;
-    const every = Math.max(1, +cfg.autoEvery || 3);
     const v = getV();
     const lastAt = typeof v.zm_auto_at === 'number' ? v.zm_auto_at : 0;
 
@@ -3370,7 +3370,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
         saveV(v0 => { v0.zm_auto_at = aiCount; });
         return { ok: false, skipped: 'rewound' };
       }
-      if (aiCount - lastAt < every) return { ok: false, skipped: 'wait' };
+      if (aiCount - lastAt < cfg.autoEvery) return { ok: false, skipped: 'wait' };
     }
 
     const st = curState(msgs);
@@ -3789,7 +3789,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmPhoneSyncSummary: () => phoneSyncSummary(),
     zmWbPreview: async n => { const es = await loadWorldbookEntries(); return { count: es.length, bg: wbWorldBg(es), char: n ? wbCharLore(es, n) : '' }; },
     zmSmsCfg: () => smsCfg(),
-    zmSmsSaveCfg: o => saveG(g => { g[SMS_SET] = Object.assign({}, smsCfg(), o); }),
+    zmSmsSaveCfg: o => saveG(g => { g[SMS_SET] = Object.assign({}, g[SMS_SET], o); }),
     zmDefaultPrompt: () => DEFAULT_BUILTIN_PROMPT,
     zmParseJsonLoose: (raw, expect) => parseJsonLoose(raw, expect),
     zmFetchModels: o => fetchModels(o),
