@@ -505,7 +505,6 @@ PHONE_UI_JS = r"""
     return true;
   }
   function autoAchieves(st) {
-    window.zmBizAchievementIds().forEach(id => checkAchieve(st, id));
     if (st.等级 >= 2) checkAchieve(st, 'lv2_up');
     if (st.等级 >= 3) checkAchieve(st, 'lv3_up');
     if (st.等级 >= 4) checkAchieve(st, 'lv4_up');

@@ -11,25 +11,14 @@ const bizAPI = (() => {
   const fail = err => ({ ok: false, err });
   const emptyDaily = day => ({ day, visitors: {}, hosted: {}, events: {}, eventResolved: {} });
   const sum = (rows, amount) => rows.reduce((total, row) => total + amount(row), 0);
-  function read(v = getV()) {
-    // Detach the working copy, including nested staff and display cases, before any mutation.
-    const b = JSON.parse(JSON.stringify(v[BIZ_KEY] || {}));
-    b.shops = (Array.isArray(b.shops) ? b.shops : []).filter(s => s && slots[s.slotId] && types[s.typeId]);
-    for (const s of b.shops) {
-      s.id = s.slotId;
-      s.lv = Math.min(5, Math.max(1, Math.trunc(Number(s.lv)) || 1));
-      s.staff = Array.isArray(s.staff) ? s.staff : [];
-      s.menus = Array.isArray(s.menus) ? s.menus.filter(id => menus[id]?.typeId === s.typeId) : [];
-      if (!s.menus.length) s.menus.push(E.BIZ_MENUS.find(m => m.typeId === s.typeId && !m.cost).id);
-      s.showcase = Array.isArray(s.showcase) ? s.showcase : [];
-      s.daysOpen = Number(s.daysOpen) || 0;
-      s.totalProfit = Number(s.totalProfit) || 0;
-      s.reputation = Math.min(100, Math.max(0, Number(s.reputation ?? types[s.typeId].baseRep) || 0));
-      s.settledDays = s.settledDays || {};
-      if (s.lastOpenDay && !s.settledDays[s.lastOpenDay]) s.settledDays[s.lastOpenDay] = s.lastNet || true;
-    }
-    b.daily = Object.assign(emptyDaily(''), b.daily);
-    b.logs = Array.isArray(b.logs) ? b.logs : [];
+  function read(v = getV(), clone = false) {
+    const raw = v[BIZ_KEY];
+    if (!raw) return { shops: [], daily: emptyDaily(''), logs: [] };
+    // Detach the working copy, including nested staff and display cases, only before mutation.
+    const b = clone ? JSON.parse(JSON.stringify(raw)) : raw;
+    if (!b.shops) b.shops = [];
+    if (!b.daily) b.daily = emptyDaily('');
+    if (!b.logs) b.logs = [];
     return b;
   }
   function freeStarter(st, b = read()) {
@@ -117,7 +106,7 @@ const bizAPI = (() => {
     return { visitors: picks, event: events[shop.eventId], hosted: d.hosted[id] || [], eventResolved: !!d.eventResolved[id] };
   }
   function dailyFeed(id) {
-    const b = read(), shop = b.shops.find(s => s.id === id);
+    const b = read(getV(), true), shop = b.shops.find(s => s.id === id);
     if (!shop) return null;
     const before = JSON.stringify(b.daily), result = feed(b, shop, curState());
     if (before !== JSON.stringify(b.daily)) saveV(v => { v[BIZ_KEY] = b; });
@@ -132,7 +121,7 @@ const bizAPI = (() => {
     return ids;
   }
   function change(id, action) {
-    const b = read(), st = curState(), shop = b.shops.find(s => s.id === id);
+    const b = read(getV(), true), st = curState(), shop = b.shops.find(s => s.id === id);
     if (id !== null && !shop) return fail('找不到这家店');
     const lines = [], vars = {}, result = action({ b, st, shop, lines, vars });
     if (result?.err) return result;
@@ -169,7 +158,7 @@ const bizAPI = (() => {
       if (!charge(st, free ? 0 : slot.cost, '盘店·' + name, lines)) return fail('余额不足');
       b.shops.push({ id: slotId, slotId, typeId, name, lv: 1, reputation: types[typeId].baseRep,
         staff: [], menus: [E.BIZ_MENUS.find(m => m.typeId === typeId && !m.cost).id], showcase: [],
-        daysOpen: 0, totalProfit: 0, lastOpenDay: '', lastNet: 0, settledDays: {} });
+        daysOpen: 0, totalProfit: 0, settledDays: {} });
       return { shopId: slotId };
     });
   }
@@ -218,7 +207,7 @@ const bizAPI = (() => {
   function settle(id) {
     return change(id, ({ b, st, shop, lines, vars }) => {
       const day = dayOf(st);
-      if (shop.lastOpenDay === day || shop.settledDays[day]) return fail('本店今日已完成营业结算，请推进到次日后再开业');
+      if (shop.settledDays[day] != null) return fail('本店今日已完成营业结算，请推进到次日后再开业');
       feed(b, shop, st);
       const p = preview(shop, st), v = getV();
       if (st.钱包 !== '∞') lines.push(`钱包：+${p.net}（商铺营业·${shop.name}）`);
@@ -229,24 +218,27 @@ const bizAPI = (() => {
       const staff = shop.staff.filter(n => !rewarded.includes(n));
       staff.forEach(n => lines.push(`${n}：好感+1（商铺当班·免限）`));
       vars.zm_biz_fav_day = { ...fav, [day]: [...rewarded, ...staff] };
-      shop.lastOpenDay = day; shop.settledDays[day] = shop.lastNet = p.net;
+      shop.settledDays[day] = p.net;
       shop.daysOpen++; shop.totalProfit += p.net; shop.reputation += p.repDelta;
       b.logs = [{ day, shopId: id, name: shop.name, net: p.net, gross: p.gross, cost: p.cost,
         event: p.event.title, repDelta: p.repDelta }, ...b.logs].slice(0, 20);
       return { net: p.net, xp: gain, repDelta: p.repDelta };
     });
   }
-  function mark(id, name, day, eventId) {
+  function markHosted(id, name, day) {
     return change(id, ({ b, shop, st }) => {
       if (day && day !== dayOf(st)) return fail('日期已更新，请重新查看今日店务');
       const f = feed(b, shop, st);
-      if (name !== null) {
-        if (!f.visitors.includes(name) || f.hosted.includes(name)) return fail('今天已接待或访客已离店');
-        b.daily.hosted[id] = [...f.hosted, name];
-      } else {
-        if (f.eventResolved || (eventId && f.event.id !== eventId)) return fail('这场店务已处理');
-        b.daily.eventResolved[id] = true;
-      }
+      if (!f.visitors.includes(name) || f.hosted.includes(name)) return fail('今天已接待或访客已离店');
+      b.daily.hosted[id] = [...f.hosted, name];
+    });
+  }
+  function markEventResolved(id, day, eventId) {
+    return change(id, ({ b, shop, st }) => {
+      if (day && day !== dayOf(st)) return fail('日期已更新，请重新查看今日店务');
+      const f = feed(b, shop, st);
+      if (f.eventResolved || (eventId && f.event.id !== eventId)) return fail('这场店务已处理');
+      b.daily.eventResolved[id] = true;
     });
   }
   return {
@@ -255,8 +247,8 @@ const bizAPI = (() => {
     zmBizRename: (id, name) => change(id, ({ shop }) => { if (!validName(name)) return fail('店名请输入 2～18 个字'); shop.name = name.trim(); }),
     zmBizUpgrade: upgrade, zmBizUnlockMenu: unlock, zmBizToggleStaff: toggle, zmBizPlaceShowcase: place,
     zmBizRemoveShowcase: remove, zmBizShowBonus: displayBonus, zmBizSettleDay: settle,
-    zmBizMarkHosted: (id, name, day) => typeof name === 'string' ? mark(id, name, day) : fail('请选择来访伙伴'), zmBizMarkEventResolved: (id, day, event) => mark(id, null, day, event),
+    zmBizMarkHosted: markHosted, zmBizMarkEventResolved: markEventResolved,
     zmBizValuation: () => sum(read().shops, s => slots[s.slotId].cost + sum(E.BIZ_LEVELS.slice(0, s.lv), lv => lv.upCost) +
-      sum(s.menus, id => menus[id].cost)), zmBizAchievementIds: () => achievementIds(read().shops)
+      sum(s.menus, id => menus[id].cost))
   };
 })();
