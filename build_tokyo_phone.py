@@ -58,6 +58,10 @@ const ZM_ENGINE = (function () {
   const ACHIEVEMENTS_DEF = __ACHIEVEMENTS_JSON__;
   const RANDOM_POOL = __RANDOM_POOL_JSON__;
   const BOUNTY_POOL = __BOUNTY_POOL_JSON__;
+  const WEATHER_POOL = __WEATHER_POOL_JSON__;
+  const TWIST_POOL = __TWIST_POOL_JSON__;
+  const ACTION_FATE_DICE = __ACTION_FATE_DICE_JSON__;
+  const BREAKING_NEWS_POOL = __BREAKING_NEWS_POOL_JSON__;
   const AVATAR_BASES = __AVATAR_BASES_JSON__;
   const AVATAR_MAP = __AVATAR_MAP_JSON__;
   const PORTRAIT_BASES = __PORTRAIT_BASES_JSON__;
@@ -174,20 +178,313 @@ const ZM_ENGINE = (function () {
     return [SOLAR_HOLIDAYS[key.slice(5)], LUNAR_HOLIDAYS[lunar], eve && '除夕'].filter(Boolean);
   }
 
-  function getWeather(key, override) {
-    if (override) return { icon: '🌤️', name: override, tip: '由当前剧情设定', vibe: override };
-    if (!key) return null;
-    const month = Number(key.slice(5, 7));
-    const season = month >= 3 && month <= 11 ? Math.floor((month - 3) / 3) : 3;
-    const hash = detHash('wx2077:' + key);
-    const roll = ((hash ^ (hash >>> 16)) >>> 0) % 100;
-    if (roll < 45) return { icon: '☀️', name: ['晴朗微风', '烈日晴空', '秋高气爽', '冬日晴寒'][season], tip: '东京七日预报', vibe: '适合街区散步、露台小聚或公园约会' };
-    if (roll < 70) {
-      const [icon, name] = [['🌸', '落樱阵风'], ['🌤️', '东京湾海风'], ['🍁', '银杏暖阳'], ['❄️', '东京初雪']][season];
-      return { icon, name, tip: '东京七日预报', vibe: '适合赏景、拍照，或找一家有季节限定菜单的小店' };
+  const WEATHER_TIER_LABEL = {
+    normal: '常规气象',
+    scenic: '季节风物',
+    rain: '雨雪湿润',
+    extreme: '极端天气',
+    aether: '龙脉异象'
+  };
+  const SEASON_BASE_TEMP = [[14, 21], [25, 32], [13, 20], [2, 8]];
+  const TWIST_CAT_META = {
+    combat: { icon: '⚔️', label: '突发遭遇战', kind: 'action' },
+    duty: { icon: '📋', label: '紧急公干', kind: 'action' },
+    weather: { icon: '🌧️', label: '变天/困住', kind: 'date' },
+    outfit: { icon: '👗', label: '衣装小状况', kind: 'date' },
+    shuraba: { icon: '⚡', label: '熟人修罗场', kind: 'date' },
+    aether: { icon: '🌌', label: '龙脉奇遇', kind: 'date' },
+    intimate: { icon: '🔒', label: '高阶私密', kind: 'date' }
+  };
+
+  function seasonOfDate(key) {
+    if (!key) return 0;
+    const month = Number(String(key).slice(5, 7)) || 4;
+    return month >= 3 && month <= 11 ? Math.floor((month - 3) / 3) : 3;
+  }
+
+  function calcWeatherTemp(item, key, slot, season) {
+    const base = Array.isArray(item.temp) ? item.temp : SEASON_BASE_TEMP[season] || [14, 21];
+    const offset = Number(item.tempOffset || 0);
+    const lo = base[0] + offset, hi = base[1] + offset;
+    const h = detHash('wxt:' + (key || 'd0') + ':' + (item.id || item.name));
+    const spread = Math.max(1, hi - lo);
+    const b = slotBucket(slot || '');
+    let ratio = 0.65;
+    if (b === '深夜') ratio = 0.08;
+    else if (b === '上午') ratio = 0.45;
+    else if (b === '中午') ratio = 0.92;
+    else if (b === '下午') ratio = 0.85;
+    else if (b === '傍晚') ratio = 0.52;
+    else if (b === '晚上') ratio = 0.25;
+    else if (slot && /(\d{1,2})\s*[:：]/.test(slot)) {
+      const hr = parseInt(slot.match(/(\d{1,2})\s*[:：]/)[1], 10);
+      ratio = hr >= 11 && hr <= 15 ? 0.9 : hr >= 16 && hr <= 18 ? 0.55 : (hr >= 20 || hr <= 5) ? 0.15 : 0.48;
     }
-    if (roll < 90) return { icon: season === 1 ? '⛈️' : '🌧️', name: ['春雨微凉', '东京雷阵雨', '秋夜细雨', '霓虹冷雨'][season], tip: '东京七日预报', vibe: '适合共撑一伞、室内咖啡厅或回私宅换衣留宿' };
-    return { icon: '🌌', name: '龙脉极光夜', tip: '以太异象预报', vibe: '浮空神州以太溢流，东京夜空浮现淡金紫极光，最宜夜游浮空神州与灵山圣域' };
+    const jitter = (h % 3) - 1;
+    const tempC = Math.round(lo + spread * ratio) + jitter;
+    return Math.max(lo - 1, Math.min(hi + 1, tempC));
+  }
+
+  function pickSeasonWeather(key, skipContinuity) {
+    const season = seasonOfDate(key);
+    const candidates = WEATHER_POOL.filter(w => Array.isArray(w.seasons) && w.seasons.includes(season));
+    if (!candidates.length) return WEATHER_POOL[0];
+    let prevTier = '';
+    if (!skipContinuity) {
+      const prevKey = addDays(key, -1);
+      if (prevKey) {
+        const prevItem = pickSeasonWeather(prevKey, true);
+        prevTier = prevItem ? prevItem.tier : '';
+      }
+    }
+    const weighted = candidates.map(w => {
+      let wt = Number(w.weight) || 10;
+      if (prevTier === 'rain' && (w.tier === 'rain' || w.tier === 'normal')) wt = Math.round(wt * 1.25);
+      else if (prevTier === 'extreme' && (w.tier === 'rain' || w.tier === 'normal')) wt = Math.round(wt * 1.3);
+      else if (prevTier === 'extreme' && w.tier === 'extreme') wt = Math.max(2, Math.round(wt * 0.45));
+      else if (prevTier === 'aether' && w.tier === 'aether') wt = Math.max(1, Math.round(wt * 0.35));
+      return { w, wt };
+    });
+    const total = weighted.reduce((a, x) => a + x.wt, 0);
+    const hash = detHash('wx2077v2:' + key);
+    let roll = ((hash ^ (hash >>> 16)) >>> 0) % total;
+    for (const x of weighted) {
+      if (roll < x.wt) return x.w;
+      roll -= x.wt;
+    }
+    return weighted[0].w;
+  }
+
+  function getWeather(key, override, slot) {
+    const season = seasonOfDate(key);
+    if (override) {
+      const ov = T(override);
+      const matched = WEATHER_POOL.find(w => w.name === ov || w.id === ov);
+      if (matched) {
+        const tempC = calcWeatherTemp(matched, key || START_DATE_KEY, slot, season);
+        return {
+          id: matched.id, icon: matched.icon, name: matched.name, tier: matched.tier,
+          tempC, tempStr: tempC + '°C',
+          tip: '由当前设定/剧情指定 · ' + (WEATHER_TIER_LABEL[matched.tier] || '自定义'),
+          vibe: matched.vibe, effect: matched.effect, combatBoost: matched.combatBoost || 0,
+          isOverride: true
+        };
+      }
+      return {
+        id: 'custom', icon: '🌤️', name: ov, tier: 'normal',
+        tempC: null, tempStr: '', tip: '由当前剧情设定', vibe: ov, effect: ov,
+        combatBoost: 0, isOverride: true
+      };
+    }
+    if (!key) return null;
+    const item = pickSeasonWeather(key, false);
+    const tempC = calcWeatherTemp(item, key, slot, season);
+    return {
+      id: item.id, icon: item.icon, name: item.name, tier: item.tier,
+      tempC, tempStr: tempC + '°C',
+      tip: (item.tier === 'aether' ? '以太异象预报' : '东京七日气象') + ' · ' + (WEATHER_TIER_LABEL[item.tier] || ''),
+      vibe: item.vibe, effect: item.effect, combatBoost: item.combatBoost || 0,
+      isOverride: false
+    };
+  }
+
+  function getWeatherHintForOrder(wx, place, outfitText) {
+    if (!wx) return '';
+    const pl = String(place || ''), ot = String(outfitText || '');
+    const isOutdoor = /夜市|街|广场|畔|海|山|码头|公园|漫步道|石阶|露天|游轮|外/.test(pl);
+    const isLight = /比基尼|真空|不穿|薄纱|透视|吊带|露背|短裙|超短|热裤|睡裙|抹胸|旗袍|情趣|裸/.test(ot);
+    if (wx.tier === 'rain' || /雨/.test(wx.name)) {
+      if (isOutdoor || isLight) return `${wx.icon} 当前「${wx.name}」：室外雨丝易打湿发梢与轻薄衣料，易自然触发共伞贴近、避雨进室内或回私宅擦干换衣。`;
+      return `${wx.icon} 当前「${wx.name}」：窗外雨声淅沥，格外衬托室内独处与亲密升温的氛围。`;
+    }
+    if (wx.tier === 'extreme') {
+      return `${wx.icon} 当前极端天气「${wx.name}${wx.tempStr ? '·' + wx.tempStr : ''}」：${wx.effect}。`;
+    }
+    if (wx.tier === 'aether') {
+      return `${wx.icon} 龙脉异象「${wx.name}」：${wx.effect}。`;
+    }
+    if (wx.tempC != null && wx.tempC <= 8 && isLight) {
+      return `❄️ 当前气温偏冷（${wx.tempStr}）：这套穿搭清凉惹眼，易让她微颤脸红、下意识往你怀里靠着取暖。`;
+    }
+    if (wx.tempC != null && wx.tempC >= 31 && isOutdoor) {
+      return `☀️ 当前气温偏热（${wx.tempStr}）：室外易香汗微透，冷饮与冷气包厢会格外讨喜。`;
+    }
+    return '';
+  }
+
+  function rollFateDice(rng) {
+    const rFn = typeof rng === 'function' ? rng : Math.random;
+    const total = ACTION_FATE_DICE.reduce((a, x) => a + (x.w || 10), 0);
+    let r = rFn() * total;
+    for (const x of ACTION_FATE_DICE) {
+      if (r < (x.w || 10)) return x;
+      r -= (x.w || 10);
+    }
+    return ACTION_FATE_DICE[0];
+  }
+
+  function stageNumOf(stage) {
+    const idx = STAGE_ORDER.indexOf(stage);
+    return idx >= 0 ? idx + 1 : 1;
+  }
+
+  function pickRivalFor(st, excludeNames, rng) {
+    const ex = new Set((excludeNames || []).concat(st && st.同行 ? st.同行 : []));
+    const all = Object.keys((st && st.角色) || {}).filter(n => !ex.has(n));
+    const known = all.filter(n => st.角色[n].已认识);
+    const pool = known.length ? known : all.filter(n => (st.角色[n].需求等级 || 1) <= ((st && st.等级) || 1));
+    const finalPool = pool.length ? pool : all;
+    if (!finalPool.length) return '';
+    const rFn = typeof rng === 'function' ? rng : Math.random;
+    return finalPool[Math.floor(rFn() * finalPool.length)];
+  }
+
+  function rollTwist(st, opts) {
+    opts = opts || {};
+    const rFn = typeof opts.rng === 'function' ? opts.rng : Math.random;
+    const mode = opts.mode || 'mix';
+    const targets = Array.isArray(opts.targets) ? opts.targets.filter(Boolean) : ((st && st.同行) ? st.同行.slice() : []);
+    const prem = !!opts.prem;
+    const includeCombat = opts.includeCombat !== false;
+    const unlockAll = !!opts.unlockAll;
+    let minStage = 4;
+    if (unlockAll) {
+      minStage = 4;
+    } else if (targets.length && st && st.角色) {
+      const stages = targets.map(n => st.角色[n] ? stageNumOf(st.角色[n].阶段) : 1);
+      minStage = Math.min(...stages);
+    } else {
+      minStage = Math.min(4, Math.max(1, (st && st.等级) || 1));
+    }
+
+    const specificCats = ['weather', 'outfit', 'shuraba', 'aether', 'intimate', 'combat', 'duty'];
+    let allowedCats;
+    if (specificCats.includes(mode)) {
+      allowedCats = [mode];
+    } else if (mode === 'action') {
+      allowedCats = ['combat', 'duty'];
+    } else if (mode === 'date') {
+      allowedCats = ['weather', 'outfit', 'shuraba', 'aether', ...(minStage >= 3 ? ['intimate'] : [])];
+    } else {
+      allowedCats = ['weather', 'outfit', 'shuraba', 'aether', ...(minStage >= 3 ? ['intimate'] : []), ...(includeCombat ? ['combat', 'duty'] : [])];
+    }
+
+    const rival = pickRivalFor(st, targets, rFn);
+    let pool = TWIST_POOL.filter(it => {
+      if (!allowedCats.includes(it.cat)) return false;
+      if ((it.minStage || 1) > minStage && !specificCats.includes(mode)) return false;
+      if (it.cat === 'intimate' && (it.minStage || 3) > minStage) return false;
+      if (prem && it.publicOnly) return false;
+      if (!prem && it.privateOnly && opts.strictVenue) return false;
+      if (it.needRival && !rival) return false;
+      if (opts.excludeId && it.id === opts.excludeId) return false;
+      return true;
+    });
+    if (!pool.length) {
+      pool = TWIST_POOL.filter(it => allowedCats.includes(it.cat) && (!it.needRival || rival));
+    }
+    if (!pool.length) pool = TWIST_POOL.slice();
+
+    const wx = st ? getWeather(st.calendarDate, st.天气, st.时刻) : null;
+    const weighted = pool.map(it => {
+      let wt = 10;
+      if (mode === 'mix') {
+        if (it.cat === 'combat' || it.cat === 'duty') wt = (wx && wx.combatBoost >= 2) ? 14 : (wx && wx.combatBoost >= 1) ? 10 : 7;
+        if (it.cat === 'weather' && wx && (wx.tier === 'rain' || wx.tier === 'extreme')) wt = 14;
+        if (it.cat === 'aether' && wx && wx.tier === 'aether') wt = 15;
+        if (it.cat === 'intimate') wt = 9;
+      }
+      return { it, wt };
+    });
+    const tot = weighted.reduce((a, x) => a + x.wt, 0);
+    let r = rFn() * tot, picked = weighted[0].it;
+    for (const x of weighted) {
+      if (r < x.wt) { picked = x.it; break; }
+      r -= x.wt;
+    }
+    const meta = TWIST_CAT_META[picked.cat] || { icon: picked.icon || '🎲', label: '突发插曲', kind: 'date' };
+    const title = String(picked.title || '').replace(/\{RIVAL\}/g, rival || '熟人');
+    const desc = String(picked.desc || '').replace(/\{RIVAL\}/g, rival || '熟人');
+    const isAction = picked.cat === 'combat' || picked.cat === 'duty';
+    const dice = (isAction && opts.withDice !== false) ? rollFateDice(rFn) : null;
+    return {
+      id: picked.id,
+      cat: picked.cat,
+      catLabel: meta.label,
+      kind: meta.kind,
+      icon: picked.icon || meta.icon,
+      title,
+      desc,
+      rival: picked.needRival ? rival : '',
+      dice,
+      rank: picked.rank || '',
+      reward: picked.reward || 0,
+      xp: picked.xp || 0,
+      client: picked.client || ''
+    };
+  }
+
+  function generateBreakingNews(st, count, opts) {
+    opts = opts || {};
+    const n = Math.max(1, Math.min(3, count || 2));
+    const rFn = typeof opts.rng === 'function' ? opts.rng : Math.random;
+    const exclude = new Set(opts.excludeIds || []);
+    const lv = (st && st.等级) || 1;
+    const wx = st ? getWeather(st.calendarDate, st.天气, st.时刻) : null;
+    const known = Object.keys((st && st.角色) || {}).filter(k => st.角色[k].已认识);
+    const fallbackWho = Object.keys((st && st.角色) || {}).filter(k => (st.角色[k].需求等级 || 1) <= lv);
+
+    const eligible = BREAKING_NEWS_POOL.filter(x => {
+      if (exclude.has(x.id)) return false;
+      if ((x.reqLv || 1) > lv + 1) return false;
+      if (x.needKnown && !known.length && !fallbackWho.length) return false;
+      return true;
+    });
+    const actionPool = eligible.filter(x => x.kind === 'combat' || x.kind === 'duty');
+    const dailyPool = eligible.filter(x => x.kind === 'daily');
+    const pickOne = arr => arr.length ? arr[Math.floor(rFn() * arr.length)] : null;
+    const picked = [];
+    const usedIds = new Set();
+    const pushItem = raw => {
+      if (!raw || usedIds.has(raw.id)) return;
+      usedIds.add(raw.id);
+      const whoPool = known.length ? known : fallbackWho;
+      const who = raw.needKnown && whoPool.length ? whoPool[Math.floor(rFn() * whoPool.length)] : (raw.partner || '');
+      const title = String(raw.title || '').replace(/\{WHO\}/g, who || '熟人');
+      const desc = String(raw.desc || '').replace(/\{WHO\}/g, who || '熟人');
+      picked.push({
+        id: raw.id,
+        uid: raw.id + '_' + Date.now().toString(36) + '_' + Math.floor(rFn() * 999),
+        kind: raw.kind,
+        rank: raw.rank || '',
+        cat: raw.cat || (raw.kind === 'combat' ? '紧急战情' : raw.kind === 'duty' ? '紧急公干' : '日常奇遇'),
+        district: raw.district || '东京都心',
+        place: raw.place || raw.district || '东京都心',
+        partner: who || raw.partner || '',
+        client: raw.client || '',
+        reward: raw.reward || 0,
+        xp: raw.xp || 0,
+        title,
+        desc,
+        day: (st && st.calendarDate) || START_DATE_KEY
+      });
+    };
+
+    if (actionPool.length) {
+      const combatOnly = actionPool.filter(x => x.kind === 'combat');
+      const firstAction = (wx && wx.combatBoost >= 1 && combatOnly.length) ? pickOne(combatOnly) : pickOne(actionPool);
+      pushItem(firstAction);
+    }
+    if (picked.length < n && dailyPool.length) {
+      const preferKnown = known.length ? dailyPool.filter(x => x.needKnown) : dailyPool.filter(x => !x.needKnown);
+      pushItem(pickOne(preferKnown.length && rFn() < 0.7 ? preferKnown : dailyPool));
+    }
+    const rest = eligible.filter(x => !usedIds.has(x.id));
+    while (picked.length < n && rest.length) {
+      const idx = Math.floor(rFn() * rest.length);
+      pushItem(rest.splice(idx, 1)[0]);
+    }
+    return picked;
   }
 
   function getWorldEvents(key) {
@@ -267,10 +564,10 @@ const ZM_ENGINE = (function () {
   }
 
   function calendarOutlook(st) {
-    const key = st.calendarDate, wx = getWeather(key, st.天气);
+    const key = st.calendarDate, wx = getWeather(key, st.天气, st.时刻);
     const holiday = calendarHolidays(key), events = getWorldEvents(key), birthdays = getBirthdaysOn(st, key).known;
     return [
-      wx && '天气' + wx.icon + wx.name.slice(0, 9),
+      wx && '天气' + wx.icon + wx.name.slice(0, 9) + (wx.tempStr ? ' ' + wx.tempStr : ''),
       holiday.length && '节日：' + holiday[0],
       events.length && '城中活动：' + events[0].short,
       birthdays.length && '🎂 今日寿星：' + birthdays.slice(0, 2).join('、').slice(0, 12)
@@ -592,7 +889,7 @@ const ZM_ENGINE = (function () {
       return;
     }
     if (key === '日期') { setStoryDate(st, val); return; }
-    if (key === '天气') { st.天气 = val; return; }
+    if (key === '天气') { st.天气 = /^(自动|重置|默认|恢复|无|清空)$/.test(val) ? '' : val; return; }
     if (key === '大事件') {
       if (op === '-') {
         const remaining = st.大事件.filter(x => x.title !== val);
@@ -1051,9 +1348,11 @@ const ZM_ENGINE = (function () {
     ];
     const wal = st.钱包 === '∞' ? '∞（龙傲天黑卡）' : `¥${Number(st.钱包).toLocaleString('en-US')}`;
     const outlook = calendarOutlook(st);
+    const wxNow = getWeather(st.calendarDate, st.天气, st.时刻);
+    const wxCue = wxNow && wxNow.effect && (wxNow.tier !== 'normal' || (wxNow.isOverride && wxNow.id !== 'custom')) ? `｜环境：${wxNow.effect}` : '';
     const lines = [
       `【龙脉密约终端 · 当前状态（严禁在小说正文复读以下标签）】`,
-      `· 时间：${calendarLabel(st.calendarDate) || st.日期}｜${st.时刻}｜地点：${st.地点}${outlook ? '｜' + outlook : ''}`,
+      `· 时间：${calendarLabel(st.calendarDate) || st.日期}｜${st.时刻}｜地点：${st.地点}${outlook ? '｜' + outlook : ''}${wxCue}`,
       `· 龙脉权限：Lv${st.等级}·${st.称号}（经验${st.经验}${st.下一级 ? '/' + st.下一级 : ' 已满级'}）｜钱包：${wal}${st.刚升级 ? `｜【刚刚升级到Lv${st.刚升级}！】` : ''}`,
       `· 同行女伴：${st.同行.length ? st.同行.join('、') : '独行'}｜专属学伴：${st.学伴.length ? st.学伴.join('、') : '暂无'}`,
       `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${st.优惠券.join('、')}` : ''}`,
@@ -1064,6 +1363,7 @@ const ZM_ENGINE = (function () {
       const o = st.订单;
       const whoStr = Array.isArray(o.who) ? o.who.join('、') : (o.who || '未知');
       lines.push(`· 🔥【进行中的密约订单】：对象「${whoStr}」｜时长 ${o.hours || 2}小时｜场地「${o.place || '自定'}」${o.prem ? '（💎高级包场免撞人）' : ''}${o.stealth ? '（隐匿令免撞人）' : ''}｜穿搭「${o.outfit || '默认'}」｜侍奉与玩法：${(o.acts && o.acts.length) ? o.acts.join('、') : '自然相处'}`);
+      if (o.twist) lines.push(`  ※ 本场暗骰插曲：${o.twist}（请在约会推进中自然引爆并演绎）`);
       lines.push(`  ※ 约会提示：请严格按玩家下单的服装（含6部位混搭与真空/不穿要求）及侍奉玩法推进剧情；途中可偶发1条<隐藏任务>；结束时在正文末尾<状态更新>前输出 <约会结算>（系统将按 S/A/B/C 自动发放赏金、经验与特权券），并在<状态更新>里写“订单：无”。`);
       if (!o.prem && !o.stealth) lines.push(`  ※ 撞见与醋意：非包场约会可能被附近熟人撞见引发吃醋修罗场（绝不NTR玩家）；若被撞见请在<状态更新>里写“撞见：角色名”。`);
     } else {
@@ -1094,13 +1394,16 @@ const ZM_ENGINE = (function () {
     CALL_NAMES, MENU_ACTS_GROUPS, MENU_OUTFITS_GROUPS, MIX_PARTS, MIX_IC, MIX_DEF_TEXT,
     COMMON_PLACES, PREM_VENUES, PREM_ADDS, COUPONS_DEF, SHOP_COUPON_POOL,
     GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
-    ACHIEVEMENTS_DEF, RANDOM_POOL, BOUNTY_POOL, AVATAR_BASES, AVATAR_MAP,
+    ACHIEVEMENTS_DEF, RANDOM_POOL, BOUNTY_POOL,
+    WEATHER_POOL, WEATHER_TIER_LABEL, TWIST_POOL, TWIST_CAT_META, ACTION_FATE_DICE, BREAKING_NEWS_POOL,
+    AVATAR_BASES, AVATAR_MAP,
     PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
     LV_XP, LV_NAME, LV_DESC, TIERS, STAGE_LABEL, GATES, GATE_INFO,
     levelOf, canonName, initial, replay, toText, pendingGate, gateCapOf,
     lastUserIndex, extractBlock, dayKey, calendarDateKey, START_DATE_KEY, appointmentKey,
     CHAR_BIRTHDAYS, CAL_WEEK, calendarLabel, diffDays, addDays, lunarMonthDay, calendarHolidays,
-    slotBucket, getWeather, getWorldEvents, getBirthdaysOn, analyzeAppointments, calendarAppointmentLines,
+    slotBucket, seasonOfDate, getWeather, getWeatherHintForOrder, rollFateDice, rollTwist, generateBreakingNews,
+    getWorldEvents, getBirthdaysOn, analyzeAppointments, calendarAppointmentLines,
     calendarOutlook, countdown, SIGN_MILESTONES, FEST_BONUS_DAYS
   };
 })();
@@ -1126,7 +1429,8 @@ HOST_JS = r"""
   const UPDATE_CHANNEL = (LOADER_CFG && LOADER_CFG.channel) || (UPDATE_BRANCH === 'main' ? '正式版' : UPDATE_BRANCH);
 
   const SMS_KEY = 'zm_sms_v2', SMS_SET = 'zm_sms_cfg_v2', LEDGER_KEY = 'zm_ledger_v2',
-        GRP_KEY = 'zm_groups_v2', MOM_KEY = 'zm_moments_v1', CHEAT_KEY = 'zm_cheat_v2', SIGN_KEY = 'zm_signin_v2';
+        GRP_KEY = 'zm_groups_v2', MOM_KEY = 'zm_moments_v1', CHEAT_KEY = 'zm_cheat_v2', SIGN_KEY = 'zm_signin_v2',
+        TWIST_SET = 'zm_twist_cfg_v1', NEWS_KEY = 'zm_breaking_news_v1';
   const momBusy = { refresh: false, postId: '' };
   const memoBusy = {};
   const MEMO_KEEP_TAIL = 4;
@@ -3410,6 +3714,76 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     }
   }
 
+  function twistCfg() {
+    const g = getG()[TWIST_SET] || {};
+    const rate = typeof g.dateRate === 'number' ? g.dateRate : 25;
+    const every = typeof g.newsEvery === 'number' && g.newsEvery >= 1 ? Math.floor(g.newsEvery) : 4;
+    return Object.assign({
+      dateRate: rate,
+      dateFlavor: 'mix',
+      newsOn: true,
+      newsEvery: every,
+      combatDice: true
+    }, g, { dateRate: [0, 25, 50, 100].includes(rate) ? rate : 25, newsEvery: every });
+  }
+  function saveTwistCfg(patch) {
+    saveG(g => { g[TWIST_SET] = Object.assign({}, twistCfg(), patch || {}); });
+    refreshPhone();
+    return twistCfg();
+  }
+  function newsData() {
+    const raw = getV()[NEWS_KEY];
+    if (raw && typeof raw === 'object' && Array.isArray(raw.items)) return raw;
+    return { day: '', turns: 0, dismissed: [], items: [] };
+  }
+  function refreshBreakingNews(force, fromTurn) {
+    const cfg = twistCfg();
+    const st = curState();
+    const day = st.calendarDate || ZM_ENGINE.START_DATE_KEY;
+    const cur = newsData();
+    if (!force && !cfg.newsOn) return cur;
+    const sameDay = cur.day === day;
+    const nextTurns = fromTurn ? ((sameDay ? (cur.turns || 0) : 0) + 1) : (sameDay ? (cur.turns || 0) : 0);
+    const live = (cur.items || []).filter(x => !x.done);
+    const shouldInit = !cur.day || !sameDay;
+    const shouldTurnSpawn = fromTurn && nextTurns >= cfg.newsEvery && live.length < 2;
+    if (!force && !shouldInit && !shouldTurnSpawn) {
+      if (fromTurn) saveV(v => { v[NEWS_KEY] = Object.assign({}, cur, { day, turns: nextTurns }); });
+      return cur;
+    }
+    const excludeIds = (force ? [] : (cur.dismissed || []).slice(-6)).concat(force ? [] : live.map(x => x.id));
+    const want = force ? 2 : (shouldInit ? 2 : 1);
+    const fresh = ZM_ENGINE.generateBreakingNews(st, want, { excludeIds });
+    const merged = force ? fresh : [...fresh, ...live].slice(0, 2);
+    const next = {
+      day,
+      turns: shouldTurnSpawn || force || shouldInit ? 0 : nextTurns,
+      dismissed: force ? [] : (cur.dismissed || []).slice(-8),
+      items: merged
+    };
+    saveV(v => { v[NEWS_KEY] = next; });
+    refreshPhone();
+    return next;
+  }
+  function dismissBreakingNews(uid) {
+    const cur = newsData();
+    const target = (cur.items || []).find(x => x.uid === uid || x.id === uid);
+    const next = {
+      day: cur.day || (curState().calendarDate || ZM_ENGINE.START_DATE_KEY),
+      turns: cur.turns || 0,
+      dismissed: target ? [...(cur.dismissed || []).slice(-7), target.id] : (cur.dismissed || []),
+      items: (cur.items || []).filter(x => x.uid !== uid && x.id !== uid)
+    };
+    saveV(v => { v[NEWS_KEY] = next; });
+    refreshPhone();
+    return next;
+  }
+  function setWeatherOverride(val) {
+    const txt = String(val == null ? '' : val).trim();
+    ledgerPush([txt ? `天气：${txt}` : '天气：重置']);
+    return ZM_ENGINE.getWeather(curState().calendarDate, curState().天气, curState().时刻);
+  }
+
   function scheduleAutoActive() {
     clearTimeout(autoTimer);
     autoTimer = setTimeout(() => { autoActiveTick(false); }, 2600);
@@ -3790,6 +4164,12 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmWbPreview: async n => { const es = await loadWorldbookEntries(); return { count: es.length, bg: wbWorldBg(es), char: n ? wbCharLore(es, n) : '' }; },
     zmSmsCfg: () => smsCfg(),
     zmSmsSaveCfg: o => saveG(g => { g[SMS_SET] = Object.assign({}, g[SMS_SET], o); }),
+    zmTwistCfg: () => twistCfg(),
+    zmTwistSaveCfg: o => saveTwistCfg(o),
+    zmNewsData: () => newsData(),
+    zmNewsRefresh: force => refreshBreakingNews(!!force, false),
+    zmNewsDismiss: uid => dismissBreakingNews(uid),
+    zmWeatherSet: val => setWeatherOverride(val),
     zmDefaultPrompt: () => DEFAULT_BUILTIN_PROMPT,
     zmParseJsonLoose: (raw, expect) => parseJsonLoose(raw, expect),
     zmFetchModels: o => fetchModels(o),
@@ -3818,7 +4198,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   const T_EV = typeof tavern_events !== 'undefined' ? tavern_events : {};
   [T_EV.MESSAGE_RECEIVED, T_EV.MESSAGE_SWIPED, T_EV.MESSAGE_EDITED, T_EV.MESSAGE_DELETED, T_EV.MESSAGE_UPDATED, T_EV.MESSAGE_SENT]
     .filter(Boolean).forEach(ev => eventOn(ev, later));
-  if (T_EV.MESSAGE_RECEIVED) eventOn(T_EV.MESSAGE_RECEIVED, () => { setTimeout(checkMissing, 1800); scheduleAutoActive(); });
+  if (T_EV.MESSAGE_RECEIVED) eventOn(T_EV.MESSAGE_RECEIVED, () => { setTimeout(checkMissing, 1800); scheduleAutoActive(); try { refreshBreakingNews(false, true); } catch (e) { } });
   if (T_EV.GENERATION_ENDED) eventOn(T_EV.GENERATION_ENDED, () => setTimeout(checkMissing, 2000));
   [T_EV.CHARACTER_MESSAGE_RENDERED, T_EV.MORE_MESSAGES_LOADED].filter(Boolean).forEach(ev => eventOn(ev, renderTurnReceipts));
   if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; chatGeneration++; lastSig = ''; turnReceipts.clear(); renderTurnReceipts(); destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
@@ -4078,6 +4458,10 @@ def main():
         .replace("__ACHIEVEMENTS_JSON__", js_json(td.ACHIEVEMENTS_DEF))
         .replace("__RANDOM_POOL_JSON__", js_json(td.RANDOM_POOL))
         .replace("__BOUNTY_POOL_JSON__", js_json(td.BOUNTY_POOL))
+        .replace("__WEATHER_POOL_JSON__", js_json(td.WEATHER_POOL))
+        .replace("__TWIST_POOL_JSON__", js_json(td.TWIST_POOL))
+        .replace("__ACTION_FATE_DICE_JSON__", js_json(td.ACTION_FATE_DICE))
+        .replace("__BREAKING_NEWS_POOL_JSON__", js_json(td.BREAKING_NEWS_POOL))
         .replace("__AVATAR_BASES_JSON__", js_json(AVATAR_BASES))
         .replace("__AVATAR_MAP_JSON__", js_json(avatar_map))
         .replace("__PORTRAIT_BASES_JSON__", js_json(PORTRAIT_BASES))

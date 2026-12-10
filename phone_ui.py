@@ -60,6 +60,7 @@ PHONE_UI_JS = r"""
     smsset: '<svg class="lric" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     theme: '<svg class="lric" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
     update: '<svg class="lric" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.3 6.4"/><path d="M3 12a9 9 0 0 1 15.3-6.4"/><path d="M18.3 2.5v3.2h-3.2"/><path d="M5.7 21.5v-3.2h3.2"/></svg>',
+    twist: '<svg class="lric" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor"/></svg>',
     cheat: '<svg class="lric" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
     th_auto: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></svg>',
     th_dark: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
@@ -75,6 +76,7 @@ PHONE_UI_JS = r"""
     smsset: ['#f3f4f6', '#4b5563', 'rgba(156,163,175,.18)', '#d1d5db'],
     theme: ['#eef2ff', '#6366f1', 'rgba(99,102,241,.18)', '#a5b4fc'],
     update: ['#ecfdf5', '#059669', 'rgba(16,185,129,.18)', '#6ee7b7'],
+    twist: ['#fef2f2', '#dc2626', 'rgba(220,38,38,.18)', '#fca5a5'],
     cheat: ['#fff7ed', '#ea580c', 'rgba(234,88,12,.18)', '#fdba74']
   };
 
@@ -88,6 +90,7 @@ PHONE_UI_JS = r"""
     oMode: 'set', oSel: '默认约会装', oCustom: '', mixTab: '上衣', mixSel: {},
     aSel: [], aCustom: '', mOpen: { 'o:Lv1 · 好看日常': true, 'a:Lv1 · 亲密接触': true, 'a:Lv1 · 擦边动手': true },
     pmOn: false, pmVenue: '', pmCustom: '', pmTier: 5000, pmAdds: [], pmAddC: '', cpSel: '',
+    twistDraft: null, twistFilter: 'mix', twistBindBounty: true,
     fAmin: '', fAmax: '', fJob: '', fPer: '', fLook: '', fOth: '',
     smsTab: 'dm', smsQ: '', chatWith: '', chatDraft: {}, grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
     herFilt: 'known', herArea: 'all', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
@@ -447,6 +450,131 @@ PHONE_UI_JS = r"""
     if (clk) { const st = window.zmState(); clk.textContent = (st && st.时刻) ? st.时刻 : '15:30'; }
   }
 
+  /* ===== 天气 2.0 控制面板 & 东京突发速报辅助 ===== */
+  function getTwistCfg() {
+    if (typeof window.zmTwistCfg === 'function') return window.zmTwistCfg();
+    return { dateRate: 25, dateFlavor: 'mix', newsOn: true, newsEvery: 4, combatDice: true };
+  }
+  function saveTwistCfg(patch) {
+    if (typeof window.zmTwistSaveCfg === 'function') return window.zmTwistSaveCfg(patch);
+    return Object.assign(getTwistCfg(), patch || {});
+  }
+  function ensureBreakingNews(st) {
+    const cfg = getTwistCfg();
+    let d = typeof window.zmNewsData === 'function' ? window.zmNewsData() : { day: '', items: [] };
+    if (cfg.newsOn && typeof window.zmNewsRefresh === 'function' && (!d.day || d.day !== (st.calendarDate || E.START_DATE_KEY))) {
+      d = window.zmNewsRefresh(false);
+    }
+    return d && Array.isArray(d.items) ? d : { day: '', items: [] };
+  }
+  function launchBreakingNews(st, it) {
+    if (!it) return;
+    const cfg = getTwistCfg();
+    const wx = E.getWeather(st.calendarDate, st.天气, st.时刻);
+    const wxLine = wx ? `当前气象：${wx.icon} ${wx.name}${wx.tempStr ? '（' + wx.tempStr + '）' : ''}` : '';
+    const isAction = it.kind === 'combat' || it.kind === 'duty';
+    const dice = (isAction && cfg.combatDice) ? E.rollFateDice() : null;
+    const canBindBounty = isAction && !(st.当前悬赏 && !st.当前悬赏.done);
+    const head = it.kind === 'combat'
+      ? `【东京突发战情·紧急出动】`
+      : it.kind === 'duty'
+        ? `【龙脉特勤·紧急公干】`
+        : `【东京突发奇遇·立刻赶去】`;
+    const promptLines = [
+      `${head}我收到终端速报「${it.title}」（地点：${it.place}${it.partner ? '｜涉事/协战：' + it.partner : ''}），当即动身赶往现场！`,
+      `现场简报：${it.desc}`,
+      ...(wxLine ? [wxLine] : []),
+      ...(dice ? [`🎲 行动命运判定：${dice.badge}（${dice.desc}）`] : []),
+      isAction
+        ? `（请按务实特勤/热血实战节奏推进现场交锋与处置${canBindBounty ? `；本事件已同步挂入进行中悬赏「${it.title}」，解决并交差后请在<状态更新>写“悬赏完成：${it.title}”` : ''}。绝不涉及NTR。）`
+        : `（请严格贴合涉事角色性格、当前好感与防线阶段自然展开这场突发奇遇，绝不涉及NTR。）`
+    ];
+    askSheet(promptLines.join('\n'), it.kind === 'combat' ? '⚔️ 紧急出动迎战' : it.kind === 'duty' ? '📋 紧急出勤公干' : '🚀 前往现场奇遇', () => {
+      if (typeof window.zmNewsDismiss === 'function') window.zmNewsDismiss(it.uid || it.id);
+      if (canBindBounty) {
+        const clean = s => String(s == null ? '' : s).replace(/[｜|\r\n]+/g, '·').trim();
+        const rk = it.rank || (it.kind === 'combat' ? 'A' : 'B');
+        const rew = Number(it.reward) || 4200;
+        const xp = Number(it.xp) || 35;
+        const line = `悬赏接取：${clean(it.title)}｜${rew}｜${clean(it.desc)}｜${clean(it.place)}｜${clean(it.client || it.district || '龙脉应急频道')}｜${rk}｜${clean(it.cat || '紧急战情')}｜${xp}｜news`;
+        window.zmLedger([line, `地点：${clean(it.place)}`]);
+        showStamp(it.kind === 'combat' ? '⚔️ 战情挂单出动' : '📋 急单出勤', true);
+      } else {
+        window.zmLedger([`地点：${String(it.place || st.地点).replace(/[｜|\r\n]+/g, '·')}`]);
+        showStamp(it.kind === 'combat' ? '⚔️ 紧急出动' : '🚀 赶赴现场', false);
+      }
+    });
+  }
+
+  function openWeatherSheet(st) {
+    const old = document.getElementById('lr-wx'); if (old) old.remove();
+    const key = st.calendarDate || E.START_DATE_KEY;
+    const wx = E.getWeather(key, st.天气, st.时刻);
+    const season = E.seasonOfDate(key);
+    const sNames = ['春季', '夏季', '秋季', '冬季'];
+    const seasonPool = (E.WEATHER_POOL || []).filter(w => Array.isArray(w.seasons) && w.seasons.includes(season) && w.tier !== 'aether');
+    const aetherPool = (E.WEATHER_POOL || []).filter(w => w.tier === 'aether');
+    const tierCls = wx && ['aether', 'extreme', 'rain'].includes(wx.tier) ? wx.tier : '';
+    const d = document.createElement('div'); d.id = 'lr-wx';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.48);display:flex;align-items:flex-end;justify-content:center;padding:10px';
+    d.innerHTML = `<div class="gsec wx-sheet">
+      <h4 style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <span>🌤️ 东京气象与龙脉天象（${sNames[season] || '春季'}）</span>
+        <button class="icon-btn" id="wxX">✕</button>
+      </h4>
+      <div class="wx-hero">
+        <div class="wx-ic">${wx ? wx.icon : '🌤️'}</div>
+        <div class="wx-info">
+          <div class="wx-nm">${esc(wx ? wx.name : '晴朗微风')}
+            ${wx && wx.tempStr ? `<span class="wx-temp">${esc(wx.tempStr)}</span>` : ''}
+            <span class="wx-badge ${tierCls}">${esc((E.WEATHER_TIER_LABEL && E.WEATHER_TIER_LABEL[wx && wx.tier]) || '当前气象')}</span>
+          </div>
+          <div class="wx-desc">${esc(wx ? wx.vibe : '')}</div>
+          ${wx && wx.effect && wx.effect !== wx.vibe ? `<div class="wx-desc"><b>环境联动：</b>${esc(wx.effect)}</div>` : ''}
+        </div>
+      </div>
+      ${wx && wx.combatBoost >= 1 ? `<div class="wx-alert">${wx.combatBoost >= 2 ? '⚡ 龙脉/以太读数剧烈波动：全城空洞裂隙与突发战斗概率显著提升！' : '🌀 恶劣/异象气象预警：室外交通易受阻，突发险情与留宿事件概率上升。'}</div>` : ''}
+      <div class="ops" style="display:flex;gap:6px;margin-bottom:10px">
+        <button class="btn main sm" id="wxShift" style="flex:1">🎲 临时变天</button>
+        <button class="btn sub sm" id="wxReset" ${st.天气 ? '' : 'disabled'}>↩️ 恢复预报</button>
+        <button class="btn sub sm" id="wxGoCal">📅 七日历</button>
+      </div>
+      <div class="sec" style="margin-top:6px"><label>${sNames[season] || '本季'}气象一键指定</label>
+        <div class="wx-grid">${seasonPool.map(w => `<button type="button" class="wx-opt ${w.tier === 'extreme' ? 'extreme' : ''} ${wx && wx.name === w.name ? 'on' : ''}" data-wxset="${esc(w.name)}"><span>${w.icon}</span><span>${esc(w.name)}</span></button>`).join('')}</div>
+      </div>
+      <div class="sec" style="margin-top:6px"><label>🌌 2077 龙脉 / 以太异象</label>
+        <div class="wx-grid">${aetherPool.map(w => `<button type="button" class="wx-opt aether ${wx && wx.name === w.name ? 'on' : ''}" data-wxset="${esc(w.name)}"><span>${w.icon}</span><span>${esc(w.name)}</span></button>`).join('')}</div>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <input id="wxCustom" placeholder="或手填自定义天气（如：台风夜停电、血月微雨）" style="flex:1;margin:0">
+        <button class="btn sub sm" id="wxCustomGo">设定</button>
+      </div>
+    </div>`;
+    document.body.appendChild(d);
+    const applyWx = val => {
+      if (typeof window.zmWeatherSet === 'function') window.zmWeatherSet(val);
+      else window.zmLedger([val ? `天气：${val}` : '天气：重置']);
+      d.remove();
+      toast(val ? `🌤️ 天气已切换为「${val}」并同步给 AI` : '↩️ 已恢复东京自动气象预报');
+      render();
+    };
+    d.querySelector('#wxX').onclick = () => d.remove();
+    d.onclick = e => { if (e.target === d) d.remove(); };
+    d.querySelector('#wxShift').onclick = () => {
+      const cands = [...seasonPool, ...aetherPool].filter(w => !wx || w.name !== wx.name);
+      const next = pick(cands.length ? cands : seasonPool);
+      applyWx(next.name);
+    };
+    d.querySelector('#wxReset').onclick = () => applyWx('');
+    d.querySelector('#wxGoCal').onclick = () => { d.remove(); openCalendar(); };
+    d.querySelectorAll('[data-wxset]').forEach(b => b.onclick = () => applyWx(b.dataset.wxset));
+    d.querySelector('#wxCustomGo').onclick = () => {
+      const v = (d.querySelector('#wxCustom').value || '').trim();
+      if (!v) return toast('请先输入自定义天气名称');
+      applyWx(v);
+    };
+  }
+
   /* ==================== 1. 🏠 首页 ==================== */
   function homeView(st) {
     const curXp = st.经验 || 0, prevReq = E.LV_XP[st.等级 - 1] || 0, nextReq = st.下一级 || prevReq;
@@ -454,7 +582,7 @@ PHONE_UI_JS = r"""
     const signed = window.zmSignedToday();
     const rec = ensureDailyRec(st, false);
     const liveRecs = (rec.items || []).map((it, k) => ({ it, k })).filter(x => !x.it.used);
-    const key = st.calendarDate, wx = E.getWeather(key, st.天气);
+    const key = st.calendarDate, wx = E.getWeather(key, st.天气, st.时刻);
     const appointments = E.analyzeAppointments(st);
     const outlook = [
       ...E.calendarHolidays(key),
@@ -463,12 +591,15 @@ PHONE_UI_JS = r"""
       ...(st.大事件 || []).filter(event => event.day === key).map(event => event.title)
     ];
     const payday = window.zmPaydayInfo();
+    const tCfg = getTwistCfg();
+    const news = ensureBreakingNews(st);
+    const newsItems = tCfg.newsOn ? (news.items || []) : [];
 
     const hero = `<div class="hero">
       <div class="when">
         <span>📅 <b>${esc(key ? E.calendarLabel(key) : st.日期)}</b></span>
         <span>🕒 <b>${esc(st.时刻)}</b></span>
-        ${wx ? `<button class="plc home-wx" id="homeWeather">${wx.icon} ${esc(wx.name)}</button>` : ''}
+        ${wx ? `<button class="plc home-wx" id="homeWeather" title="点击查看气象与临时变天">${wx.icon} ${esc(wx.name)}${wx.tempStr ? ' ' + esc(wx.tempStr) : ''}</button>` : ''}
         <button class="plc" id="goMapPlc">📍 ${esc(st.地点)}</button>
         <button class="ffb ${UI.ffOpen ? 'on' : ''}" id="ffBtn" title="快进时间">⏩</button>
       </div>
@@ -492,6 +623,7 @@ PHONE_UI_JS = r"""
     <div class="qa">
       <button id="qaSign" ${signed ? 'disabled' : ''}><i>📅</i>${signed ? '已签到' : '签到'}${signed ? '' : '<em class="n">领</em>'}</button>
       <button id="qaMap"><i>🗺️</i>东京全图</button>
+      <button id="qaTwist"><i>🎲</i>意外/战情${newsItems.length ? `<em>${newsItems.length}</em>` : ''}</button>
       <button id="qaSg"><i>🎰</i>娱乐城</button>
       <button id="qaCal"><i>📆</i>日程${(st.日程 || []).filter(x => !x.done).length ? `<em>${(st.日程 || []).filter(x => !x.done).length}</em>` : ''}</button>
       <button id="qaMore"><i>⚙️</i>更多</button>
@@ -599,7 +731,33 @@ PHONE_UI_JS = r"""
     const todayBar = outlook.length || payday.canClaim ? `<div class="home-cal">
       <button class="btn sub" id="homeCalOutlook">📅 今日历象${outlook.length ? ' · ' + esc(outlook.join(' · ')) : ' · 月度发薪'}</button>
       ${paydayButton(payday, 'homePayday')}</div>` : '';
-    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + todayBar + orderCard + activeBountyCard + gatesHtml + schDue + recHtml + bountyHtml + recentFold, {
+    const breakingHtml = tCfg.newsOn ? `<div class="bn-wrap">
+      <div class="ibh">📡 东京突发速报 <span class="fn">${newsItems.length}</span>
+        <div class="bops">
+          <button class="btn sub sm" id="bnRefresh">🔄 刷情报</button>
+          <button class="btn sub sm" id="bnHub">🎲 加料器</button>
+        </div>
+      </div>
+      ${newsItems.length ? newsItems.map((it, idx) => {
+        const kd = it.kind === 'combat' ? 'combat' : it.kind === 'duty' ? 'duty' : 'daily';
+        const tagTxt = kd === 'combat' ? `⚔️ 紧急战情${it.rank ? '·' + it.rank + '级' : ''}` : kd === 'duty' ? `📋 紧急公干${it.rank ? '·' + it.rank + '级' : ''}` : '🌸 突发奇遇';
+        const ctaTxt = kd === 'combat' ? '⚔️ 立刻出动迎战' : kd === 'duty' ? '📋 立刻出勤处理' : '🚀 立刻赶去';
+        return `<div class="bn-card ${kd}">
+          <div class="bn-hd">
+            <span class="bn-tag ${kd}">${esc(tagTxt)}</span>
+            <span class="bn-loc">📍 ${esc(it.district || it.place)}</span>
+            ${it.reward ? `<span class="bn-pay">💰 ¥${fmtMoney(it.reward)}</span>` : ''}
+          </div>
+          <div class="bn-ttl">${esc(it.title)}</div>
+          <div class="bn-desc">${esc(it.desc)}</div>
+          <div class="bn-ops">
+            <button class="btn ${kd}-go" data-bngo="${idx}">${ctaTxt}</button>
+            <button class="btn sub" data-bndel="${esc(it.uid || it.id)}">忽略</button>
+          </div>
+        </div>`;
+      }).join('') : '<div class="ibempty">当前暂无未处理速报，可点右上角「🔄 刷情报」或去「🎲 意外/战情」随时抽一条突发事件。</div>'}
+    </div>` : '';
+    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + todayBar + orderCard + activeBountyCard + breakingHtml + gatesHtml + schDue + recHtml + bountyHtml + recentFold, {
       right: '<button class="icon-btn" id="topMore" title="更多">⚙️</button>'
     });
 
@@ -607,11 +765,27 @@ PHONE_UI_JS = r"""
     document.getElementById('qaMore').onclick = () => { UI.view = 'more'; render(); };
     document.getElementById('goMapPlc').onclick = () => { UI.view = 'map'; render(); };
     document.getElementById('qaMap').onclick = () => { UI.view = 'map'; render(); };
+    document.getElementById('qaTwist').onclick = () => { UI.view = 'twist'; render(); };
     document.getElementById('qaSg').onclick = () => { UI.view = 'sg'; render(); };
     document.getElementById('qaCal').onclick = openCalendar;
-    bindClick('homeWeather', openCalendar);
+    bindClick('homeWeather', () => openWeatherSheet(st));
     bindClick('homeCalOutlook', openCalendar);
     bindClick('homePayday', claimCalendarPayday);
+    bindClick('bnRefresh', () => {
+      if (typeof window.zmNewsRefresh === 'function') window.zmNewsRefresh(true);
+      toast('📡 已刷新东京突发速报');
+      render();
+    });
+    bindClick('bnHub', () => { UI.view = 'twist'; render(); });
+    $v.querySelectorAll('[data-bngo]').forEach(b => b.onclick = () => {
+      const it = newsItems[+b.dataset.bngo];
+      if (it) launchBreakingNews(st, it);
+    });
+    $v.querySelectorAll('[data-bndel]').forEach(b => b.onclick = () => {
+      if (typeof window.zmNewsDismiss === 'function') window.zmNewsDismiss(b.dataset.bndel);
+      toast('已忽略该条速报');
+      render();
+    });
     document.getElementById('goWallet').onclick = () => { UI.view = 'wallet'; render(); };
     document.getElementById('goMe').onclick = () => { UI.view = 'me'; render(); };
     document.getElementById('ffBtn').onclick = () => { UI.ffOpen = !UI.ffOpen; render(); };
@@ -1062,8 +1236,19 @@ PHONE_UI_JS = r"""
       ${usableCp.map(x => `<button type="button" class="chip ${UI.cpSel === x ? 'on' : ''}" data-cp="${esc(x)}">${cpInfo(x).i} ${esc(x)}</button>`).join('')}
     </div></div>` : '';
 
+    // STEP 8: 约会暗骰意外 & 天气联动提示（模块 A）
+    const tCfg = getTwistCfg();
+    const curWx = E.getWeather(st.calendarDate, st.天气, st.时刻);
+    const previewPlace = (UI.pmOn || hasPremCp) ? premDesc : (UI.bPlace.trim() || '星汉不夜城·夜市与甜品摊');
+    const wxOrderHint = E.getWeatherHintForOrder ? E.getWeatherHintForOrder(curWx, previewPlace, outfitDesc) : '';
+    const step8 = `<div class="sec"><label>🎲 STEP 8 · 约会暗骰意外（暗箱封存 · 剧情中揭晓）</label>
+      ${wxOrderHint ? `<div class="wx-order-hint">${esc(wxOrderHint)}</div>` : ''}
+      <div class="chips">${[[0, '关闭'], [25, '轻度 25%'], [50, '活跃 50%'], [100, '必出 100%']].map(([r, lb]) => `<button type="button" class="chip ${tCfg.dateRate === r ? 'on' : ''}" data-drate="${r}">${lb}</button>`).join('')}</div>
+      ${tCfg.dateRate > 0 ? `<div class="chips" style="margin-top:4px">${[['mix', '🎭 综合（含偶发险情）'], ['date', '💞 纯约会日常/修罗场'], ['action', '⚔️ 必出遇敌/特勤险情']].map(([fv, lb]) => `<button type="button" class="chip ${tCfg.dateFlavor === fv ? 'on' : ''}" data-dflav="${fv}">${lb}</button>`).join('')}</div>` : ''}
+    </div>`;
+
     const title = B ? '🎁 盲盒秘密指名' : R ? '🎲 随机邂逅匹配' : isCel ? '📜 呈递天朝私人拜帖' : (one ? `预约 ${names[0]}` : `多人同场（${names.length}人）`);
-    const body = `${head}${step1}${step2}${step3}${step4}${step5}${step6}${step7}
+    const body = `${head}${step1}${step2}${step3}${step4}${step5}${step6}${step7}${step8}
       <div class="total">${st.钱包 === '∞' ? '合计：¥0（真龙黑卡免单）' : `合计经费：¥${fmtMoney(total)}`}</div>
       <div class="actions"><button class="btn sub" id="bkBack2">返回</button><button class="btn main" id="bkGo">${isCel ? '📜 生成拜帖回执' : '💗 生成预约回执'}</button></div>`;
 
@@ -1103,6 +1288,8 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-pmt]').forEach(b => b.onclick = () => { syncInputs(); UI.pmTier = +b.dataset.pmt; render(); });
     $v.querySelectorAll('[data-pma]').forEach(b => b.onclick = () => { syncInputs(); const n = b.dataset.pma; UI.pmAdds = UI.pmAdds.includes(n) ? UI.pmAdds.filter(x => x !== n) : UI.pmAdds.concat([n]); render(); });
     $v.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { syncInputs(); UI.cpSel = UI.cpSel === b.dataset.cp ? '' : b.dataset.cp; render(); });
+    $v.querySelectorAll('[data-drate]').forEach(b => b.onclick = () => { syncInputs(); saveTwistCfg({ dateRate: +b.dataset.drate }); render(); });
+    $v.querySelectorAll('[data-dflav]').forEach(b => b.onclick = () => { syncInputs(); saveTwistCfg({ dateFlavor: b.dataset.dflav }); render(); });
 
     document.getElementById('bkGo').onclick = () => {
       syncInputs();
@@ -1113,18 +1300,36 @@ PHONE_UI_JS = r"""
       const pmAddNames = UI.pmAdds.map(an => { const ad = E.PREM_ADDS.find(x => x.n === an); return ad && ad.custom ? (UI.pmAddC.trim() || an) : an; });
 
       const buildReceipt = () => {
-        let tgtNames = names.slice(), hiddenRoll = '';
+        let tgtNames = names.slice(), hiddenLines = [];
         if (B) {
           const pool = Object.keys(st.角色).filter(n => lvOk(st, st.角色[n].需求等级 || 1));
           tgtNames = [pick(pool.length ? pool : Object.keys(st.角色))];
-          hiddenRoll = `<抽取>\n盲盒揭晓对象：${tgtNames[0]}（${st.角色[tgtNames[0]].阶位}）\n</抽取>`;
+          hiddenLines.push(`盲盒揭晓对象：${tgtNames[0]}（${st.角色[tgtNames[0]].阶位}）`);
         } else if (R) {
           const RP = E.RANDOM_POOL;
           const j = pick(RP.JOBS);
           const age = rnd(Math.max(18, +UI.fAmin || j[1]), Math.max(18, +UI.fAmax || j[2]));
           tgtNames = ['随机邂逅少女'];
-          hiddenRoll = `<抽取>\n年龄：${age}岁｜身份：${UI.fJob.trim() || j[0]}｜性格：${UI.fPer.trim() || pick(RP.PERS)}\n气质：${pick(RP.VIBES)}｜外貌：${UI.fLook.trim() || (pick(RP.BODY) + '、' + pick(RP.FACE) + '、' + pick(RP.HAIR))}\n隐藏一面：${pick(RP.HIDDEN)}\n</抽取>`;
+          hiddenLines.push(`年龄：${age}岁｜身份：${UI.fJob.trim() || j[0]}｜性格：${UI.fPer.trim() || pick(RP.PERS)}\n气质：${pick(RP.VIBES)}｜外貌：${UI.fLook.trim() || (pick(RP.BODY) + '、' + pick(RP.FACE) + '、' + pick(RP.HAIR))}\n隐藏一面：${pick(RP.HIDDEN)}`);
         }
+        const cfgNow = getTwistCfg();
+        let rolledTwist = null;
+        if (cfgNow.dateRate > 0 && Math.random() * 100 < cfgNow.dateRate && typeof E.rollTwist === 'function') {
+          rolledTwist = E.rollTwist(st, {
+            mode: cfgNow.dateFlavor || 'mix',
+            targets: R ? [] : tgtNames,
+            place: finalPlace,
+            prem: !!(UI.pmOn || hasPremCp),
+            strictVenue: true,
+            includeCombat: cfgNow.dateFlavor !== 'date',
+            unlockAll: !!cheatD().unlockAllMenu,
+            withDice: cfgNow.combatDice !== false
+          });
+          if (rolledTwist) {
+            hiddenLines.push(`本场约会暗骰插曲（请在约会推进中自然引爆）：[${rolledTwist.catLabel}] ${rolledTwist.icon} ${rolledTwist.title} — ${rolledTwist.desc}${rolledTwist.dice ? `\n行动命运判定：${rolledTwist.dice.badge}（${rolledTwist.dice.desc}）` : ''}`);
+          }
+        }
+        const hiddenRoll = hiddenLines.length ? `<抽取>\n${hiddenLines.join('\n')}\n</抽取>` : '';
         const headLine = isCel ? `【天朝私帖·特邀私宴同游】` : B ? `【龙脉密约·盲盒秘密指名】` : R ? `【龙脉密约·随机邂逅匹配】` : `【龙脉密约·新订单】`;
         const tgtLine = B ? '盲盒对象（见面揭晓）' : R ? tgtNames.join('、') : tgtNames.map(n => {
           const tc = st.角色[n];
@@ -1135,6 +1340,8 @@ PHONE_UI_JS = r"""
           : (B || R)
             ? '（请按揭晓对象的真实好感与防线阶段演绎，超出其防线的要求她会羞耻抗拒或委婉降级，严禁无铺垫白给。）'
             : '（请严格贴合她当前好感与防线阶段演绎心理拉扯与礼教反差，严禁无铺垫白给。）';
+        const wxNowOrder = E.getWeather(st.calendarDate, st.天气, st.时刻);
+        const wxOrderCue = E.getWeatherHintForOrder ? E.getWeatherHintForOrder(wxNowOrder, finalPlace, outfitDesc) : '';
         const lines = [
           headLine,
           `对象：${tgtLine}`,
@@ -1146,11 +1353,12 @@ PHONE_UI_JS = r"""
           `对我的称呼：${callGate.ok && UI.bCall.trim() ? UI.bCall.trim() : '按她当前性格与阶位自然称呼'}`,
           `指定服装：${outfitDesc}`,
           `希望她做的事（侍奉/玩法）：${actNames.length ? actNames.join('、') : '自然亲密相处'}`,
+          ...(wxOrderCue ? [`气象氛围：${wxOrderCue}`] : []),
           ...(UI.cpSel ? [`使用优惠券：${UI.cpSel}`] : []),
           ...(UI.rec ? [`推荐条件：${UI.rec.cond}`] : []),
           `（我在龙脉手机按下了【立即预约】，我们按约会面。）${paceNote}`
         ];
-        return { txt: lines.join('\n'), tgtNames, finalPlace, actNames };
+        return { txt: lines.join('\n'), tgtNames, finalPlace, actNames, twist: rolledTwist };
       };
       previewReceipt(st, buildReceipt, { total, isCel, B, R, prem: !!(UI.pmOn || hasPremCp) });
     };
@@ -1160,20 +1368,27 @@ PHONE_UI_JS = r"""
     UI.view = 'preview';
     let cur = buildFn(), peek = false;
     const oid = 'ZM-' + String(Date.now()).slice(-6);
-    const showTxt = () => peek ? cur.txt : cur.txt.replace(/<抽取>[\s\S]*?<\/抽取>/, '🎲 随机结果已封存，见面揭晓');
+    const hasSealed = () => /<抽取>[\s\S]*?<\/抽取>/.test(cur.txt);
+    const showTxt = () => peek ? cur.txt : cur.txt.replace(/<抽取>[\s\S]*?<\/抽取>/, cur.twist && !meta.B && !meta.R ? '🎲 本场已埋入 1 条随机暗骰插曲，剧情中揭晓' : '🎲 随机/暗骰结果已封存，见面揭晓');
 
     const renderPv = () => {
+      const sealed = hasSealed();
       const body = `<div class="receipt"><div class="receipt-hd"><strong>🎫 龙脉电子回执</strong><span>单号 ${oid}</span></div>
         <pre id="pvPre" style="margin:0;border:none;padding:0;background:transparent">${esc(showTxt())}</pre></div>
-        ${(meta.B || meta.R) ? `<div class="qf"><button class="btn sub" id="pvPeek">${peek ? '🙈 收起偷看' : '👀 偷看对象'}</button><button class="btn sub" id="pvReroll">🎲 重新抽取</button></div>` : ''}
+        ${(meta.B || meta.R || sealed) ? `<div class="qf"><button class="btn sub" id="pvPeek">${peek ? '🙈 收起偷看' : (cur.twist && !meta.B && !meta.R ? '👀 偷看暗骰插曲' : '👀 偷看暗箱结果')}</button><button class="btn sub" id="pvReroll">🎲 重新抽取</button></div>` : ''}
         <div class="actions"><button class="btn sub" id="pvFill">✍️ 放进输入框</button><button class="btn main" id="pvSend">💘 发送订单</button></div>`;
       page('电子预约回执', '确认后将自动扣费并同步至酒馆对话', body, { back: () => { UI.view = 'book'; render(); } });
-      if (meta.B || meta.R) {
+      if (meta.B || meta.R || sealed) {
         document.getElementById('pvPeek').onclick = () => { peek = !peek; renderPv(); };
         document.getElementById('pvReroll').onclick = () => { cur = buildFn(); renderPv(); toast('🎲 已重新抽取'); };
       }
       const commitOrder = (fill) => {
-        const ord = { who: cur.tgtNames, hours: UI.bHours, place: cur.finalPlace, outfit: UI.oMode === 'mix' ? '6部位自由混搭' : UI.oSel, acts: cur.actNames, prem: meta.prem, stealth: UI.cpSel.includes('隐匿'), invite: meta.isCel };
+        const ord = {
+          who: cur.tgtNames, hours: UI.bHours, place: cur.finalPlace,
+          outfit: UI.oMode === 'mix' ? '6部位自由混搭' : UI.oSel,
+          acts: cur.actNames, prem: meta.prem, stealth: UI.cpSel.includes('隐匿'), invite: meta.isCel,
+          ...(cur.twist ? { twist: `${cur.twist.icon} ${cur.twist.title}：${cur.twist.desc.slice(0, 72)}` } : {})
+        };
         const lns = [`订单：${JSON.stringify(ord)}`, `地点：${cur.finalPlace}`];
         if (!meta.R) lns.push(`同行：${cur.tgtNames.join('、')}`);
         if (meta.total > 0 && st.钱包 !== '∞') lns.push(`钱包：-${meta.total}（${meta.isCel ? '天朝私宴筹备' : '龙脉密约下单'}）`);
@@ -2536,6 +2751,7 @@ PHONE_UI_JS = r"""
       ? `✨ 新版 v${up.cachedVer || up.ver} 已下载 · 点此刷新酒馆生效`
       : `当前 v${up.ver}${up.build ? ' (' + up.build + ')' : ''} · 手动拉取最新版`;
     const rows = [
+      ['twist', '意外与战情中心', '动态天气 · 突发遭遇战 · 紧急公干 · 剧情加料器'],
       ['cal', '日程表', '剧情月历 · 节日 · 赴约管理'],
       ['map', '东京全图', `7大城区 · 22子分区 · ${rosterCount}角色定位与传送`],
       ['sg', '地下娱乐城 & 抽签', '斗地主 / 21点 / 拉霸 / 轮盘 / 骰子 / 鸣神大社求签'],
@@ -2563,6 +2779,148 @@ PHONE_UI_JS = r"""
       if (k === 'cal') return openCalendar();
       UI.view = k; render();
     });
+  }
+
+  /* ==================== 8.0 🎲 意外与战情中心（模块 C + 全局开关） ==================== */
+  function twistView(st) {
+    const cfg = getTwistCfg();
+    const wx = E.getWeather(st.calendarDate, st.天气, st.时刻);
+    const comps = (st.同行 && st.同行.length) ? st.同行 : [];
+    const activeBounty = st.当前悬赏 && !st.当前悬赏.done ? st.当前悬赏 : null;
+    const draft = UI.twistDraft;
+
+    const drawOne = mode => {
+      UI.twistDraft = E.rollTwist(st, {
+        mode,
+        targets: comps,
+        place: st.地点,
+        prem: !!(st.订单 && st.订单.prem),
+        strictVenue: false,
+        includeCombat: mode !== 'date',
+        unlockAll: !!cheatD().unlockAllMenu,
+        withDice: cfg.combatDice !== false,
+        excludeId: draft ? draft.id : ''
+      });
+      UI.twistDraft._mode = mode;
+      render();
+    };
+
+    const ctxBar = `<div class="tw-ctx">
+      <span>📍 <b>${esc(st.地点 || '东京都心')}</b></span>
+      <span>· ${wx ? `${wx.icon} ${esc(wx.name)}${wx.tempStr ? ' ' + esc(wx.tempStr) : ''}` : '🌤️ 晴'}</span>
+      <span>· 👥 ${comps.length ? esc(comps.join('、')) : '独行'}</span>
+      <button class="btn sub sm" id="twWxBtn" style="margin-left:auto">🎛️ 切天气</button>
+    </div>`;
+
+    const flavGrid = `<div class="gsec" style="margin-top:0">
+      <h4>🎲 剧情加料器 · 随时来点意外 / 战斗 / 正经事</h4>
+      <div class="note" style="margin:0 0 6px">自动结合当前地点、天气、同行女伴与防线阶段抽选突发事件，绝不涉及 NTR。</div>
+      <div class="tw-grid">
+        <button type="button" class="tw-btn act" data-tw="combat"><i>⚔️</i><div><b>突发遭遇战</b><small>空洞魔物 / 机兵 / 雇佣兵</small></div></button>
+        <button type="button" class="tw-btn duty" data-tw="duty"><i>📋</i><div><b>紧急公干</b><small>稽查 / 护卫 / 仲裁 / 捉怪盗</small></div></button>
+        <button type="button" class="tw-btn" data-tw="weather"><i>🌧️</i><div><b>变天 / 困住</b><small>骤雨共伞 / 停电 / 末班停运</small></div></button>
+        <button type="button" class="tw-btn" data-tw="outfit"><i>👗</i><div><b>衣装小状况</b><small>断跟 / 拉链 / 洒饮（按防线）</small></div></button>
+        <button type="button" class="tw-btn" data-tw="shuraba"><i>⚡</i><div><b>熟人修罗场</b><small>通讯录熟人撞见吃醋争宠</small></div></button>
+        <button type="button" class="tw-btn" data-tw="aether"><i>🌌</i><div><b>龙脉奇遇</b><small>以太微潮 / 灵压 / 街头赌约</small></div></button>
+      </div>
+      <div class="chips" style="margin-top:6px">
+        ${[['mix', '全类型混抽'], ['action', '仅战斗与公干'], ['date', '仅恋爱日常']].map(([k, lb]) => `<button type="button" class="chip ${UI.twistFilter === k ? 'on' : ''}" data-twf="${k}">${lb}</button>`).join('')}
+      </div>
+      <button class="btn main" id="twBlindBtn" style="width:100%;margin-top:4px">🎲 全随机命运盲抽</button>
+    </div>`;
+
+    const isActionDraft = draft && (draft.cat === 'combat' || draft.cat === 'duty');
+    const draftCard = draft ? `<div class="tw-res ${isActionDraft ? 'action' : ''}">
+      <div class="bn-hd">
+        <span class="bn-tag ${draft.cat === 'combat' ? 'combat' : draft.cat === 'duty' ? 'duty' : 'daily'}">${draft.icon} ${esc(draft.catLabel)}</span>
+        ${draft.rank ? `<span class="bn-loc">${esc(draft.rank)}级 · 建议赏金 ¥${fmtMoney(draft.reward)}</span>` : ''}
+      </div>
+      <div class="bn-ttl">${esc(draft.title)}</div>
+      <div class="bn-desc" style="margin-bottom:6px">${esc(draft.desc)}</div>
+      ${draft.dice ? `<div class="tw-dice"><b>🎲 行动命运骰 · ${esc(draft.dice.badge)}</b><br>${esc(draft.dice.desc)}</div>` : ''}
+      ${isActionDraft && !activeBounty ? `<div class="chips" style="margin-top:8px">
+        <button type="button" class="chip ${UI.twistBindBounty ? 'on' : ''}" id="twBindToggle">${UI.twistBindBounty ? '✅ 同时挂入进行中悬赏（打完领赏金）' : '⬜ 仅写入正文剧情（不挂悬赏）'}</button>
+      </div>` : ''}
+      <div class="ops" style="display:flex;gap:6px;margin-top:8px">
+        <button class="btn sub" id="twReroll">🔄 换一条</button>
+        ${isActionDraft && draft.dice ? '<button class="btn sub" id="twRedice">🎲 重掷骰子</button>' : ''}
+        <button class="btn main" id="twSend" style="flex:1.4">${draft.cat === 'combat' ? '⚔️ 立刻开打进正文' : draft.cat === 'duty' ? '📋 立刻接手进正文' : '🚀 写入正文触发'}</button>
+      </div>
+    </div>` : '';
+
+    const settingsCard = `<div class="gsec">
+      <h4>⚙️ 意外与速报全局设置</h4>
+      <div class="sec" style="margin-top:4px"><label>约会暗骰意外触发概率（STEP 8 默认值）</label>
+        <div class="chips">${[[0, '关闭'], [25, '轻度 25%'], [50, '活跃 50%'], [100, '必出']].map(([r, lb]) => `<button type="button" class="chip ${cfg.dateRate === r ? 'on' : ''}" data-twrate="${r}">${lb}</button>`).join('')}</div>
+      </div>
+      <div class="sec" style="margin-top:6px"><label>约会暗骰风味倾向</label>
+        <div class="chips">${[['mix', '🎭 综合（含偶发险情）'], ['date', '💞 纯约会日常'], ['action', '⚔️ 偏遇敌/特勤']].map(([fv, lb]) => `<button type="button" class="chip ${cfg.dateFlavor === fv ? 'on' : ''}" data-twflav="${fv}">${lb}</button>`).join('')}</div>
+      </div>
+      <div class="sec" style="margin-top:6px"><label>全城「东京突发速报」与战斗命运骰</label>
+        <div class="chips">
+          <button type="button" class="chip ${cfg.newsOn ? 'on' : ''}" id="twNewsOn">${cfg.newsOn ? '📡 首页速报：已开启' : '📡 首页速报：已关闭'}</button>
+          <button type="button" class="chip ${cfg.combatDice ? 'on' : ''}" id="twDiceOn">${cfg.combatDice ? '🎲 战斗/公干命运骰：开' : '🎲 战斗/公干命运骰：关'}</button>
+        </div>
+        ${cfg.newsOn ? `<div class="chips" style="margin-top:4px">${[[2, '每2楼刷新'], [4, '每4楼刷新（推荐）'], [6, '每6楼刷新'], [10, '每10楼刷新']].map(([n, lb]) => `<button type="button" class="chip ${cfg.newsEvery === n ? 'on' : ''}" data-twev="${n}">${lb}</button>`).join('')}</div>` : ''}
+      </div>
+    </div>`;
+
+    page('🎲 意外与战情中心', '动态天气 · 突发遭遇战 · 紧急公干 · 剧情加料', ctxBar + flavGrid + draftCard + settingsCard, {
+      back: () => { UI.view = 'home'; UI.nav = 'home'; render(); }
+    });
+
+    bindClick('twWxBtn', () => openWeatherSheet(st));
+    $v.querySelectorAll('[data-tw]').forEach(b => b.onclick = () => drawOne(b.dataset.tw));
+    $v.querySelectorAll('[data-twf]').forEach(b => b.onclick = () => { UI.twistFilter = b.dataset.twf; render(); });
+    bindClick('twBlindBtn', () => drawOne(UI.twistFilter || 'mix'));
+    bindClick('twReroll', () => drawOne((draft && draft._mode) || UI.twistFilter || 'mix'));
+    bindClick('twRedice', () => {
+      if (!UI.twistDraft) return;
+      UI.twistDraft.dice = E.rollFateDice();
+      render();
+      toast('🎲 已重掷行动命运骰');
+    });
+    bindClick('twBindToggle', () => { UI.twistBindBounty = !UI.twistBindBounty; render(); });
+    bindClick('twSend', () => {
+      if (!draft) return;
+      const head = draft.cat === 'combat'
+        ? `【突发遭遇战·${draft.title}】`
+        : draft.cat === 'duty'
+          ? `【紧急公干·${draft.title}】`
+          : `【突发插曲·${draft.title}】`;
+      const wxLine = wx ? `当前环境：${st.地点 || '东京都心'}｜${wx.icon} ${wx.name}${wx.tempStr ? '（' + wx.tempStr + '）' : ''}` : `当前地点：${st.地点 || '东京都心'}`;
+      const bindNow = isActionDraft && !activeBounty && UI.twistBindBounty;
+      const lines = [
+        head,
+        wxLine,
+        ...(comps.length ? [`在场同伴：${comps.join('、')}`] : []),
+        `事件详情：${draft.desc}`,
+        ...(draft.dice ? [`🎲 行动命运判定：${draft.dice.badge}（${draft.dice.desc}）`] : []),
+        isActionDraft
+          ? `（请围绕务实特勤与硬核实战节奏展开交锋、破局与同伴配合${bindNow ? `；已同步挂入进行中悬赏「${draft.title}」，解决并交差后请在<状态更新>写“悬赏完成：${draft.title}”` : ''}。绝不涉及NTR。）`
+          : `（请严格贴合当前人物性格、好感与防线阶段自然演绎这场突发意外，绝不涉及NTR。）`
+      ];
+      askSheet(lines.join('\n'), `${draft.icon} 触发${draft.catLabel}`, () => {
+        if (bindNow) {
+          const clean = s => String(s == null ? '' : s).replace(/[｜|\r\n]+/g, '·').trim();
+          const rk = draft.rank || (draft.cat === 'combat' ? 'A' : 'B');
+          const rew = Number(draft.reward) || 3800;
+          const xp = Number(draft.xp) || 32;
+          const line = `悬赏接取：${clean(draft.title)}｜${rew}｜${clean(draft.desc)}｜${clean(st.地点 || '东京都心')}｜${clean(draft.client || '龙脉应急频道')}｜${rk}｜${clean(draft.catLabel)}｜${xp}｜twist`;
+          window.zmLedger([line]);
+          showStamp(draft.cat === 'combat' ? '⚔️ 突发迎战' : '📋 紧急出勤', true);
+        } else {
+          showStamp(`${draft.icon} 意外触发`, false);
+        }
+        UI.twistDraft = null;
+      });
+    });
+
+    $v.querySelectorAll('[data-twrate]').forEach(b => b.onclick = () => { saveTwistCfg({ dateRate: +b.dataset.twrate }); render(); });
+    $v.querySelectorAll('[data-twflav]').forEach(b => b.onclick = () => { saveTwistCfg({ dateFlavor: b.dataset.twflav }); render(); });
+    $v.querySelectorAll('[data-twev]').forEach(b => b.onclick = () => { saveTwistCfg({ newsEvery: +b.dataset.twev }); render(); });
+    bindClick('twNewsOn', () => { saveTwistCfg({ newsOn: !cfg.newsOn }); render(); });
+    bindClick('twDiceOn', () => { saveTwistCfg({ combatDice: !cfg.combatDice }); render(); });
   }
 
   function mapView(st) {
@@ -3465,7 +3823,7 @@ PHONE_UI_JS = r"""
     const selectedHolidays = E.calendarHolidays(selected), selectedWorld = E.getWorldEvents(selected);
     const selectedBirthdays = E.getBirthdaysOn(st, selected);
     const unknownBirthdays = selectedBirthdays.unknown;
-    const selectedWx = E.getWeather(selected, selected === today ? st.天气 : '');
+    const selectedWx = E.getWeather(selected, selected === today ? st.天气 : '', selected === today ? st.时刻 : '');
     const festival = selected === today ? window.zmFestBonusInfo() : null;
     const dateHoliday = selectedHolidays.find(label => DATE_HOLIDAYS.has(label));
     const activeCoupon = st.优惠券.includes('龙脉隐匿令');
@@ -3497,7 +3855,13 @@ PHONE_UI_JS = r"""
           ${festival?.canClaim ? '<button class="btn sub sm" id="calFestClaim">🧧 领取天朝节庆津贴</button>' : ''}
           ${festival?.claimed ? '<span class="cal-badge">✓ 节庆津贴已领</span>' : ''}
           ${dateHoliday ? '<button class="btn sub sm" id="calFestDate">✨ 发起节日特约</button>' : ''}</div>` : ''}
-        <section class="cal-panel cal-weather"><h4>${selectedWx.icon} ${esc(selectedWx.name)}</h4><small>${esc(selectedWx.tip)}</small><p>${esc(selectedWx.vibe)}</p></section>
+        <section class="cal-panel cal-weather">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <h4>${selectedWx.icon} ${esc(selectedWx.name)}${selectedWx.tempStr ? ' · ' + esc(selectedWx.tempStr) : ''}</h4>
+            ${selected === today ? '<button class="btn sub sm" id="calWxEdit">🎛️ 变天/指定</button>' : ''}
+          </div>
+          <small>${esc(selectedWx.tip)}</small><p>${esc(selectedWx.vibe)}</p>
+        </section>
         ${selectedWorld.length ? `<section class="cal-panel cal-world"><h4>东京周期活动</h4>${selectedWorld.map((e, i) => `<div>
           <b>${e.icon} ${esc(e.title)}</b><p>${esc(e.desc)}</p>
           ${e.prompt ? `<button class="btn sub sm" data-cal-world="${i}">前往参与</button>` : ''}</div>`).join('')}</section>` : ''}
@@ -3529,6 +3893,7 @@ PHONE_UI_JS = r"""
     bindClick('calToday', () => { if (today) chooseCalendarDay(today, 'calToday'); });
     bindClick('calPayday', claimCalendarPayday);
     bindClick('calSign', () => calendarSignIn(st));
+    bindClick('calWxEdit', () => openWeatherSheet(st));
     $v.querySelectorAll('[data-cal-day]').forEach(b => b.onclick = () => chooseCalendarDay(b.dataset.calDay, b.id));
     calEl('calGrid').onkeydown = event => {
       const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
@@ -4111,6 +4476,7 @@ PHONE_UI_JS = r"""
     else if (UI.view === 'bag') bagView(st);
     else if (UI.view === 'house') houseView(st);
     else if (UI.view === 'more') moreView(st);
+    else if (UI.view === 'twist') twistView(st);
     else if (UI.view === 'map') mapView(st);
     else if (UI.view === 'sg') sgView(st);
     else if (UI.view === 'ddz') ddzView();
