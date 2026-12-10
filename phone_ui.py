@@ -46,6 +46,7 @@ PHONE_UI_JS = r"""
 
   /* ===== 原生 SVG 图标套件（与原版一致） ===== */
   const SVG_IC = {
+    biz: '<svg class="lric" viewBox="0 0 24 24" aria-hidden="true"><path class="du" d="M4 10h16v11H4z"/><path d="M3 10l2-6h14l2 6a3 3 0 0 1-4 2 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-4-2zM5 13v8h14v-8M9 21v-6h5v6"/></svg>',
     home: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h3.5v-6.5h5V21H18a1 1 0 0 0 1-1V9.5"/></svg>',
     date: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M12 21s-7-4.5-9-9.5C1.5 7.5 4.5 4 8 4c2 0 3.4 1.1 4 2.4C12.6 5.1 14 4 16 4c3.5 0 6.5 3.5 5 7.5-2 5-9 9.5-9 9.5z"/><path d="M12 20.5s-7-4.4-8.8-9.1C1.8 7.6 4.6 4.5 8 4.5c1.9 0 3.3 1 4 2.3.7-1.3 2.1-2.3 4-2.3 3.4 0 6.2 3.1 4.8 6.9-1.8 4.7-8.8 9.1-8.8 9.1z"/></svg>',
     sms: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.7 8.7 0 0 1-3.8-.9L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/><circle cx="9" cy="11.5" r=".8" fill="currentColor"/><circle cx="12.5" cy="11.5" r=".8" fill="currentColor"/><circle cx="16" cy="11.5" r=".8" fill="currentColor"/></svg>',
@@ -67,6 +68,7 @@ PHONE_UI_JS = r"""
     th_light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
   };
   const MICO_TINT = {
+    biz: ['#fff4da', '#905316', 'rgba(203,148,52,.20)', '#ffd487'],
     cal: ['#eef4ff', '#3b82f6', 'rgba(59,130,246,.18)', '#93c5fd'],
     ach: ['#fff8e6', '#d97706', 'rgba(217,119,6,.18)', '#fcd34d'],
     sg: ['#fdf4ff', '#c026d3', 'rgba(192,38,211,.18)', '#f0abfc'],
@@ -503,6 +505,7 @@ PHONE_UI_JS = r"""
     return true;
   }
   function autoAchieves(st) {
+    window.zmBizAchievementIds().forEach(id => checkAchieve(st, id));
     if (st.等级 >= 2) checkAchieve(st, 'lv2_up');
     if (st.等级 >= 3) checkAchieve(st, 'lv3_up');
     if (st.等级 >= 4) checkAchieve(st, 'lv4_up');
@@ -556,7 +559,7 @@ PHONE_UI_JS = r"""
     const cur = UI.nav;
     const pop = UI._lastNav && UI._lastNav !== cur; UI._lastNav = cur;
     nav.innerHTML = T.map(([k, i, l, b]) => `<button data-nav="${k}" class="${cur === k ? ('on' + (pop ? ' pop' : '')) : ''}"><i>${i}</i>${l}${b ? `<em>${b > 9 ? '9+' : b}</em>` : ''}</button>`).join('');
-    nav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { UI.nav = b.dataset.nav; UI.view = b.dataset.nav; render(); try { $v.scrollTop = 0; } catch (e) { } });
+    nav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { UI.bizReturnNav = ''; UI.nav = b.dataset.nav; UI.view = b.dataset.nav; render(); try { $v.scrollTop = 0; } catch (e) { } });
   }
 
   function page(title, sub, body, opt) {
@@ -1242,6 +1245,8 @@ PHONE_UI_JS = r"""
     const A = assetD();
     const custProps = (st.自定义不动产 || []).filter(x => x.type !== '车');
     const custVehs = (st.自定义不动产 || []).filter(x => x.type === '车');
+    const rooms = window.zmBiz().shops.filter(s => bizLevel(s).vipRoom).map(s => s.name + '·VIP私密包厢');
+    const isBizRoom = () => !UI.rec && rooms.includes(UI.bPlace.trim());
     const allOwnHouses = A.houses.concat(custProps.map(x => x.name));
     const allOwnCars = A.cars.map(cid => { const co = E.CARS_DEF.find(x => x.id === cid) || { icon: '🚗' }; return { id: cid, icon: co.icon }; }).concat(custVehs.map(x => ({ id: x.name, icon: '🛸' })));
     const isMirrorCar = !!(UI.bCar && (E.CARS_DEF.find(x => x.id === UI.bCar && x.mirror) || /魔镜/.test(UI.bCar)));
@@ -1249,6 +1254,7 @@ PHONE_UI_JS = r"""
       ${UI.rec ? `<div class="note lr-tip-pink"><b>🔒 今日推荐限定地点：${esc(UI.rec.place)}</b><br><span class="subnote">享受推荐折扣与赏金，地点已锁定</span></div>` : `
       <div class="chips">${E.COMMON_PLACES.map(p => `<button type="button" class="chip ${UI.bPlace === p ? 'on' : ''}" data-plc="${esc(p)}">${esc(p)}</button>`).join('')}</div>
       ${allOwnHouses.length ? `<div style="margin:4px 0"><small class="mu">🏠 我的名下房产 / 产业（免开房费·绝对主场）：</small><div class="chips">${allOwnHouses.map(h => `<button type="button" class="chip ${UI.bPlace.includes(h) ? 'on' : ''}" data-plc="${esc(h)}（我的名下产业）">🏠 ${esc(h)}</button>`).join('')}</div></div>` : ''}
+      ${rooms.length ? `<div class="chips">${rooms.map(room => bizButton('bizroom', room, '💎 ' + room + '（名下商铺免包厢费）')).join('')}</div>` : ''}
       <input id="bkPlace" value="${esc(UI.bPlace)}" placeholder="点击上方地点或直接手写东京任意地点">`}
       ${allOwnCars.length ? `<div class="sec"><label>🚗 选载具出行（专属出行体验）</label><div class="chips">
         <button type="button" class="chip ${!UI.bCar ? 'on' : ''}" data-car="">不用载具</button>
@@ -1334,7 +1340,7 @@ PHONE_UI_JS = r"""
     if (!B && !R && !UI.rec) {
       if (!UI.pmOn && !hasPremCp) {
         step6 = `<div class="sec"><label>💎 高级包场约会 <small class="mu">全程包场免撞人 · 评分至少A · 额外+3~6好感</small></label>
-          <div class="chips"><button type="button" class="chip" id="pmOnBtn">${lvOk(st, 3) ? '💎 升级为高级包场约会' : '🔒 Lv3 解锁高级包场'}</button></div></div>`;
+          <div class="chips"><button type="button" class="chip" id="pmOnBtn">${isBizRoom() ? '💎 已选商铺包厢 · ¥0' : lvOk(st, 3) ? '💎 升级为高级包场约会' : '🔒 Lv3 解锁高级包场'}</button></div></div>`;
       } else {
         const pv = E.PREM_VENUES.find(x => x.n === UI.pmVenue);
         step6 = `<div class="sec pm"><label>💎 高级包场约会 ${hasPremCp ? '' : '<button type="button" class="chip" id="pmOffBtn" style="margin-left:6px">取消包场</button>'}</label>
@@ -1395,6 +1401,7 @@ PHONE_UI_JS = r"""
     };
     document.getElementById('bkBack2').onclick = () => { UI.view = 'date'; UI.nav = 'date'; render(); };
     $v.querySelectorAll('[data-hrs]').forEach(b => b.onclick = () => { syncInputs(); UI.bHours = +b.dataset.hrs; render(); });
+    bizBind('bizroom', room => { syncInputs(); UI.bPlace = room; UI.pmOn = false; UI.pmAdds = []; if (cpInfo(UI.cpSel).prem) UI.cpSel = ''; render(); });
     $v.querySelectorAll('[data-plc]').forEach(b => b.onclick = () => { syncInputs(); UI.bPlace = b.dataset.plc; render(); });
     $v.querySelectorAll('[data-car]').forEach(b => b.onclick = () => { syncInputs(); UI.bCar = b.dataset.car; render(); });
     $v.querySelectorAll('[data-mir]').forEach(b => b.onclick = () => { syncInputs(); UI.bMirSpot = b.dataset.mir; render(); });
@@ -1444,7 +1451,7 @@ PHONE_UI_JS = r"""
             mode: cfgNow.dateFlavor || 'mix',
             targets: R ? [] : tgtNames,
             place: finalPlace,
-            prem: !!(UI.pmOn || hasPremCp),
+            prem: !!(UI.pmOn || hasPremCp || isBizRoom()),
             strictVenue: true,
             includeCombat: cfgNow.dateFlavor !== 'date',
             unlockAll: !!cheatD().unlockAllMenu,
@@ -1472,7 +1479,7 @@ PHONE_UI_JS = r"""
           `对象：${tgtLine}`,
           ...(hiddenRoll ? [hiddenRoll] : []),
           `时长：${UI.bHours}小时${UI.rec ? `（今日推荐·${REC_TIER[UI.rec.tier].nm}）` : ''}`,
-          `地点：${finalPlace}${UI.pmOn || hasPremCp ? '（💎全程高级包场，绝不撞见熟人，结算保底A评且好感额外加成）' : ''}`,
+          `地点：${finalPlace}${UI.pmOn || hasPremCp || isBizRoom() ? '（💎全程高级包场，绝不撞见熟人，结算保底A评且好感额外加成）' : ''}`,
           ...(pmAddNames.length ? [`包场加项：${pmAddNames.join('、')}`] : []),
           ...(UI.bCar ? [`迎送载具：${UI.bCar}${isMirrorCar && UI.bMirSpot ? '｜魔镜停靠点：' + UI.bMirSpot : ''}`] : []),
           `对我的称呼：${callGate.ok && UI.bCall.trim() ? UI.bCall.trim() : '按她当前性格与阶位自然称呼'}`,
@@ -1485,7 +1492,7 @@ PHONE_UI_JS = r"""
         ];
         return { txt: lines.join('\n'), tgtNames, finalPlace, actNames, twist: rolledTwist };
       };
-      previewReceipt(st, buildReceipt, { total, isCel, B, R, prem: !!(UI.pmOn || hasPremCp) });
+      previewReceipt(st, buildReceipt, { total, isCel, B, R, prem: !!(UI.pmOn || hasPremCp || isBizRoom()) });
     };
   }
 
@@ -2534,11 +2541,12 @@ PHONE_UI_JS = r"""
     const custVehs = custEst.filter(x => x.type === '车');
     const totalHouses = A.houses.length + custProps.length;
     const totalCars = A.cars.length + custVehs.length;
+    const shops = window.zmBiz().shops;
     const totalItems = rpItems.length + giftItems.length + oddItems.length;
 
     if (!['asset', 'bag', 'trade'].includes(UI.bagSeg)) UI.bagSeg = 'bag';
     const SEG = [
-      ['asset', '🏡 资产', totalHouses + totalCars],
+      ['asset', '🏡 资产', totalHouses + shops.length + totalCars],
       ['bag', '🎒 背包', totalItems + st.优惠券.length],
       ['trade', '🛍 交易', aucs.length]
     ];
@@ -2547,7 +2555,7 @@ PHONE_UI_JS = r"""
     /* ----- TAB 1: 🏡 资产（纯不动产：8大区房产 + 6类载具 + RP自定义登记） ----- */
     if (UI.bagSeg === 'asset') {
       const ef = UI.estateFilt || 'all';
-      const subBar = `<div class="sysprof"><b>🏡 龙脉不动产总览</b>房产与产业 ${totalHouses} 处（含7大城区+浮空神州预设）｜ 载具 ${totalCars} 辆（跑车/长轿/直升机/浮空车/游艇/宇宙飞船）<br><small style="opacity:.75">预设房产每月 1 日自动产生房价 <b>4%</b> 真实租金分红；RP 自定义登记的不动产/载具可作约会主场与出行，不计入系统租金分红。</small></div>
+      const subBar = `<div class="sysprof"><b>🏡 龙脉不动产总览</b>私宅 ${totalHouses} 处 · 名下商铺 ${shops.length}/3 家 · 载具 ${totalCars} 辆（跑车/长轿/直升机/浮空车/游艇/宇宙飞船）<br><small style="opacity:.75">预设房产每月 1 日自动产生房价 <b>4%</b> 真实租金分红；RP 自定义登记的不动产/载具可作约会主场与出行，不计入系统租金分红。</small></div>
       <div style="margin-bottom:8px"><button class="btn sub sm" id="estAddBtn">${UI.estAddOpen ? '收起登记' : '+ ✍️ 登记自定义不动产 / 载具（RP口胡购入）'}</button></div>
       ${UI.estAddOpen ? `<div class="usebox" style="margin-bottom:10px">
         <div class="chips" style="margin-bottom:6px">
@@ -2560,8 +2568,9 @@ PHONE_UI_JS = r"""
       </div>` : ''}
       <div class="chips" style="margin-bottom:8px">
         <button class="chip ${ef === 'all' ? 'on' : ''}" data-ef="all">全部不动产</button>
-        <button class="chip ${ef === 'house' ? 'on' : ''}" data-ef="house">🏠 房产与产业 (${totalHouses})</button>
-        <button class="chip ${ef === 'car' ? 'on' : ''}" data-ef="car">🚗 载具与车库 (${totalCars})</button>
+        <button class="chip ${ef === 'house' ? 'on' : ''}" data-ef="house">🏠 私宅房产 (${totalHouses})</button>
+        <button class="chip ${ef === 'shop' ? 'on' : ''}" data-ef="shop">🏪 名下商铺 (${shops.length}/3)</button>
+        <button class="chip ${ef === 'car' ? 'on' : ''}" data-ef="car">🚗 载具车库 (${totalCars})</button>
       </div>`;
 
       const custPropCards = custProps.map(cp => `<div class="acard owned"><div class="ahd"><div class="anm">🏛️ ${esc(cp.name)}</div><div class="aprice">✨ RP自置</div></div>
@@ -2588,7 +2597,7 @@ PHONE_UI_JS = r"""
           ${own ? '' : `<button class="btn main sm" data-buycar="${esc(c.id)}">购买${esc(c.kind || '载具')}</button>`}</div>`;
       }).join('') : '';
 
-      main = subBar + houseHtml + carHtml;
+      main = subBar + (ef === 'all' || ef === 'shop' ? bizOverview(st, shops) : '') + houseHtml + carHtml;
 
     /* ----- TAB 2: 🎒 背包（📦 统一物品栏[剧情/礼物/奇物/纪念品] + 🎟 特权券） ----- */
     } else if (UI.bagSeg === 'bag') {
@@ -2710,7 +2719,10 @@ PHONE_UI_JS = r"""
       main = `<div class="fbar">${ttabs.map(([k, l]) => `<button class="fchip ${(UI.tradeTab || 'shop') === k ? 'on' : ''}" data-ttab="${k}">${l}</button>`).join('')}</div>${pane}`;
     }
 
-    page('🎒 龙脉行囊', `余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, `<div class="seg">${SEG.map(([k, l, n]) => `<button data-seg="${k}" class="${UI.bagSeg === k ? 'on' : ''}">${l}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>${main}`);
+    const shopBack = UI.bizReturnNav && UI.bagSeg === 'asset' && UI.estateFilt === 'shop' ? { back: () => {
+      UI.view = 'more'; UI.nav = UI.bizReturnNav; UI.bizReturnNav = ''; render();
+    } } : {};
+    page('🎒 龙脉行囊', `余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, `<div class="seg">${SEG.map(([k, l, n]) => `<button data-seg="${k}" class="${UI.bagSeg === k ? 'on' : ''}">${l}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>${main}`, shopBack);
 
     $v.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {
       UI.bagSeg = b.dataset.seg; UI.gsK = -1;
@@ -2727,6 +2739,7 @@ PHONE_UI_JS = r"""
     const ggb = document.getElementById('goGiftBag'); if (ggb) ggb.onclick = () => { UI.bagSeg = 'bag'; UI.bagSub = 'items'; UI.itemFilt = 'gift'; render(); };
 
     // 资产绑定（8大区私宅 + 6类载具 + 自定义口胡不动产）
+    if (UI.bagSeg === 'asset' && ['all', 'shop'].includes(UI.estateFilt)) bindBizOverview(st);
     $v.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { UI.estateFilt = b.dataset.ef; render(); });
     const estBtn = document.getElementById('estAddBtn'); if (estBtn) estBtn.onclick = () => { UI.estAddOpen = !UI.estAddOpen; render(); };
     $v.querySelectorAll('[data-estt]').forEach(b => b.onclick = () => { UI.estAddType = b.dataset.estt; render(); });
@@ -3070,7 +3083,189 @@ PHONE_UI_JS = r"""
   }
 
   /* ==================== 8. ⚙️ 更多中心 & 子页面（地图/娱乐城/日程/成就/钱包/资料/金手指/更新） ==================== */
+  const bizTabs = [['ops', '📊 营业'], ['staff', '👩‍💼 排班'], ['menu', '🍽️ 招牌'], ['upgrade', '⬆️ 升级']];
+  const bizMoney = n => '¥' + n.toLocaleString('en-US');
+  const bizPct = n => Math.round(n * 100) + '%';
+  const bizType = s => E.BIZ_TYPES.find(t => t.id === s.typeId);
+  const bizLevel = s => E.BIZ_LEVELS[s.lv - 1];
+  const bizArea = slot => E.MAP_DEF.find(a => a.id === slot.area).name;
+  const bizButton = (key, value, label, disabled = false, primary = false) =>
+    `<button type="button" class="btn ${primary ? 'main' : 'sub'} sm" data-${key}="${esc(value)}"${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  const bizBind = (key, fn) => $v.querySelectorAll('[data-' + key + ']').forEach(el => {
+    el.onclick = () => { if (!el.disabled) fn(el.dataset[key]); };
+  });
+  function bizResult(result, message) {
+    if (result.ok) render();
+    const awards = (result.earned || []).map(id => E.ACHIEVEMENTS_DEF.find(a => a.id === id).name);
+    toast(result.err || [message, ...awards.map(a => '🏆 ' + a)].filter(Boolean).join(' · '));
+    return result.ok;
+  }
+  function gotoShops() {
+    Object.assign(UI, { nav: 'bag', view: 'bag', bagSeg: 'asset', estateFilt: 'shop' });
+    render();
+  }
+  function gotoBiz(id) {
+    Object.assign(UI, { view: 'biz', bizId: id, bizTab: 'ops', bizRenaming: false });
+    render();
+  }
+  function bizOverview(st, shops) {
+    const free = window.zmBizCanFreeStarter(st);
+    const owned = shops.map(s => {
+      const t = bizType(s), today = s.settledDays[st.calendarDate], p = window.zmBizCalcPreview(s, st);
+      return `<article class="biz-card"><div class="biz-kicker">${t.icon} ${esc(t.name)} · Lv${s.lv}</div>
+        <h3>${esc(s.name)}</h3><p>口碑 ${s.reputation} · ${today ? '✅ 今日已结' : '今日待营业'} · ${bizMoney(today || p.net)}${today ? ' 已入日报' : ' 预计净利'}</p>
+        <div class="biz-crew">${s.staff.map(n => avHtml(n)).join('')}${esc(s.staff.join(' / ') || '尚未排班')}</div>
+        ${bizButton('bizdetail', s.id, '🏪 进入经营台', false, true)}</article>`;
+    }).join('');
+    const available = shops.length >= E.BIZ_MAX_SHOPS ? [] : E.BIZ_SLOTS.filter(slot => !shops.some(s => s.slotId === slot.id));
+    const tiles = available.map(slot => {
+      const starter = free && slot.id === 'xinghan_main', waived = starter || st.钱包 === '∞';
+      const locked = !cheatD().unlockAll && st.等级 < slot.reqLv;
+      const poor = !waived && st.钱包 < slot.cost;
+      const selected = slot.typeIds.includes(UI.bizTypeChoice) ? UI.bizTypeChoice :
+        (starter && slot.typeIds.includes(st.开局商铺.typeId) ? st.开局商铺.typeId : slot.typeIds[0]);
+      const choices = slot.typeIds.map(id => {
+        const type = E.BIZ_TYPES.find(t => t.id === id);
+        return `<button type="button" class="biz-choice" aria-pressed="${id === selected}" data-biztype="${id}"><b>${type.icon} ${esc(type.shortName)}</b><small>${esc(type.tagline)}</small></button>`;
+      }).join('');
+      return `<article class="biz-card ${starter ? 'biz-gift' : ''}"><div class="biz-kicker">${esc(bizArea(slot))} · 龙脉 Lv${slot.reqLv}</div>
+        <h3>${starter ? '🎉 星汉街首店开张礼遇' : esc(slot.name)}</h3>
+        ${slot.typeIds.length > 1 ? `<div class="biz-choices">${choices}</div>` : ''}
+        <p>${esc(E.BIZ_TYPES.find(t => t.id === selected).desc)}</p>
+        <label class="biz-name">自定义店名<input id="bizname-${slot.id}" value="${esc(UI.bizNames?.[slot.id] || '')}" placeholder="${esc(E.BIZ_TYPES.find(t => t.id === selected).name)}" maxlength="36"></label>
+        ${bizButton('bizopen', slot.id, locked ? '🔒 龙脉 Lv' + slot.reqLv + ' · ' + bizMoney(slot.cost) :
+          poor ? '余额不足 · ' + bizMoney(slot.cost) : waived ? '¥0 免费挂牌开业' : bizMoney(slot.cost) + ' 盘店开业', locked || poor, starter)}</article>`;
+    });
+    return '<section class="biz"><div class="vgh">🏪 名下商铺与商业版图</div>' +
+      (free ? tiles.shift() || '' : '') + owned + tiles.join('') + '</section>';
+  }
+  function bindBizOverview(st) {
+    UI.bizNames = UI.bizNames || {};
+    for (const slot of E.BIZ_SLOTS) {
+      const input = document.getElementById('bizname-' + slot.id);
+      if (input) input.oninput = () => { UI.bizNames[slot.id] = input.value; };
+    }
+    bizBind('biztype', id => { UI.bizTypeChoice = id; render(); });
+    bizBind('bizdetail', gotoBiz);
+    bizBind('bizopen', id => {
+      const slot = E.BIZ_SLOTS.find(x => x.id === id);
+      const typeId = [UI.bizTypeChoice, st.开局商铺?.typeId, ...slot.typeIds].find(t => slot.typeIds.includes(t));
+      const customName = document.getElementById('bizname-' + id)?.value || '';
+      const r = window.zmBizOpenShop({ slotId: id, typeId, customName });
+      if (r.ok) {
+        delete UI.bizNames[id];
+        Object.assign(UI, { view: 'biz', bizId: id, bizTab: 'ops', bizRenaming: false });
+      }
+      bizResult(r, '已挂牌开业');
+    });
+  }
+  function bizTraitText(name, st, type) {
+    const t = window.zmBizStaffTrait(name, st), parts = [];
+    if (t.flowBonus) parts.push('客流 +' + bizPct(t.flowBonus));
+    if (t.priceBonus) parts.push('客单 +' + bizPct(t.priceBonus));
+    if (t.costCut) parts.push('成本率 −' + bizPct(t.costCut));
+    if (t.repBonus) parts.push('口碑 +' + t.repBonus);
+    if (t.tag === 'tech') parts.push('电玩 / 疗愈客流 +18%');
+    if (t.isGuard) parts.push('镇场赏金');
+    if (type.favTags.includes(t.tag)) parts.push('契合 +6%');
+    return t.icon + ' ' + t.label + ' · ' + parts.join(' / ');
+  }
+  function bizDetailView(st) {
+    const f = window.zmBizDailyFeed(UI.bizId), b = window.zmBiz();
+    const s = b.shops.find(shop => shop.id === UI.bizId);
+    if (!s || !f) return gotoShops();
+    const t = bizType(s), lv = bizLevel(s), p = window.zmBizCalcPreview(s, st), day = st.calendarDate;
+    const settled = s.settledDays[day], slot = E.BIZ_SLOTS.find(x => x.id === s.slotId);
+    const heading = `<div class="biz-hero"><div class="biz-kicker">${t.icon} ${esc(t.name)} · ${esc(bizArea(slot))}</div>
+      <div class="biz-title"><h2>${esc(s.name)}</h2>${bizButton('bizedit', '', '✏️ 改名')}</div>
+      ${UI.bizRenaming ? `<label>新店名<input id="bizRename" maxlength="36" value="${esc(s.name)}"></label>${bizButton('bizrename', '', '保存店名')}` : ''}
+      <p>Lv${s.lv} · ${lv.title}　口碑 ${s.reputation}/100</p><progress value="${s.reputation}" max="100" aria-label="商铺口碑"></progress>
+      <p>累计营业 ${s.daysOpen} 天 · 累计净利 ${bizMoney(s.totalProfit)}</p>
+      <div class="biz-weather">${p.wx.icon} ${esc(p.wx.name)} · 客流 ${p.wxMul >= 1 ? '+' : '−'}${bizPct(Math.abs(p.wxMul - 1))}</div>
+      <div class="biz-actions">${bizButton('bizsettle', '', settled ? '✅ 今日已结（+' + bizMoney(settled) + '）' : '⚡ 快速营业结算（+' + bizMoney(p.net) + '）', !!settled, true)}
+        ${bizButton('bizrp', 'scene', '🎬 进店实景营业')}</div></div>`;
+    const tabs = `<div class="biz-tabs">${bizTabs.map(([key, label]) => `<button data-biztab="${key}" aria-pressed="${key === UI.bizTab}">${label}</button>`).join('')}</div>`;
+    let content = '';
+    const stock = [];
+    if (UI.bizTab === 'staff') {
+      const known = E.CHARS_DEF.map(c => c[0]).filter(n => st.角色[n]?.已认识 && !s.staff.includes(n));
+      const affinity = n => Number(t.favTags.includes(window.zmBizStaffTrait(n, st).tag));
+      known.sort((a, b) => affinity(b) - affinity(a));
+      const row = (name, sub, action) => `<div class="biz-person">${avHtml(name)}<div><b>${esc(name)}</b><small>${esc(sub)}</small></div>${action}</div>`;
+      content = `<section class="biz-card"><h3>当班工位 ${s.staff.length}/${lv.staffCap}</h3><p>营业结算时，每人每日首次当班好感 +1。</p>
+        ${s.staff.map(n => row(n, bizTraitText(n, st, t), bizButton('bizstaff', n, '撤班'))).join('')}
+        <details><summary>选择已认识的伙伴（${known.length}）</summary>
+        ${known.length ? '<label>按名字筛选<input id="bizStaffSearch" type="search" autocomplete="off"></label>' : '<p>结识新的伙伴后，可以在这里邀请她当班。</p>'}
+        <div id="bizStaffChoices">${known.map(n => {
+          const other = b.shops.find(x => x.staff.includes(n));
+          return row(n, bizTraitText(n, st, t), bizButton('bizstaff', n, other ? other.name + '当班' : '排班', !!other || s.staff.length >= lv.staffCap));
+        }).join('')}</div></details></section>
+        <section class="biz-card"><h3>今日顾客雷达</h3>${f.visitors.map((n, i) => row(n,
+          (st.角色[n]?.已认识 ? '熟人常客' : '✨ 惊喜偶遇·未结识') + ' · ' + (i ? '看见橱窗里的招牌，推门来问今天还有没有位置。' : '在街口收好伞和手袋，想找个地方歇脚。'),
+          bizButton('bizhost', n, f.hosted.includes(n) ? '今日已接待' : '☕ 亲自接待（进正文）', f.hosted.includes(n)))).join('')}</section>`;
+    } else if (UI.bizTab === 'menu') {
+      content = `<section class="biz-card"><h3>招牌项目 ${s.menus.length}/${lv.menuCap}</h3>${E.BIZ_MENUS.filter(m => m.typeId === s.typeId).map(m => {
+        const own = s.menus.includes(m.id);
+        return `<div class="biz-line"><b>${esc(m.name)}</b><p>${esc(m.desc)} · 营收 +${bizMoney(m.grossBonus)} · 口碑 +${m.repBonus}</p>
+          ${bizButton('bizmenu', m.id, own ? '✓ 已推出' : 'Lv' + m.reqLv + ' 研发 · ' + bizMoney(m.cost), own || s.lv < m.reqLv)}</div>`;
+      }).join('')}</section><section class="biz-card"><h3>镇店之宝展示柜 ${s.showcase.length}/${lv.showCap}</h3>
+        ${s.showcase.map((item, i) => `<div class="biz-line">${esc(item.name)} · +${bizPct(window.zmBizShowBonus(item))} ${bizButton('bizremove', i, '撤下归囊')}</div>`).join('')}`;
+      if (s.showcase.length < lv.showCap) {
+        for (const [src, field] of [['gift', '背包'], ['odd', '奇物'], ['rp', '剧情物品']])
+          for (const name of new Set(st[field])) stock.push({ name, src, field });
+        content += stock.length ? `<label>从行囊陈列<select id="bizStock">${stock.map((it, i) => `<option value="${i}">${it.field} · ${esc(it.name)}</option>`).join('')}</select></label>
+          ${bizButton('bizplace', '', '摆上柜台')}` : '<p>行囊里暂时没有可陈列的物品。</p>';
+      }
+      content += '</section>';
+    } else if (UI.bizTab === 'upgrade') {
+      content = `<section class="biz-card"><h3>装修与升级</h3>${E.BIZ_LEVELS.map(l => `<div class="biz-line"><b>Lv${l.lv} · ${l.title} ${s.lv === l.lv ? '（当前）' : ''}</b>
+        <p>工位 ${l.staffCap} · 招牌 ${l.menuCap} · 陈列 ${l.showCap} · 净利上限 ${bizMoney(l.netCap)}</p>
+        ${l.lv === 3 ? '<strong>💎 VIP 私密包厢 · 免费约会主场</strong>' : ''}${l.lv > 1 ? `<small>装修费 ${bizMoney(l.upCost)}</small>` : ''}</div>`).join('')}
+        ${s.lv < 5 ? bizButton('bizupgrade', '', '装修至 Lv' + (s.lv + 1) + ' · ' + bizMoney(E.BIZ_LEVELS[s.lv].upCost), false, true) : '已完成全部装修'}</section>`;
+    } else {
+      const rows = [['基础 + 招牌', bizMoney(lv.baseGross) + ' + ' + bizMoney(p.menuBonus)], ['口碑系数', p.repMul.toFixed(3)],
+        ['当班客流 / 客单', '+' + bizPct(p.staffFlow) + ' / +' + bizPct(p.staffPrice)], ['镇店陈列', '+' + bizPct(p.showBonus)],
+        ['天气系数', p.wxMul.toFixed(2)], ['营业额', bizMoney(p.gross)], ['运营成本（' + bizPct(p.costRate) + '）', '−' + bizMoney(p.cost)],
+        ['店务修正', (p.eventCash >= 0 ? '+' : '−') + bizMoney(Math.abs(p.eventCash))], ['预计净利', bizMoney(p.net)], ['单日封顶', bizMoney(p.netCap)], ['预计口碑变化', '+' + p.repDelta]];
+      content = `<section class="biz-card"><h3>营业拆解</h3><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>
+        <section class="biz-card"><div class="biz-kicker">今日店务</div><h3>${f.event.icon} ${esc(f.event.title)}</h3><p>${esc(f.event.desc)}</p>
+        ${p.guardWin ? '<strong>🛡️ 镇场护卫压场加成 +¥600 · 口碑 +2</strong>' : ''}
+        ${bizButton('bizrp', 'event', f.eventResolved ? '今日已处理' : '🎬 演这场店务事件', f.eventResolved)}</section>
+        <section class="biz-card"><h3>近期营业日报</h3>${b.logs.filter(l => l.shopId === s.id).slice(0, 5).map(l =>
+          `<p>${esc(l.day)} · ${esc(l.event)} · <b>+${bizMoney(l.net)}</b></p>`).join('') || '<p>首次营业后将在这里留下日报。</p>'}</section>`;
+    }
+    page('🏪 商铺经营台', esc(slot.name), '<div class="biz">' + heading + tabs + content + '</div>', { back: gotoShops });
+    const search = document.getElementById('bizStaffSearch');
+    if (search) search.oninput = () => {
+      const query = search.value.trim().toLocaleLowerCase();
+      document.getElementById('bizStaffChoices').querySelectorAll('.biz-person').forEach(row => {
+        row.hidden = !row.querySelector('b').textContent.toLocaleLowerCase().includes(query);
+      });
+    };
+    bizBind('biztab', key => { UI.bizTab = key; render(); });
+    bizBind('bizedit', () => { UI.bizRenaming = !UI.bizRenaming; render(); });
+    bizBind('bizrename', () => { const r = window.zmBizRename(s.id, document.getElementById('bizRename').value); if (r.ok) UI.bizRenaming = false; bizResult(r, '店名已更新'); });
+    bizBind('bizsettle', () => bizResult(window.zmBizSettleDay(s.id), '今日营业已入账'));
+    bizBind('bizupgrade', () => bizResult(window.zmBizUpgrade(s.id), '装修完成'));
+    bizBind('bizstaff', n => bizResult(window.zmBizToggleStaff(s.id, n), '排班已更新'));
+    bizBind('bizmenu', id => bizResult(window.zmBizUnlockMenu(s.id, id), '新招牌已推出'));
+    bizBind('bizplace', () => { const it = stock[Number(document.getElementById('bizStock').value)]; if (it) bizResult(window.zmBizPlaceShowcase(s.id, it.name, it.src), '已陈列'); });
+    bizBind('bizremove', i => bizResult(window.zmBizRemoveShowcase(s.id, Number(i), s.showcase[i]), '已归还行囊'));
+    const scene = `我推开自己经营的「${s.name}」（${t.name}）的门。今天是${p.wx.name}，${s.staff.length ? s.staff.join('、') + '在店里帮忙' : '由我亲自看店'}。${f.visitors.join('和')}先后到访。`;
+    const policy = '店内只接待守礼客人，遇到刁难由我或特勤当场处理。营业收支交由手机结算，正文勿重复记账。';
+    bizBind('bizrp', mode => {
+      const isEvent = mode === 'event';
+      const eventCue = f.eventResolved ? '今天已经处理过「' + f.event.title + '」，从店里恢复日常后接着写。' : f.event.desc + f.event.rpHook;
+      askSheet(scene + eventCue + policy, isEvent ? '🎬 今日店务' : '🎬 进店实景营业',
+        isEvent ? () => bizResult(window.zmBizMarkEventResolved(s.id, day, f.event.id), '店务已记录') : null, true);
+    });
+    bizBind('bizhost', n => askSheet(scene + `我给${n}留出一个靠窗的位置，亲自过去招待她。` +
+      (st.角色[n]?.已认识 ? '从我们上次聊天里的一件小事谈起。' : '从她进门的缘由写起，自然交换名字，初识后记录认识。') +
+      (s.staff.length ? '当班的熟人若与她照面，可以有一点玩笑般的醋意。' : '') + policy,
+      '☕ 亲自接待', () => bizResult(window.zmBizMarkHosted(s.id, n, day), '今日已接待'), true));
+  }
   function moreView(st) {
+    const shops = window.zmBiz().shops;
     const tm = window.__zmThemeMode ? window.__zmThemeMode() : 'auto';
     const up = window.zmUpdateInfo ? window.zmUpdateInfo() : { ver: '3.9.1', build: '', hasPending: false, cachedVer: '' };
     const updSub = up.hasPending
@@ -3080,8 +3275,9 @@ PHONE_UI_JS = r"""
       ['twist', '意外与战情中心', '动态天气 · 突发遭遇战 · 紧急公干 · 剧情加料器'],
       ['cal', '日程表', '剧情月历 · 节日 · 赴约管理'],
       ['map', '东京全图', `7大城区 · 22子分区 · ${rosterCount}角色定位与传送`],
+      ['biz', '我的商铺', shops.length ? `已拥 ${shops.length}/3 家店 · ${shops.filter(s => !s.settledDays[st.calendarDate]).length} 家今日待营业` : (window.zmBizCanFreeStarter(st) ? '🎉 星汉首店待免费挂牌开业！' : '盘下星汉街铺面 · 排班经营与客流互动')],
       ['sg', '地下娱乐城 & 抽签', '斗地主 / 21点 / 五子棋 / 德州扑克 / 抽鬼牌 · 拉霸、轮盘、骰子与求签'],
-      ['ach', '成就中心', '16项隐藏成就与人民币赏金'],
+      ['ach', '成就中心', E.ACHIEVEMENTS_DEF.length + '项隐藏成就与人民币赏金'],
       ['wallet', '钱包明细', '查看近期每一笔人民币收支流水'],
       ['me', '我的龙脉资料', 'Lv1～Lv5 完整权限阶梯与战绩统计'],
       ['smsset', 'AI 接口设置', '私聊 / 群聊 / 朋友圈 / 商店与盲盒共用'],
@@ -3102,6 +3298,7 @@ PHONE_UI_JS = r"""
         if (window.__zmSetTheme) window.__zmSetTheme(nx);
         return render();
       }
+      if (k === 'biz') { UI.bizReturnNav = UI.nav; return gotoShops(); }
       if (k === 'cal') return openCalendar();
       UI.view = k; render();
     });
@@ -4388,12 +4585,14 @@ PHONE_UI_JS = r"""
     const A = assetD();
     const houseVal = E.HOUSES_DEF.reduce((s, h) => s + (A.houses.includes(h.id) ? h.price : 0), 0);
     const carVal = E.CARS_DEF.reduce((s, c) => s + (A.cars.includes(c.id) ? c.price : 0), 0);
-    const netWorth = st.钱包 === '∞' ? '∞ 无限资产' : ('¥' + fmtMoney((+st.钱包 || 0) + houseVal + carVal));
+    const shops = window.zmBiz().shops, bizVal = window.zmBizValuation();
+    const netWorth = st.钱包 === '∞' ? '∞ 无限资产' : ('¥' + fmtMoney((+st.钱包 || 0) + houseVal + carVal + bizVal));
     const pay = window.zmPaydayInfo ? window.zmPaydayInfo() : { stipend: (st.等级 || 1) * 3000, homes: 0, total: (st.等级 || 1) * 3000 };
     const cap = window.zmSalonCapInfo ? window.zmSalonCapInfo() : { lv: st.等级 || 1, net: 0, cap: 20000, left: 20000, reached: false };
     const body = `<div class="hero"><div class="mv">${st.钱包 === '∞' ? '∞ 无限黑卡' : '¥' + fmtMoney(st.钱包)}</div><div class="ml">2077 人民币实时现金 · 总资产估值 ${netWorth}</div></div>
       <div class="gsec"><h4>📊 资产与额度概览</h4>
         <div class="note" style="margin:0 0 4px">🏠 预设房产估值：¥${fmtMoney(houseVal)}（${A.houses.length} 处）｜ 🚗 载具估值：¥${fmtMoney(carVal)}（${A.cars.length} 辆）</div>
+        <div class="note" style="margin:0 0 4px">🏪 名下商铺估值：¥${fmtMoney(bizVal)}（${shops.length} 家店 · 累计营业净利 ¥${fmtMoney(shops.reduce((sum, s) => sum + s.totalProfit, 0))}）</div>
         <div class="note" style="margin:0 0 4px">🐉 每月 1 日预计入账：¥${fmtMoney(pay.total)}（Lv${st.等级} 津贴 ¥${fmtMoney(pay.stipend || 0)} ＋ 房产租金 ¥${fmtMoney(pay.homes || 0)}）</div>
         <div class="note" style="margin:0">🎰 今日翡翠沙龙 VIP 兑付（Lv${cap.lv}）：已净赢 ¥${fmtMoney(Math.max(0, cap.net))} / ¥${fmtMoney(cap.cap)}（剩余 ¥${fmtMoney(cap.left)}）</div>
       </div>
@@ -4864,6 +5063,7 @@ PHONE_UI_JS = r"""
     else if (UI.view === 'her') herView(st);
     else if (UI.view === 'girl') girlView(st);
     else if (UI.view === 'bag') bagView(st);
+    else if (UI.view === 'biz') bizDetailView(st);
     else if (UI.view === 'house') houseView(st);
     else if (UI.view === 'more') moreView(st);
     else if (UI.view === 'twist') twistView(st);

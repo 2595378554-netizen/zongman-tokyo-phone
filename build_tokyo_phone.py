@@ -57,6 +57,13 @@ const ZM_ENGINE = (function () {
   const CARS_DEF = __CARS_DEF_JSON__;
   const MIRROR_SPOTS = __MIRROR_SPOTS_JSON__;
   const HOUSES_DEF = __HOUSES_DEF_JSON__;
+  const BIZ_TYPES = __BIZ_TYPES_JSON__;
+  const BIZ_SLOTS = __BIZ_SLOTS_JSON__;
+  const BIZ_LEVELS = __BIZ_LEVELS_JSON__;
+  const BIZ_MENUS = __BIZ_MENUS_JSON__;
+  const BIZ_STAR_TAGS = __BIZ_STAR_TAGS_JSON__;
+  const BIZ_EVENTS_POOL = __BIZ_EVENTS_POOL_JSON__;
+  const BIZ_MAX_SHOPS = __BIZ_MAX_SHOPS_JSON__;
   const ACHIEVEMENTS_DEF = __ACHIEVEMENTS_JSON__;
   const RANDOM_POOL = __RANDOM_POOL_JSON__;
   const BOUNTY_POOL = __BOUNTY_POOL_JSON__;
@@ -665,6 +672,7 @@ const ZM_ENGINE = (function () {
       背包: [],
       奇物: [],
       剧情物品: [],
+      开局商铺: null,
       自定义不动产: [],
       日程: [],
       纪念日: [],
@@ -962,6 +970,14 @@ const ZM_ENGINE = (function () {
       }
       return;
     }
+    if (key === '商铺' || key === '开店') {
+      const [name, typeId, areaId] = val.split(/[｜|]/).map(T);
+      if (name) {
+        st.开局商铺 = { name, typeId: typeId && typeId !== '待选' ? typeId : '', areaId: areaId || 'chinatown' };
+        log.push(`🏪 获得商铺契约：${name}`);
+      }
+      return;
+    }
     if (key === '日期') { setStoryDate(st, val); return; }
     if (key === '天气') { st.天气 = /^(自动|重置|默认|恢复|无|清空)$/.test(val) ? '' : val; return; }
     if (key === '大事件') {
@@ -984,7 +1000,7 @@ const ZM_ENGINE = (function () {
     if (key === '地点') { st.地点 = val; return; }
 
     if (key === '钱包' || key === '人民币' || key === '余额') {
-      if (val === '∞' || /无限/.test(val)) { st.钱包 = '∞'; return; }
+      if (val === '∞' || (!/^[+\-－＋=＝]?\s*[¥￥]?\s*\d/.test(val) && /无限/.test(val))) { st.钱包 = '∞'; return; }
       const m = val.match(/^([+\-－＋=＝]?)\s*[¥￥]?\s*([0-9,，\s]+)(.*)$/);
       if (!m || st.钱包 === '∞') return;
       const s = normSign(m[1] || op || '='), num = toNum(m[2]);
@@ -1407,6 +1423,8 @@ const ZM_ENGINE = (function () {
       if (idx <= limit) (lByFloor[idx] = lByFloor[idx] || []).push(e);
     });
     const logs = [];
+    // Actions anchored before the greeting precede all later inventory transfers.
+    (lByFloor[0] || []).forEach(e => (e.lines || []).forEach(l => applyLine(st, l, logs)));
     for (let i = 0; i < limit; i++) {
       st.刚升级 = 0;
       const m = msgs[i];
@@ -1430,7 +1448,6 @@ const ZM_ENGINE = (function () {
       }
       (lByFloor[i + 1] || []).forEach(e => (e.lines || []).forEach(l => applyLine(st, l, logs)));
     }
-    (lByFloor[0] || []).forEach(e => (e.lines || []).forEach(l => applyLine(st, l, logs)));
     st.最近 = logs.slice(-8);
     return st;
   }
@@ -1502,6 +1519,7 @@ const ZM_ENGINE = (function () {
     CALL_NAMES, MENU_ACTS_GROUPS, MENU_OUTFITS_GROUPS, MIX_PARTS, MIX_IC, MIX_DEF_TEXT,
     COMMON_PLACES, PREM_VENUES, PREM_ADDS, COUPONS_DEF, SHOP_COUPON_POOL,
     SHOP_CATALOG, SHOP_HALLS, GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
+    BIZ_TYPES, BIZ_SLOTS, BIZ_LEVELS, BIZ_MENUS, BIZ_STAR_TAGS, BIZ_EVENTS_POOL, BIZ_MAX_SHOPS, detHash,
     ACHIEVEMENTS_DEF, RANDOM_POOL, BOUNTY_POOL,
     WEATHER_POOL, WEATHER_TIER_LABEL, TWIST_POOL, TWIST_CAT_META, ACTION_FATE_DICE, BREAKING_NEWS_POOL,
     AVATAR_BASES, AVATAR_MAP,
@@ -1564,7 +1582,8 @@ HOST_JS = r"""
 突破：完成25/50/75/100里程碑突破的角色名（仅限专属突破剧情结束时写）
 撞见：撞见此次约会的熟人角色名（触发吃醋修罗场用，绝非NTR）
 物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；真正消耗/送出/丢失再写 物品-：名称）
-不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜简短说明；载具/游艇/飞船写 载具+：名称｜说明）
+商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复写钱包+营业额）
+不动产+：RP剧情中购置/获赠的房产、整条街或领地（格式：名称｜简短说明；载具/游艇/飞船写 载具+：名称｜说明）
 礼物+：盲盒或商店礼物名（或 礼物-：送出的礼物名）
 日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）
 大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明（用于记录学园祭、演唱会、行动日等未来事件）
@@ -1701,7 +1720,9 @@ HOST_JS = r"""
   }
 
   function appendLedger(v, lines) {
-    const entries = Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY].slice(-399) : [];
+    // Shop inventory and income replay from this ledger. Keep their source history after opening a shop.
+    const start = v[BIZ_KEY]?.shops?.length ? 0 : -399;
+    const entries = Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY].slice(start) : [];
     entries.push({ at: readMsgs().length, lines: lines || [], t: Date.now() });
     v[LEDGER_KEY] = entries;
   }
@@ -1766,15 +1787,17 @@ HOST_JS = r"""
     };
   }
 
-  function ledgerPush(lines, update) {
+  function ledgerPush(lines, update, syncSummary = false) {
     const saved = saveV(v => {
       if (update) update(v);
       if (lines.length) appendLedger(v, lines);
     });
-    if (saved && lines.length) { lastSig = ''; recompute(); }
+    if (saved && (lines.length || syncSummary)) { lastSig = ''; recompute(); }
     else if (saved) refreshPhone();
     return saved;
   }
+
+  __BUSINESS_HOST_JS__
 
   function getMemoEvery() {
     const raw = smsCfg().memoEvery;
@@ -2297,6 +2320,17 @@ HOST_JS = r"""
     applyCheats(full, ch); applyCheats(forPrompt, ch);
 
     let text = ZM_ENGINE.toText(forPrompt);
+    const shops = bizAPI.zmBiz().shops;
+    if (shops.length) {
+      text += '\n· 名下商铺：' + shops.map(s => {
+        const type = ZM_ENGINE.BIZ_TYPES.find(t => t.id === s.typeId);
+        const team = s.staff.length ? '｜当班:' + s.staff.join('/') : '';
+        const settled = s.settledDays[forPrompt.calendarDate] ? '｜今日已结' : '';
+        return `${s.name}[${type.shortName} Lv${s.lv}·口碑${s.reputation}${team}${settled}]`;
+      }).join('；');
+    } else if (forPrompt.开局商铺) {
+      text += `\n· 名下商铺：${forPrompt.开局商铺.name}（星汉街临街铺面，待选业态挂牌开业）`;
+    }
     const sm = phoneSyncSummary(forPrompt, msgs);
     if (sm) text += '\n' + sm;
     text = text.replace(/\{\{user\}\}/g, userName());
@@ -4287,6 +4321,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
   P.__ZM_close = close;
   P.__ZM_API = {
+    ...bizAPI,
     zmState: () => curState(),
     zmStateText: () => String(getV()['zm_status_text'] || ''),
     zmGetV: () => getV(),
@@ -4632,6 +4667,13 @@ def main():
         .replace("__CARS_DEF_JSON__", js_json(td.CARS_DEF))
         .replace("__MIRROR_SPOTS_JSON__", js_json(td.MIRROR_SPOTS))
         .replace("__HOUSES_DEF_JSON__", js_json(td.HOUSES_DEF))
+        .replace("__BIZ_TYPES_JSON__", js_json(td.BIZ_TYPES))
+        .replace("__BIZ_SLOTS_JSON__", js_json(td.BIZ_SLOTS))
+        .replace("__BIZ_LEVELS_JSON__", js_json(td.BIZ_LEVELS))
+        .replace("__BIZ_MENUS_JSON__", js_json(td.BIZ_MENUS))
+        .replace("__BIZ_STAR_TAGS_JSON__", js_json(td.BIZ_STAR_TAGS))
+        .replace("__BIZ_EVENTS_POOL_JSON__", js_json(td.BIZ_EVENTS_POOL))
+        .replace("__BIZ_MAX_SHOPS_JSON__", js_json(td.BIZ_MAX_SHOPS))
         .replace("__ACHIEVEMENTS_JSON__", js_json(td.ACHIEVEMENTS_DEF))
         .replace("__RANDOM_POOL_JSON__", js_json(td.RANDOM_POOL))
         .replace("__BOUNTY_POOL_JSON__", js_json(td.BOUNTY_POOL))
@@ -4646,8 +4688,10 @@ def main():
         .replace("__ART_REVISION_JSON__", js_json(revision.hexdigest()[:12]))
     )
     phone_html = build_phone_html()
+    with open(os.path.join(HERE, "phone_biz.js"), encoding="utf-8") as f:
+        business_host = f.read()
     host_pre = (
-        HOST_JS
+        HOST_JS.replace("__BUSINESS_HOST_JS__", business_host)
         .replace("__PHONE_HTML_JSON__", js_json(phone_html))
         .replace("__GITHUB_REPO_JSON__", js_json(GITHUB_REPO))
         .replace("__GITHUB_BRANCH_JSON__", js_json(GITHUB_BRANCH))
@@ -4700,7 +4744,7 @@ def main():
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
                 "position": 4, "role": 0, "depth": 1, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n学伴+：角色名（或 学伴-：角色名；委任或解除专属学伴时写，已在状态栏【专属学伴】名单中后勿重复写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n学伴+：角色名（或 学伴-：角色名；委任或解除专属学伴时写，已在状态栏【专属学伴】名单中后勿重复写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复写钱包+营业额）\n不动产+：RP剧情中购置/获赠的房产、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }

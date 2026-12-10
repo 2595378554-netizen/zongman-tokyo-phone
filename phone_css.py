@@ -1,5 +1,26 @@
 # -*- coding: utf-8 -*-
 PHONE_SHOP_CSS = """
+/* 星汉商馆 */
+.biz{--biz-ink:#402c20;--biz-muted:#745a45;--biz-line:#ddc39a;--biz-paper:#fffaf0;--biz-gold:#8a5111;color:var(--biz-ink);overflow-wrap:anywhere}
+html.dk .biz{--biz-ink:#f9ecd5;--biz-muted:#d0bda0;--biz-line:#71563a;--biz-paper:#282018;--biz-gold:#ffcf83}
+.biz-card,.biz-hero{margin:8px 0;padding:14px;border:1px solid var(--biz-line);border-radius:12px;background:var(--biz-paper);color:var(--biz-ink)}
+.biz-hero,.biz-gift{border-top:3px solid var(--biz-gold);background:linear-gradient(135deg,#b6862820,transparent 75%),var(--biz-paper)}
+.biz h2,.biz h3{color:var(--biz-ink);line-height:1.35;margin:3px 0 7px}.biz h2{font-size:22px}.biz h3{font-size:16px}
+.biz p,.biz small,.biz label,.biz summary{font-size:12px;line-height:1.55;color:var(--biz-muted)}.biz small,.biz label{display:block}
+.biz label,.biz .btn{margin-top:6px}.biz :is(button,select,input,summary):focus-visible{outline:2px solid var(--biz-gold);outline-offset:2px}
+.biz button:disabled{opacity:.63;cursor:default}.biz button,.biz summary{min-height:40px}.biz summary{padding:9px 0;cursor:pointer}
+.biz .biz-kicker,.biz strong{color:var(--biz-gold);font-size:12px;font-weight:750}.biz .biz-kicker{letter-spacing:.06em}
+.biz-title,.biz-person,.biz-crew{display:flex;gap:8px;align-items:center}.biz-title{justify-content:space-between}.biz-title h2{flex:1}.biz-title .btn,.biz-person .btn{width:auto;flex:none}
+.biz-person[hidden]{display:none}.biz .btn.main{background:linear-gradient(110deg,#885015,#724012);color:#fff7e5}html.dk .biz .btn.main{background:linear-gradient(110deg,#f1c77e,#dca65a);color:#312110}
+.biz .biz-crew{min-height:28px;margin:6px 0;font-size:12px;flex-wrap:wrap}.biz .av{width:32px;height:32px;font-size:14px;flex:none}
+.biz .biz-weather{margin:9px 0;padding:6px 0;border-block:1px solid var(--biz-line);font-size:13px}
+.biz-actions,.biz-choices,.biz-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.biz-actions .btn{margin:0;white-space:normal}.biz-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+.biz-tabs button,.biz-choice{border:1px solid var(--biz-line);border-radius:8px;background:var(--biz-paper);color:var(--biz-ink);padding:6px 4px;cursor:pointer}
+.biz-tabs button{font-size:12px}.biz button[aria-pressed=true]{border-color:var(--biz-gold);box-shadow:inset 0 -2px var(--biz-gold);font-weight:750}
+.biz progress{width:100%;height:6px;accent-color:var(--biz-gold)}.biz dl{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:13px}.biz dd{text-align:right;font-variant-numeric:tabular-nums}
+.biz-person,.biz-line{border-top:1px solid var(--biz-line);padding:8px 0}.biz-person>div:nth-child(2){flex:1;min-width:0}.biz-person .btn{max-width:45%;white-space:normal}
+.biz select,.biz input{width:100%;min-width:0;margin:4px 0;padding:8px;border-radius:7px;border:1px solid var(--biz-line);background:var(--biz-paper);color:var(--biz-ink)}
 /* 龙脉暗网百货 · 黑曜橱窗、玫金铭牌与分级展台 */
 .shop-front,.shop-drawer{--shop-ink:#352332;--shop-muted:#705869;--shop-paper:#fffaf8;--shop-line:#d9c3cd;color:var(--shop-ink)}
 html.dk .shop-front,html.dk .shop-drawer{--shop-ink:#fff2ed;--shop-muted:#dbc1cd;--shop-paper:#30232e;--shop-line:#745663}

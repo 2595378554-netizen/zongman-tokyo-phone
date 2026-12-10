@@ -1157,6 +1157,113 @@ HOUSES_DEF = [
 ]
 
 # 🏆 隐藏成就体系（铜 / 银 / 金 / 传说；解锁同步发放现金与经验）
+# 星汉商馆（单个铺位只允许经营一种业态）
+BIZ_MAX_SHOPS = 3
+BIZ_TYPES = [
+    dict(id=key, name=name, shortName=short, icon=icon, areas=[area], tagline=tagline,
+         desc=desc, rainBonus=rain, favTags=tags.split(), baseRep=20)
+    for key, name, short, icon, area, rain, tags, tagline, desc in [
+        ("cafe", "女仆甜品茶寮", "甜品茶寮", "🎀", "chinatown", True, "idol maid tea", "热松饼刚出炉", "栗香从临街烤炉飘到剧院侧门。"),
+        ("bar", "深夜爵士茶酒馆", "爵士酒馆", "🍸", "chinatown", True, "idol guard finance", "下一曲点给谁", "唱针落下，吧台给散场的乐手留了座。"),
+        ("salon", "星汉高定造型沙龙", "高定沙龙", "👗", "chinatown", False, "fashion idol finance", "为首演量身剪裁", "临窗裁台正好能照见霓虹下的面料色泽。"),
+        ("arcade", "秋叶原潮玩电玩屋", "潮玩电玩", "🎮", "chinatown", False, "idol fashion tech", "街机榜首等你署名", "老式摇杆和全息对战台共享一面积分墙。"),
+        ("bakery", "樱道私房烘焙屋", "樱道烘焙", "🥐", "academy", True, "maid tea finance", "赶在下课铃前出炉", "沿樱道取走纸袋，面包还带着炉温。"),
+        ("onsen", "鸣神灵脉温泉茶屋", "温泉茶屋", "♨️", "shrine", True, "tea guard fashion", "泉声里慢慢喝茶", "石阶尽头的茶屋给登山客温着陶杯。"),
+        ("port_bar", "港区海风观景酒廊", "海风酒廊", "⚓", "port", False, "guard idol finance", "把落日留给靠窗那桌", "船期表旁的露台可以看见归港的灯。"),
+        ("antique", "群玉雅集珍宝阁", "雅集珍宝", "🐉", "special_zone", False, "finance fashion tea", "掌灯共赏一件好物", "雅集凭帖入席，藏家在灯下细看器物铭款。"),
+        ("spa", "临海未来香氛疗愈馆", "香氛疗愈", "🌿", "rhodes", True, "tea tech fashion", "为海风调一瓶香", "研究所下班的人常来试闻本周的新配方。"),
+    ]
+]
+
+BIZ_SLOTS = [
+    dict(id=key, slotId=key, area=area, name=name, reqLv=lv, cost=cost, typeIds=types.split())
+    for key, area, name, lv, cost, types in [
+        ("xinghan_main", "chinatown", "星汉不夜城 · 核心临街旗舰铺", 1, 18000, "cafe bar salon arcade"),
+        ("academy_bakery", "academy", "天枢学园 · 樱道私房烘焙屋", 2, 32000, "bakery"),
+        ("shrine_onsen", "shrine", "灵山圣域 · 鸣神灵脉温泉茶屋", 2, 38000, "onsen"),
+        ("port_lounge", "port", "重樱港区 · 海风观景咖啡酒廊", 2, 35000, "port_bar"),
+        ("sz_antique", "special_zone", "天朝特区 · 群玉雅集珍宝阁", 3, 68000, "antique"),
+        ("rhodes_spa", "rhodes", "罗德岛临海 · 未来香氛疗愈馆", 3, 55000, "spa"),
+    ]
+]
+
+BIZ_LEVELS = [
+    dict(lv=lv, title=title, upCost=cost, staffCap=staff, menuCap=menu, showCap=show,
+         baseGross=gross, netCap=net, vipRoom=lv >= 3)
+    for lv, title, cost, staff, menu, show, gross, net in [
+        (1, "新锐小店", 0, 1, 1, 1, 1100, 2200),
+        (2, "人气名铺", 8000, 2, 2, 1, 1900, 3800),
+        (3, "星汉名馆", 18000, 3, 3, 2, 3100, 6000),
+        (4, "顶级沙龙", 36000, 3, 4, 2, 4600, 8500),
+        (5, "传奇招牌", 68000, 4, 4, 3, 6500, 12000),
+    ]
+]
+
+BIZ_MENUS = [
+    dict(id=f"{kind}_{lv}", typeId=kind, name=name, reqLv=lv, cost=cost,
+         grossBonus=gross, repBonus=rep, desc=desc)
+    for kind, offerings in {
+        "cafe": ["招牌手冲拉花与草莓松饼|现磨豆子配第一炉松饼。", "女仆限定蛋包饭画字秀|客人挑一句话，厨师用番茄酱写在蛋皮上。", "静冈蜜瓜与白桃圣代|切开的白桃按单装杯。", "浮空神州金桂茶宴双人席|金桂窨茶配四时茶点。"],
+        "bar": ["焙茶爵士苏打|酒保轻敲冰块为鼓手数拍。", "黑胶点唱特调|按唱片封面调一杯茶酒。", "剧院散场三重奏|三杯小样跟着曲目依次送上。", "星环首演留声席|乐手为预约席录一张现场唱片。"],
+        "salon": ["霓虹试色手账|在三盏舞台灯下比对唇色。", "星环巡演编发|为下场演出配一枚发饰。", "真丝戏服改裁|客人可带旧衣来重新打版。", "粉色妖精联名礼服|从草图到最后一道珠绣逐一试身。"],
+        "arcade": ["街机擂台挑战|日榜榜首可署名机台。", "像素手办喷涂|自选色板涂装掌心大小的模型。", "磁浮竞速联赛|在全息东京湾争夺弯道记录。", "秋叶原珍藏机巡展|老玩家带来绝版机板公开试玩。"],
+        "bakery": ["盐花黄油可颂|沿折层撒上一撮海盐。", "午休樱桃布里欧|铃响时刚好可以撕开。", "抹茶栗蓉千层|现筛抹茶盖住栗泥纹路。", "学园祭面包剧场|用一炉造型面包演一出小戏。"],
+        "onsen": ["山泉焙茶|炭火慢焙后用山泉冲泡。", "柚香足汤茶点|泡足时递来温热的柚皮饼。", "巫女手作和菓子|按神社花历给点心调色。", "鸣神月下泉席|在月照的泉边设一席晚茶。"],
+        "port_bar": ["潮汐冷萃|沿着潮线慢慢滴滤。", "重樱归港特调|柑橘气泡映着船灯。", "舰队日落拼盘|露台上的海味按当日渔获装盘。", "灯塔夜航观景席|领航员在望远镜旁讲解灯语。"],
+        "antique": ["掌灯鉴印|拓下一枚藏印与原器对照。", "群玉古瓷品鉴|转动灯座细看釉色。", "龙纹玉佩雅集|藏家轮流讲述佩玉来历。", "浮空神州珍本私展|戴上棉手套翻阅特借手稿。"],
+        "spa": ["海盐闻香笺|用试香纸记下海风的前调。", "岛屿植物调香|挑两株香草亲手研磨。", "潮声静息舱|随潮汐投影慢慢放松。", "未来花园私人香谱|与调香师封存一瓶个人配方。"],
+    }.items()
+    for (lv, cost, gross, rep), offering in zip(
+        [(1, 0, 180, 0), (2, 1500, 320, 1), (3, 3000, 480, 1), (4, 5500, 680, 2)], offerings)
+    for name, desc in [offering.split("|")]
+]
+
+BIZ_STAR_TAGS = {
+    name: tag for tag, names in {
+        "maid": "爱德 索达 布蕾德 艾莲·乔 雷姆 托尔 艾露玛 爱丽丝 喜多川海梦 一之濑明日奈 角楯花凛",
+        "idol": "耀嘉音 知更鸟 芙宁娜 爱莉希雅 南宫羽 爱芮 千夏 卡莎 娑娜 藤原千花 由比滨结衣",
+        "finance": "早濑优香 凝光 刻晴 甘雨 早坂爱 四宫辉夜 穗穗 阿格莱亚 庄方宜 生盐诺亚 调月莉音",
+        "fashion": "格温 澄闪 桃乐丝 灰姑娘 坎特蕾拉 阿狸 薇薇安 霞之丘诗羽 英梨梨 神里绫华",
+        "guard": "星见雅 伊芙琳 赞妮 约尔·福杰 卡芙卡 流萤 HK416 95式 仪玄 叶瞬光 雷电影 玛奇玛 龙卷 吹雪 阿尼斯 普丽瓦蒂 泥岩",
+        "tea": "八重神子 长离 今汐 清宵 申鹤 纳西妲 艾雅法拉 忍冬 镇海 珊瑚宫心海 阿波尼亚 菲比 芙莉莲",
+        "tech": "伊莱格 洛瑟菈 莫宁 达妮娅 阮梅 普瑞赛斯 凯尔希 桑多涅 机械神谢芙蒂",
+    }.items() for name in names.split()
+}
+
+for _character in CHARS_RAW:
+    BIZ_STAR_TAGS.setdefault(_character[0], "local")
+
+BIZ_EVENTS_POOL = [
+    dict(id=key, icon=icon, title=title, wxTiers=wx.split(), types=types.split(), kind=kind,
+         cashDelta=cash, repDelta=rep, needGuard=guard, desc=desc, rpHook=hook)
+    for key, icon, title, wx, types, kind, cash, rep, guard, desc, hook in [
+        ("flower", "🌸", "花信催客", "scenic normal", "any", "boom", 480, 2, False, "花道游人循着门前花香排起短队。", "请店长为赏花归来的第一桌挑一份招牌。"),
+        ("incognito", "🎤", "歌姬的便装预约", "any", "any", "vip", 880, 3, False, "剧院送来一张只写姓氏的包场单。", "从客人摘下帽子点单写起，让她安心享受休假。"),
+        ("blogger", "📷", "镜头里的好评", "any", "cafe bakery onsen", "boom", 400, 3, False, "探店作者想拍下第一份出品。", "让作者先问清能拍哪些工序，再把镜头交给店长。"),
+        ("heiress", "🫖", "财阀小姐的午后", "normal scenic", "any", "vip", 750, 2, False, "常客带来一位想亲自挑选伴手礼的朋友。", "给客人两种选择，听她讲准备拜访的人。"),
+        ("rain", "☔", "雨幕留客", "rain extreme", "any", "rain_stay", 360, 2, False, "整排雨伞在门边滴水，靠窗桌又续了单。", "让店长替留客添一壶热饮。"),
+        ("snow", "🧣", "末班接驳暂停", "extreme rain", "any", "rain_stay", 220, 3, False, "车站暂停发车，几桌客人留下等车。", "店长协调接驳，给等候的人留暖座。"),
+        ("candle", "🕯️", "烛光茶话会", "rain extreme aether", "any", "rain_stay", -180, 3, False, "街区短暂停电，备用灯映亮吧台。", "围着烛光猜茶香，等供电恢复。"),
+        ("eaves", "🌂", "屋檐下的纸袋", "rain extreme", "any", "rain_stay", 180, 1, False, "躲雨的邻居带着一袋刚出炉的饼。", "请邻居坐下，聊聊这一带往年的雨季。"),
+        ("permit", "📜", "门口的假收费单", "any", "any", "trouble", 200, 2, True, "店长在门口亮出执照，巡街员当场收走假单。", "让店长挡在门外核验公章，当班伙伴继续招呼熟客。"),
+        ("rival", "⚖️", "隔街冒牌招牌", "normal scenic", "any", "trouble", 300, 3, True, "商会收到店长递交的凭证，马上撤下仿冒招牌。", "从巡查员上门致谢写起，让伙伴亲手翻回营业牌。"),
+        ("masked", "🔮", "磁暴夜的蒙面藏家", "aether", "any", "curio", 680, 3, True, "藏家拿出一件会发光的奇物，请商会代为估价抵账。", "店长在屏蔽柜前验看估价单，询问奇物来历。"),
+        ("encore", "🎫", "巡演加演散场", "any", "cafe bar arcade port_bar", "boom", 720, 2, False, "拿着演出票根的客人分批走进来。", "请当班伙伴给压轴曲起一个当日限定名。"),
+        ("five_star", "⭐", "昭明商会五星表彰", "any", "any", "vip", 1000, 4, False, "质检员把盖着金印的表彰函交给店长。", "让店长和当班伙伴商量把表彰挂在哪里。"),
+        ("tailor", "🧵", "首演前的试装", "any", "salon", "vip", 640, 3, False, "巡演服装师带着色卡来订联名。", "请她在窗前展开两匹布，让店长拍板。"),
+        ("record", "🎷", "乐手的安可曲", "scenic normal", "bar port_bar", "boom", 520, 2, False, "一段即兴独奏引来了晚餐后的散客。", "乐手举杯，请老板为安可曲命名。"),
+        ("joystick", "🕹️", "旧机台复活", "any", "arcade", "curio", 420, 2, False, "收藏家送来了久违的双人机板供试展。", "让店长和当班搭档打出机台的第一个纪录。"),
+        ("school", "🔔", "放学铃后的预订", "normal scenic", "bakery cafe", "boom", 460, 2, False, "社团提前订下整排热乎的点心。", "请社长报出今日的暗号领取纸袋。"),
+        ("steam", "♨️", "山间雾茶席", "rain scenic", "onsen", "rain_stay", 500, 3, False, "雾气刚好遮住远山，茶席客人请求续座。", "让茶师选一只薄口杯，给店长试新茶。"),
+        ("harbor", "🛳️", "归港的贺单", "any", "port_bar", "vip", 820, 2, False, "船队提前寄来一份庆祝靠港的预约。", "店长接起船上的电话，给靠窗位留灯。"),
+        ("seal", "🪷", "灯下辨印", "any", "antique", "curio", 600, 3, False, "老藏家带来两张不同年款的拓片。", "一起在侧光里寻找印角缺掉的一笔。"),
+        ("botany", "🌱", "海风香样", "any", "spa", "curio", 360, 2, False, "植物组送来三支编号试香管。", "请店长和来访者各选一支写下第一印象。"),
+        ("shield", "🛡️", "磁暴屏障巡检", "aether extreme", "any", "trouble", 400, 2, True, "特勤协助店长启用屏障，店内活动照常。", "让店长在平安回执上签字，给巡检员留茶。"),
+        ("poster", "🖼️", "街区联名海报", "normal scenic", "any", "boom", -120, 4, False, "邻居分摊印刷费，为街区画了手绘地图。", "请店长在地图上画下自家的门头。"),
+        ("lantern", "🏮", "商街亮灯礼", "scenic aether", "any", "vip", 1200, 4, False, "商会包下临窗座，等今年第一排街灯亮起。", "让店长请当班伙伴一起点亮门头。"),
+    ]
+]
+
 ACHIEVEMENTS_DEF = [
     {"id": "first_sign", "name": "初登龙脉", "tier": "铜", "desc": "完成首次每日龙脉签到", "reward": 300, "xp": 15},
     {"id": "first_order", "name": "第一笔密约", "tier": "铜", "desc": "通过龙脉手机发起首次预约或呈递拜帖", "reward": 400, "xp": 15},
@@ -1174,6 +1281,10 @@ ACHIEVEMENTS_DEF = [
     {"id": "celestial_palace", "name": "云端之主", "tier": "传说", "desc": "购入「近地轨道·浮空神州私属行宫」", "reward": 12000, "xp": 60},
     {"id": "ai_curio", "name": "脑洞藏家", "tier": "传说", "desc": "通过 AI 口胡进货或 AI 盲盒获得一件专属创意道具", "reward": 3000, "xp": 60},
     {"id": "rich_100k", "name": "天朝财阀", "tier": "传说", "desc": "现金余额突破 ¥100,000（非无限黑卡状态）", "reward": 6000, "xp": 60},
+    {"id": "first_shop", "name": "星汉开业", "tier": "铜", "desc": "挂牌开业第一家商铺", "reward": 600, "xp": 15},
+    {"id": "shop_lv3", "name": "声名鹊起", "tier": "银", "desc": "装修至 Lv3，开放 VIP 私密包厢", "reward": 2000, "xp": 25},
+    {"id": "shop_empire", "name": "商界大亨", "tier": "金", "desc": "同时经营三家商铺", "reward": 5000, "xp": 40},
+    {"id": "shop_profit_50k", "name": "日进斗金", "tier": "传说", "desc": "累计营业净利达 ¥50,000", "reward": 8000, "xp": 60},
 ]
 
 # 🎲 随机邂逅匹配池
