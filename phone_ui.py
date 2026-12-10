@@ -334,34 +334,156 @@ PHONE_UI_JS = r"""
   }
 
   /* ===== 每日商店货架（优惠券 + 奇物 + 盲袋） ===== */
-  function ensureDailyShop(st) {
-    const day = E.dayKey(st.日期) || 'd0';
-    const v = extV();
-    let D = v.zm_daily_shop;
-    if (D && D.day === day && Array.isArray(D.items)) return D;
-    const pool = E.SHOP_COUPON_POOL.slice().sort(() => Math.random() - 0.5);
-    const items = pool.slice(0, 5).map(([n, p]) => {
-      if (n === '指名半价券') {
-        const known = Object.keys(st.角色).filter(k => st.角色[k].已认识);
-        return { n: `指名半价券「${known.length ? pick(known) : '早濑优香'}」`, p };
-      }
-      return { n, p };
-    });
-    if (Math.random() < 0.55) {
-      const pv = pick(E.PREM_VENUES);
-      items.unshift({ n: `高级约会券「${pv.n}」`, p: Math.round(pv.p * 0.75), prem: true });
+  const SHOP_INDEX = new Map((E?.SHOP_CATALOG || []).map((x, i) => [x.n, i]));
+  const SHOP_GRADES = { N: '日常', R: '精品', SR: '典藏', SSR: '黑金' };
+  const SHOP_RATES = [100, 100, 95, 92, 88, 85];
+  const GIFT_TAGS = { '甜点茶饮': '🍡', '香氛美妆': '💄', '珠宝奢品': '💍', '宅物潮玩': '🎮', '和风雅礼': '🏮' };
+  const shop = { hall: 'all', tag: '', query: '', detail: '', receipt: null, scroll: 0 };
+  const shopLevel = st => cheatD().maxLv ? 5 : Math.max(1, Math.min(5, st.等级 || 1));
+  const shopDay = st => E.dayKey(st.日期) || 'd0';
+
+  function sampleStock(pool, count) {
+    const rows = pool.slice();
+    for (let i = 0; i < Math.min(count, rows.length); i++) {
+      const j = i + Math.floor(Math.random() * (rows.length - i));
+      [rows[i], rows[j]] = [rows[j], rows[i]];
     }
-    const cats = Object.keys(E.ODD_LOCAL).sort(() => Math.random() - 0.5).slice(0, 2);
-    const odd = cats.map(c => {
-      const x = pick(E.ODD_LOCAL[c]);
-      const r = Math.random();
-      const k = r < 0.15 ? '稀有' : r < 0.55 ? '普通' : '小';
-      const p = k === '稀有' ? 1200 : k === '普通' ? 500 : 220;
-      return { c, k, p, n: x[0], e: x[1] };
+    return rows.slice(0, count);
+  }
+
+  function localOdds(exclude, count) {
+    const pool = Object.entries(E.ODD_LOCAL).flatMap(([c, items]) =>
+      items.map(([n, e]) => ({ n, e, c }))).filter(x => !exclude.includes(x.n));
+    return sampleStock(pool, count).map(x => {
+      const catalog = E.SHOP_CATALOG[SHOP_INDEX.get(x.n)];
+      const p = catalog?.p || pick([220, 500, 1200]);
+      return { ...x, p, k: p < 400 ? '小' : p < 900 ? '普通' : '稀有' };
     });
-    D = { day, items, bought: [], odd, oddBought: [], bag: null };
-    patchExt(vv => { vv.zm_daily_shop = D; });
-    return D;
+  }
+
+  function dailyShelf(st, previous, refresh) {
+    const old = previous || {};
+    const keep = previous && !refresh;
+    const known = Object.keys(st.角色).filter(k => st.角色[k].已认识);
+    const items = keep ? old.items : sampleStock(E.SHOP_COUPON_POOL, 5).map(([n, p]) => {
+      return { n: n === '指名半价券' ? `指名半价券「${pick(known) || '早濑优香'}」` : n, p };
+    });
+    if (!keep && Math.random() < 0.55) {
+      const pv = pick(E.PREM_VENUES);
+      items.unshift({ n: `高级约会券「${pv.n}」`, p: Math.ceil(pv.p * 0.75 / 10) * 10, prem: true });
+    }
+    const keptOdds = keep ? old.odd || [] : [];
+    const takenOdds = old.takenOdds || (old.oddBought || []).map(i => old.odd?.[i]?.n).filter(Boolean);
+    const odd = keptOdds.concat(localOdds([...keptOdds.map(x => x.n), ...(refresh ? (old.odd || []).map(x => x.n) : [])], 6 - keptOdds.length));
+    const flash = sampleStock(E.SHOP_CATALOG.filter(x => x.g === 'R' && !old.flash?.includes(x.n) &&
+      !old.flashBought?.includes(x.n) && !takenOdds.includes(x.n) &&
+      !(x.kind === '剧情物品' && st.剧情物品.includes(`${x.n}（${x.e}）`))), 2).map(x => x.n);
+    return { day: shopDay(st), items, bought: keep ? old.bought || [] : [], odd, takenOdds,
+      bag: old.bag || null, flash, flashBought: old.flashBought || [], refreshes: (old.refreshes || 0) + (refresh ? 1 : 0) };
+  }
+
+  function ensureDailyShop(st) {
+    const old = extV().zm_daily_shop;
+    if (old?.day === shopDay(st) && Array.isArray(old.flash)) return old;
+    const shelf = dailyShelf(st, old?.day === shopDay(st) && Array.isArray(old.items) ? old : null, false);
+    patchExt(v => { v.zm_daily_shop = shelf; });
+    return shelf;
+  }
+
+  function shopOffer(key, st, shelf) {
+    let source = key[0];
+    const i = Number(key.slice(1));
+    let x;
+    if (source === 'c') {
+      const cp = shelf.items[i];
+      if (!cp) return;
+      const info = cpInfo(cp.n);
+      x = { ...cp, icon: info.i, g: cp.prem ? 'SR' : 'R', tag: '特权', kind: '特权券', e: info.d };
+    } else if (source === 'o') {
+      const odd = shelf.odd[i];
+      if (!odd) return;
+      x = { ...odd, icon: '✨', g: ({ '小': 'N', '普通': 'R', '稀有': 'SR' })[odd.k], hall: 'odd', tag: odd.c, kind: '奇物' };
+    } else {
+      x = E.SHOP_CATALOG[i];
+      if (!x || !['s', 'f'].includes(source) || (source === 'f' && !shelf.flash.includes(x.n))) return;
+    }
+    // 同件精品在常驻柜台也会优先使用今天的闪购名额。
+    if ((source === 's' || source === 'o') && shelf.flash.includes(x.n) && !shelf.flashBought.includes(x.n) && !x.ai) source = 'f';
+    const lv = shopLevel(st);
+    const rate = source === 'f' ? 70 : source === 's' ? SHOP_RATES[lv] : 100;
+    const price = source === 'c' ? x.p : Math.ceil(x.p * rate / 1000) * 10;
+    const inventory = x.kind === '礼物' ? `${x.n}（${x.g}）` : x.kind === '特权券' ? x.n : `${x.n}（${x.e}）`;
+    const limitedOdd = x.hall === 'odd';
+    const sold = (source === 'c' && shelf.bought.includes(i)) || (source === 'f' && shelf.flashBought.includes(x.n)) ||
+      (limitedOdd && shelf.takenOdds.includes(x.n));
+    const owned = x.kind === '剧情物品' && st.剧情物品.includes(inventory);
+    const lock = lv < (x.lv || 1) ? `🔒 需 Lv${x.lv} 解锁` : sold ? '今日已购' : owned ? '已持有' : '';
+    return { ...x, key, source, i, price, paid: st.钱包 === '∞' ? 0 : price, inventory, lock };
+  }
+
+  function shopStockUpdate(v, offer, goesInBag) {
+    const d = { ...v.zm_daily_shop };
+    if (offer.source === 'c') d.bought = d.bought.concat(offer.i);
+    if (offer.source === 'f') d.flashBought = d.flashBought.concat(offer.n);
+    if (offer.hall === 'odd') d.takenOdds = d.takenOdds.concat(offer.n);
+    v.zm_daily_shop = d;
+    if (goesInBag && offer.kind !== '特权券') recordShopCost(v, offer.kind, offer.inventory, offer.paid);
+  }
+
+  function recordShopCost(v, kind, item, paid) {
+    // 背包用字符串存物品，同款混装时取保守估价。清空后再买就按新一批计价。
+    const inventory = window.zmState()[kind === '礼物' ? '背包' : kind];
+    const costs = v.zm_shop_costs || {};
+    const lowest = inventory.includes(item) ? Math.min(costs[item] ?? paid, paid) : paid;
+    v.zm_shop_costs = { ...costs, [item]: lowest };
+  }
+
+  function inspectPurchase(expected, day) {
+    const st = window.zmState(), d = ensureDailyShop(st);
+    const offer = shopOffer(expected.key, st, d);
+    let error = '';
+    if (day !== d.day || !offer || offer.inventory !== expected.inventory || offer.paid !== expected.paid) error = '货架或价格已更新，请重新查看';
+    else if (offer.lock) error = offer.lock;
+    else if (st.钱包 !== '∞' && st.钱包 < offer.paid) error = '余额不足';
+    if (error) {
+      const message = document.getElementById('shopMessage');
+      if (message) message.textContent = error;
+      toast(error); return null;
+    }
+    return offer;
+  }
+
+  function giftAffection(grade) { return ({ N: 3, R: 5, SR: 8, SSR: 14 })[grade] || 3; }
+  function giftGrade(item) { return item.match(/（(SSR|SR|R|N)）$/)?.[1] || item.match(/SSR|SR|R/)?.[0] || 'N'; }
+  function giftLines(n, fav) { return [`${n}：好感+${fav}（免限）`, `${n}：醋意-1`]; }
+  function wardrobeCue(item) {
+    const product = E.SHOP_CATALOG[SHOP_INDEX.get(item.split('（')[0])];
+    return product?.hall === 'wear' ? '我请她当场试穿，由她依心意决定是否换上、怎样搭配。' : '';
+  }
+
+  function buyShop(expected, day, to) {
+    const offer = inspectPurchase(expected, day);
+    if (!offer) return false;
+    const pay = offer.paid ? [`钱包：-${offer.paid}（百货·${offer.n}）`] : [];
+    const update = v => shopStockUpdate(v, offer, !to);
+    if (to) {
+      if (offer.kind !== '礼物' || !window.zmState().角色[to]?.已认识) return false;
+      const base = giftAffection(offer.g);
+      if (!giveCalendarGift(to, { cost: offer.paid, base, lines: [...pay, ...giftLines(to, base)], update })) return false;
+      shop.detail = '';
+    } else {
+      const prefix = { '礼物': '礼物', '奇物': '奇物', '剧情物品': '物品', '特权券': '优惠券' }[offer.kind];
+      if (!window.zmLedger([...pay, `${prefix}+：${offer.inventory}`], update)) { toast('保存失败，请重试'); return false; }
+      if (offer.ai) checkAchieve(window.zmState(), 'ai_curio');
+      if (shop.detail || ['奇物', '剧情物品'].includes(offer.kind)) {
+        shop.detail = offer.key;
+        shop.receipt = offer;
+      }
+    }
+    if (offer.paid) floatMoney(-offer.paid, offer.n);
+    toast(to ? `已送给${to}` : `已入背包 · ${offer.n}`);
+    render();
+    return true;
   }
 
   /* ===== 成就检查 ===== */
@@ -2216,8 +2338,8 @@ PHONE_UI_JS = r"""
           if (UI.gBag < 0 || !st.背包[UI.gBag]) return toast('请先选一件背包里的礼物');
           gName = st.背包[UI.gBag];
           item = gName;
-          fav = /SSR/.test(gName) ? 14 : /SR/.test(gName) ? 8 : /R/.test(gName) ? 5 : 3;
-          lns = [`礼物-：${gName}`, `${n}：好感+${fav}（免限）`, `${n}：醋意-1`];
+          fav = giftAffection(giftGrade(gName));
+          lns = [`礼物-：${gName}`, ...giftLines(n, fav)];
         } else {
           const txt = (document.getElementById('gTxt') && document.getElementById('gTxt').value || '').trim();
           if (!txt) return toast('请写下礼物内容');
@@ -2228,7 +2350,7 @@ PHONE_UI_JS = r"""
           lns = [`钱包：-${pr}（买礼物送给${n}）`, `${n}：好感+${fav}（免限）`, `${n}：醋意-1`];
         }
         UI.gOpen = ''; UI.gBag = -1; UI.gText = ''; UI.gSay = '';
-        const msg = `【赠送礼物】我把「${gName}」送给了${n}${say ? `，对她说：“${say}”` : ''}。`;
+        const msg = `【赠送礼物】我把「${gName}」送给了${n}${say ? `，对她说：“${say}”` : ''}。${wardrobeCue(gName)}`;
         const give = () => giveCalendarGift(n, { lines: lns, base: fav, item, cost });
         if (fill) { if (give()) window.zmSendChat(msg, false); }
         else askSheet(msg, `💝 送给 ${n}`, give);
@@ -2239,6 +2361,168 @@ PHONE_UI_JS = r"""
   }
 
   /* ==================== 6. 🎒 行囊（极简3页签：资产 / 背包 / 交易） ==================== */
+  function shopPrice(x) {
+    const original = x.p > x.paid ? `<del>¥${fmtMoney(x.p)}</del>` : '';
+    return `${original}<strong>¥${fmtMoney(x.paid)}</strong>`;
+  }
+
+  function shopCard(x) {
+    const badge = x.lock || (x.ai ? 'AI口胡' : x.source === 'f' ? '7折闪购' : x.lv > 1 ? `Lv${x.lv}` : '');
+    const attr = x.key[0] === 'c' ? `data-buycp="${x.i}"` : x.key[0] === 'o' ? `data-buyodd="${x.i}"` : `data-shopbuy="${x.key}"`;
+    return `<article class="shop-card tier-${x.g}">
+      <button type="button" class="shop-face" data-shopdetail="${x.key}" aria-label="查看${esc(x.n)}详情">
+        <span class="shop-stage"><small>${SHOP_GRADES[x.g]}</small>${badge ? `<b>${badge}</b>` : ''}<i aria-hidden="true">${x.icon}</i></span>
+        <span class="shop-name">${esc(x.n)}</span><span class="shop-tags">${esc(x.tag)} · ${x.kind === '礼物' ? '送礼' : x.kind}</span>
+      </button><div class="shop-foot"><span class="shop-price">${shopPrice(x)}</span>
+      <button type="button" class="shop-buy" ${attr} ${x.lock ? 'disabled' : ''} aria-label="${esc(x.lock || '购买' + x.n)}">${x.lock || '买下'}</button></div></article>`;
+  }
+
+  function shopDetail(st, d) {
+    if (!shop.detail) return '';
+    const x = shop.receipt || shopOffer(shop.detail, st, d);
+    if (!x) return '';
+    const receipt = !!shop.receipt;
+    const usable = ['奇物', '剧情物品'].includes(x.kind);
+    const known = Object.keys(st.角色).filter(n => st.角色[n].已认识);
+    return `<dialog id="shopDrawer" class="shop-drawer tier-${x.g}" aria-labelledby="shopTitle">
+      <div class="shop-dialog-head"><span>${esc(E.SHOP_HALLS[x.hall] || '🎫 每日特权券')}</span><button id="shopClose" aria-label="关闭详情" autofocus>×</button></div>
+      <div class="shop-stage"><small>${SHOP_GRADES[x.g]}</small><i aria-hidden="true">${x.icon}</i></div>
+      <h3 id="shopTitle">${esc(x.n)}</h3><p>${esc(x.e)}</p>
+      <div class="shop-meta">入包分类 · ${x.kind}　${x.lv > 1 ? '权限 Lv' + x.lv : x.tag}　${x.hall === 'odd' || x.source === 'f' ? '每日限购 1 件' : ''}</div>
+      <div class="shop-total"><span>${receipt ? '实付' : '到手价'}</span><span class="shop-price">${shopPrice(x)}</span></div>
+      <p id="shopMessage" role="status"></p>
+      ${receipt ? `<p role="status">✓ 已入背包${usable ? ' · 可立即使用' : ''}</p>${usable ? '<button class="btn main" id="shopUse">立即使用</button>' : ''}`
+        : `<button class="btn main" id="shopCheckout" ${x.lock ? 'disabled' : ''}>${x.lock || '🛒 买下进背包'}</button>
+          ${x.kind === '礼物' && !x.lock ? `<label for="shopRecipient">已结识的收礼人</label><select id="shopRecipient"><option value="">${known.length ? '选择角色' : '尚未结识角色'}</option>${calendarOptions(known)}</select>
+            <button class="btn sub" id="shopSend" disabled>💌 买下并立刻送给她</button>` : ''}`}
+    </dialog>`;
+  }
+
+  function shopPane(st, apiLabel) {
+    const d = ensureDailyShop(st), hall = shop.hall, q = shop.query.trim().toLowerCase();
+    const lv = shopLevel(st), flashLeft = d.flash.filter(n => !shopOffer('f' + SHOP_INDEX.get(n), st, d)?.lock).length;
+    const holiday = E.calendarHolidays(st.calendarDate)[0], weather = E.getWeather(st.calendarDate, st.天气, st.时刻);
+    const season = holiday ? holiday + ' · 假日特供' : /雨/.test(weather?.name) ? '雨幕东京 · 雨夜特卖' :
+      /-0[34]-/.test(st.calendarDate) ? '樱花季 · 春日选品' : /夜|晚/.test(st.时刻) || Number(st.时刻?.match(/(\d{1,2}):/)?.[1]) >= 18 ? '龙脉夜场 · 灯下好物' : '东京漫游 · 今日选品';
+    const pills = Object.entries({ all: '🔥 今日精选', ...E.SHOP_HALLS }).map(([key, label]) =>
+      `<button class="shop-pill" data-shophall="${key}" aria-pressed="${key === hall}">${label}</button>`).join('');
+    const sub = hall === 'gift' ? `<div class="shop-strip shop-sub">${['', ...Object.keys(GIFT_TAGS)].map(t =>
+      `<button class="shop-pill" data-shoptag="${t}" aria-pressed="${t === shop.tag}">${t ? GIFT_TAGS[t] + ' ' + t : '全部'}</button>`).join('')}</div>` : '';
+    const sections = [];
+    function section(title, keys, button) {
+      const cards = keys.map(key => shopOffer(key, st, d)).filter(x => x && (!q ||
+        [x.n, x.e, x.tag, x.kind, x.kind === '礼物' ? '送礼' : '', E.SHOP_HALLS[x.hall], SHOP_GRADES[x.g], x.ai ? 'AI口胡' : ''].join(' ').toLowerCase().includes(q)));
+      if (cards.length || (button && !q)) sections.push(`<section><h3 class="shop-section">${title}${button || `<small>${cards.length} 件</small>`}</h3><div class="shop-grid">${cards.map(shopCard).join('')}</div></section>`);
+    }
+    if (hall === 'all') {
+      section('今日闪购', d.flash.map(n => 'f' + SHOP_INDEX.get(n)));
+      section('每日特权券', d.items.map((_, i) => 'c' + i));
+    }
+    if (hall === 'all' || hall === 'odd') {
+      section('今日奇物', d.odd.map((_, i) => 'o' + i), `<button class="shop-pill" id="aiGenOdd" ${UI.aiBusy ? 'disabled' : ''}>${UI.aiBusy === 'odd' ? '进货中…' : '✨ AI 脑洞进货'}</button>`);
+    }
+    if (hall !== 'all' || q) {
+      const keys = E.SHOP_CATALOG.flatMap((x, i) => (hall === 'all' || hall === x.hall) && (hall !== 'gift' || !shop.tag || shop.tag === x.tag) ? ['s' + i] : []);
+      section(hall === 'all' ? '常驻百货' : hall === 'odd' ? '常驻奇物' : E.SHOP_HALLS[hall], keys);
+    }
+    if (hall === 'all' && (!q || '神秘盲袋 AI 拆袋 奇物'.toLowerCase().includes(q))) {
+      const b = d.bag;
+      sections.push(`<section class="shop-bag"><h3>🎒 神秘盲袋 <small>¥600 · 每日一袋</small></h3>
+        ${b ? `<b>今天已拆过 · ${esc(b.n)}</b><p>${esc(b.e)}${b.ai ? ' · AI口胡' : ''}</p>` :
+        `<div class="ops"><button class="btn main" id="buyBag" ${UI.aiBusy ? 'disabled' : ''}>⚡ 本地秒拆</button>
+        <button class="btn sub" id="buyBagAI" ${UI.aiBusy ? 'disabled' : ''}>${UI.aiBusy === 'bag' ? '拆袋中…' : '✨ AI 拆袋'}</button></div>`}</section>`);
+    }
+    return `<div class="shop-front"><header class="shop-hero"><div class="shop-edition"><span>${esc(season)}</span><button id="goAiSetS" title="${esc(apiLabel)}">⚙️ AI 接口</button></div>
+      <h2>龙脉暗网百货 <small>2.0</small></h2><div class="shop-stats"><span>钱包 <b>${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}</b></span><span>会员 <b>Lv${lv} · ${lv === 1 ? '原价' : SHOP_RATES[lv] / 10 + '折'}</b></span><span>闪购 <b>余 ${flashLeft} 件</b></span></div></header>
+      <input id="shopSearch" type="search" aria-label="搜索商品" placeholder="搜索商品名、标签或风味" value="${esc(shop.query)}">
+      <nav id="shopHalls" class="shop-strip" aria-label="导购专柜">${pills}</nav>${sub}
+      ${hall === 'all' && !q ? `<button id="shopRefresh" class="shop-refresh" ${d.refreshes >= 2 || UI.aiBusy ? 'disabled' : ''}>🔄 换一批货架（¥150 · 今日余 ${2 - d.refreshes}/2 次）</button>` : ''}
+      ${sections.join('') || '<div class="empty" role="status">没有匹配的商品</div>'}${shopDetail(st, d)}</div>`;
+  }
+
+  function useShopItem(kind, item) {
+    if (kind === '剧情物品') return askSheet(`【使用物品】我拿出随身收着的「${item}」并在当下情境中使用或展示。`, '📦 使用物品');
+    const r = Math.random();
+    const fate = r < 0.12 ? '💥 小意外（效果略微走偏，制造出让人脸红心跳的小插曲）' : r < 0.4 ? '✨ 命运大成功（效果翻倍，极大拉近气氛与好感！）' : '✅ 正常生效';
+    askSheet(`【使用奇物】我拿出了「${item}」。\n🎲 命运判定：${fate}\n（请按道具说明与命运判定写出自然有趣的互动场面）`, '✨ 使用奇物');
+  }
+
+  function bindShop(st) {
+    const el = id => document.getElementById(id);
+    const bind = (attr, handler) => $v.querySelectorAll('[data-' + attr + ']').forEach(b => b.onclick = () => handler(b.dataset[attr]));
+    const search = el('shopSearch');
+    if (!search) return;
+    const d = ensureDailyShop(st), day = d.day;
+    const strip = el('shopHalls');
+    strip.scrollLeft = shop.scroll;
+    strip.onscroll = () => { shop.scroll = strip.scrollLeft; };
+    const filter = () => {
+      if (shop.query === search.value) return;
+      const cursor = search.selectionStart;
+      shop.query = search.value;
+      render();
+      const next = el('shopSearch');
+      next.focus();
+      if (cursor != null) next.setSelectionRange(cursor, cursor);
+    };
+    search.oninput = e => { if (!e.isComposing) filter(); };
+    search.oncompositionend = filter;
+    bind('shophall', key => { shop.hall = key; shop.tag = ''; render(); });
+    bind('shoptag', tag => { shop.tag = tag; render(); });
+    bind('shopdetail', key => { shop.receipt = null; shop.detail = key; render(); });
+    function buy(key) {
+      const x = shopOffer(key, st, d);
+      if (x) buyShop(x, day);
+    }
+    bind('shopbuy', buy);
+    bind('buycp', i => buy('c' + i));
+    bind('buyodd', i => buy('o' + i));
+    const refresh = el('shopRefresh');
+    if (refresh) refresh.onclick = () => {
+      const live = window.zmState(), current = ensureDailyShop(live);
+      if (current.day !== day || current.refreshes >= 2 || UI.aiBusy) return;
+      const paid = live.钱包 === '∞' ? 0 : 150;
+      if (live.钱包 !== '∞' && live.钱包 < paid) return toast('余额不足 ¥150');
+      const next = dailyShelf(live, current, true);
+      if (!window.zmLedger(paid ? ['钱包：-150（百货换架）'] : [], v => { v.zm_daily_shop = next; })) return toast('保存失败，请重试');
+      if (paid) floatMoney(-paid, '换一批货架');
+      render();
+    };
+    const drawer = el('shopDrawer');
+    if (!drawer) return;
+    const close = () => {
+      const key = shop.detail;
+      shop.detail = ''; shop.receipt = null; render();
+      $v.querySelector?.(`[data-shopdetail="${key}"]`)?.focus();
+    };
+    drawer.showModal?.();
+    drawer.oncancel = e => { e.preventDefault(); close(); };
+    drawer.onclick = e => {
+      if (e.target !== drawer) return;
+      const box = drawer.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) close();
+    };
+    el('shopClose').onclick = close;
+    const x = shop.receipt || shopOffer(shop.detail, st, d);
+    if (el('shopCheckout')) el('shopCheckout').onclick = () => buyShop(x, day);
+    const use = el('shopUse');
+    if (use) use.onclick = () => {
+      close();
+      if (window.zmState()[x.kind].includes(x.inventory)) useShopItem(x.kind, x.inventory);
+      else toast('物品已不在背包');
+    };
+    const select = el('shopRecipient'), send = el('shopSend');
+    if (select && send) {
+      select.onchange = () => { send.disabled = !select.value; };
+      send.onclick = () => {
+        const n = select.value;
+        if (!n || !st.角色[n]?.已认识) return;
+        close();
+        askSheet(`【赠送礼物】我买下「${x.inventory}」送给了${n}。${wardrobeCue(x.inventory)}`, '💌 送给 ' + n, () => buyShop(x, day, n));
+      };
+    }
+  }
+
   function bagView(st) {
     const A = assetD(), v = extV();
     const aucs = Array.isArray(v.zm_auc) ? v.zm_auc : [];
@@ -2382,7 +2666,7 @@ PHONE_UI_JS = r"""
     /* ----- TAB 3: 🛍 交易（🛒 每日商店 / 🎁 心动盲盒 / 🕶️ 地下寄售） ----- */
     } else {
       const ttabs = [
-        ['shop', '🛒 每日商店'],
+        ['shop', '🛍 暗网百货'],
         ['gacha', '🎁 心动盲盒'],
         ['auc', `🕶️ 地下寄售${aucs.length ? ` (${aucs.length})` : ''}`]
       ];
@@ -2395,65 +2679,47 @@ PHONE_UI_JS = r"""
         const free = freeExt + freeCpList.length;
         const nN = giftItems.filter(g => /（N）/.test(g)).length, nR = giftItems.filter(g => /（R）/.test(g)).length;
         const busyG = UI.aiBusy === 'gacha', busyM = UI.aiBusy === 'mix';
-        pane = `<div class="item gbx"><div class="nm2">🎰 心动盲盒<small>单抽 ¥200 ｜ 十连 ¥1,800</small></div>
+        pane = `<div class="item gbx shop-gacha"><div class="shop-gacha-head"><span aria-hidden="true">🎁</span><div><h3>心动盲盒</h3><small>单抽 ¥200 · 十连 ¥1,800</small></div><b>免费抽 ×${free}</b></div>
             <div class="chips" style="margin:6px 0 4px;align-items:center">
               <button class="chip ${!UI.gachaAI ? 'on' : ''}" data-gai="0">⚡ 本地秒抽</button>
               <button class="chip ${UI.gachaAI ? 'on' : ''}" data-gai="1">✨ AI 口胡出货</button>
               <button class="linkbtn" id="goAiSetG" style="margin-left:auto;font-size:11px">⚙️ ${esc(apiLabel)}</button>
             </div>
-            <div class="pity">已抽 ${pity}/50 必出SSR${free ? ` ｜ 免费抽×${free}` : ''} · ${UI.gachaAI ? '✨ AI将结合当前东京剧情现编脑洞礼物（失败自动回退本地）' : '抽到的礼物自动存入「🎒 背包 → 物品」'}</div>
+            <label class="pity" for="shopPity">保底进度 ${pity}/50 · 必出 SSR</label><progress id="shopPity" class="shop-progress" max="50" value="${pity}"></progress>
             <div class="ops" style="margin-top:8px"><button class="btn main" id="g1" ${busyG ? 'disabled' : ''}>${busyG ? '✨ AI 捏造中…' : '单抽 ¥200'}</button><button class="btn main" id="g10" ${busyG ? 'disabled' : ''}>${busyG ? '⏳ 请稍候…' : '十连 ¥1,800'}</button>${free > 0 ? `<button class="btn sub" id="gfree" ${busyG ? 'disabled' : ''}>免费抽(${free})</button>` : ''}</div>
             <div class="gacha" id="gres">${UI.gres}</div>
             ${UI.gres ? `<div style="margin-top:6px;text-align:right"><button class="linkbtn" id="goGiftBag">🎒 去背包查看并送人 ›</button></div>` : ''}</div>
-          <div class="item gbx"><div class="nm2">🔮 礼物合成<small>3件同级 → 进阶翻牌（22%大成功跳级！${UI.gachaAI ? ' · ✨AI融合炼成' : ''}）</small></div>
+          <div class="item gbx shop-bench"><div class="nm2">🔮 炼成工作台<small>3件同级 → 进阶翻牌（22%大成功跳级！${UI.gachaAI ? ' · ✨AI融合炼成' : ''}）</small></div>
             <div class="ops"><button class="btn main sm" id="mixN" ${nN >= 3 && !busyM ? '' : 'disabled'}>${busyM ? '✨ AI 炼成中…' : `N×3 合成（有${nN}件）`}</button><button class="btn main sm" id="mixR" ${nR >= 3 && !busyM ? '' : 'disabled'}>${busyM ? '⏳ 请稍候…' : `R×3 合成（有${nR}件）`}</button></div>
             <div class="gacha">${UI.mres}</div></div>`;
       } else if (UI.tradeTab === 'auc') {
-        pane = `<div class="note" style="margin:0 0 8px">🕶️ <b>东京地下二手秘密拍卖</b>：每件拍品最多抬价 <b>3 轮</b>（第 2 轮起可能遇冷停拍，第 3 轮冲高有流拍折价风险），高稀有藏品与剧情战利品最易拍出溢价！</div>`
+        pane = `<div class="shop-auction-head"><h3>🕶️ 地下寄售</h3><p>最多竞价 3 轮。第 2 轮可能停拍，第 3 轮可能流拍折价。</p></div>`
           + (aucs.length ? aucs.map((it, idx) => {
             const bumps = Number(it.bumps) || 0, maxB = Number(it.maxBumps) || 3, closed = !!it.closed || bumps >= maxB;
             const statusTxt = closed ? '已锁价 · 待结拍收款' : `已抬价 ${bumps}/${maxB} 轮${bumps === 2 ? '（下轮高风险冲高）' : ''}`;
-            return `<div class="item auc-war"><div class="nm2"><span>🕶️</span>${esc(it.name)}<b style="margin-left:auto;color:#d97706">¥${fmtMoney(it.bid)}</b></div>
+            return `<div class="item auc-war shop-auction"><div class="nm2"><span>🕶️</span>${esc(it.name)}<b style="margin-left:auto;color:#d97706">¥${fmtMoney(it.bid)}</b></div>
             <div class="note" style="margin:-2px 0 6px"><span class="live-dot"></span>${statusTxt} · 估价 ¥${fmtMoney(it.base)}</div>
+            <progress class="shop-progress" aria-label="竞拍热度" value="${bumps}" max="${maxB}"></progress>
+            ${bumps === 2 && !closed ? '<div class="shop-risk">⚠ 第 3 轮高危 · 流拍将折价回收</div>' : ''}
             <div class="lr-auc-log">${(it.logs || []).map(l => `<div><b>${esc(l.who)}</b>：${esc(l.msg)}</div>`).join('')}</div>
             <div class="ops"><button class="btn sub sm" data-aucbump="${idx}" ${closed ? 'disabled' : ''}>${closed ? '🔒 竞价结束' : `⚡ 抬价竞拍 (${bumps}/${maxB})`}</button><button class="btn main sm" data-aucclaim="${idx}">💰 结拍收款 ¥${fmtMoney(it.bid)}</button></div></div>`;
           }).join('') : '<div class="empty">暂无寄售物品。去「🎒 背包 → 物品」对任意藏品点「🕶️ 卖」即可上架！</div>');
       } else {
-        const D = ensureDailyShop(st);
-        const busyO = UI.aiBusy === 'odd', busyB = UI.aiBusy === 'bag';
-        const cpCards = D.items.map((x, i) => {
-          const ci = cpInfo(x.n), sold = (D.bought || []).includes(i);
-          return `<div class="item ${x.prem ? 'prem' : ''}"><div class="nm2"><span style="font-size:19px">${ci.i}</span>${esc(x.n)}<b style="margin-left:auto;color:#ff5f8f">¥${fmtMoney(x.p)}</b></div>
-            <div class="note" style="margin:-4px 0 8px">${esc(ci.d)}</div>
-            <div class="ops"><button class="btn ${sold ? 'sub' : 'main'}" data-buycp="${i}" ${sold ? 'disabled' : ''}>${sold ? '已买下' : '买下进背包'}</button></div></div>`;
-        }).join('');
-        const oddCards = (D.odd || []).map((x, i) => {
-          const sold = (D.oddBought || []).includes(i);
-          return `<div class="item"><div class="nm2"><span style="font-size:19px">✨</span>${esc(x.n)}${x.ai ? '<span class="tag" style="margin-left:4px">AI口胡</span>' : ''}<small class="mu">${esc(x.c)}·${esc(x.k)}</small><b style="margin-left:auto;color:#ff5f8f">¥${fmtMoney(x.p)}</b></div>
-            <div class="note" style="margin:-4px 0 8px">${esc(x.e)}</div>
-            <div class="ops"><button class="btn ${sold ? 'sub' : 'main'}" data-buyodd="${i}" ${sold ? 'disabled' : ''}>${sold ? '已买下' : '买下进物品'}</button></div></div>`;
-        }).join('');
-        const B = D.bag;
-        const bagCard = `<div class="item"><div class="nm2"><span style="font-size:19px">🎒</span>神秘盲袋${B && B.ai ? '<span class="tag" style="margin-left:4px">AI口胡</span>' : ''}<b style="margin-left:auto;color:#ff5f8f">¥600</b></div>
-          <div class="note" style="margin:-4px 0 8px">每日限拆1次，开出的趣味/脑洞奇物自动进入「🎒 背包 → 物品」！可选本地秒拆或让 AI 现编。</div>
-          ${B ? `<div class="gacha"><div class="gcard flip"><div class="gin"><div class="gf">?</div><div class="gb ${B.k === '稀有' ? 'SSR' : B.k === '普通' ? 'R' : 'N'}"><span>${esc(B.k)}<small>${esc(B.n)}</small></span></div></div></div></div><div class="note">✨ ${esc(B.n)}：${esc(B.e)}（估价 ¥${fmtMoney(B.val)}）</div>` : ''}
-          <div class="ops">${B
-            ? '<button class="btn sub" disabled>今天已拆过</button>'
-            : `<button class="btn main" id="buyBag" ${busyB ? 'disabled' : ''}>⚡ ¥600 秒拆</button><button class="btn sub" id="buyBagAI" ${busyB ? 'disabled' : ''}>${busyB ? '✨ AI 现编中…' : '✨ ¥600 AI 拆袋'}</button>`}</div></div>`;
-        pane = `<div class="note" style="margin:0 0 8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>每天刷新特权券与趣味奇物；奇物与盲袋支持 AI 口胡现编。</span><button class="linkbtn" id="goAiSetS" style="margin-left:auto;font-size:11px">⚙️ ${esc(apiLabel)}</button></div>
-          ${cpCards}
-          <div class="vgh" style="display:flex;align-items:center;justify-content:space-between"><span>✨ 今日奇物（使用时摇命运判定）</span><button class="btn main sm" id="aiGenOdd" ${busyO ? 'disabled' : ''}>${busyO ? '✨ AI 进货中…' : '✨ AI 脑洞进货'}</button></div>
-          ${oddCards}${bagCard}`;
+        pane = shopPane(st, apiLabel);
       }
       main = `<div class="fbar">${ttabs.map(([k, l]) => `<button class="fchip ${(UI.tradeTab || 'shop') === k ? 'on' : ''}" data-ttab="${k}">${l}</button>`).join('')}</div>${pane}`;
     }
 
     page('🎒 龙脉行囊', `余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, `<div class="seg">${SEG.map(([k, l, n]) => `<button data-seg="${k}" class="${UI.bagSeg === k ? 'on' : ''}">${l}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>${main}`);
 
-    $v.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { UI.bagSeg = b.dataset.seg; UI.gsK = -1; render(); });
+    $v.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {
+      UI.bagSeg = b.dataset.seg; UI.gsK = -1;
+      if (UI.bagSeg === 'trade') Object.assign(shop, { hall: 'all', tag: '', query: '', detail: '', receipt: null, scroll: 0 });
+      render();
+    });
     $v.querySelectorAll('[data-bsub]').forEach(b => b.onclick = () => { UI.bagSub = b.dataset.bsub; UI.gsK = -1; render(); });
     $v.querySelectorAll('[data-itf]').forEach(b => b.onclick = () => { UI.itemFilt = b.dataset.itf; UI.gsK = -1; render(); });
-    $v.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { UI.tradeTab = b.dataset.ttab; render(); });
+    $v.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { UI.tradeTab = b.dataset.ttab; shop.detail = ''; shop.receipt = null; render(); });
     $v.querySelectorAll('[data-gai]').forEach(b => b.onclick = () => { UI.gachaAI = b.dataset.gai === '1'; render(); });
     $v.querySelectorAll('[data-gogacha]').forEach(b => b.onclick = () => { UI.bagSeg = 'trade'; UI.tradeTab = 'gacha'; render(); });
     const goAiS = document.getElementById('goAiSetS'); if (goAiS) goAiS.onclick = () => { UI.setBack = 'bag'; UI.view = 'smsset'; render(); };
@@ -2498,31 +2764,26 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-openhouse]').forEach(b => b.onclick = () => { UI.houseId = b.dataset.openhouse; UI.view = 'house'; render(); });
 
     // 商店绑定
-    $v.querySelectorAll('[data-buycp]').forEach(b => b.onclick = () => {
-      const D = ensureDailyShop(st), i = +b.dataset.buycp, x = D.items[i]; if (!x) return;
-      if (st.钱包 !== '∞' && (+st.钱包 || 0) < x.p) return toast('⚠️ 余额不足');
-      patchExt(vv => { if (vv.zm_daily_shop) vv.zm_daily_shop.bought = (vv.zm_daily_shop.bought || []).concat([i]); });
-      window.zmLedger([`钱包：-${x.p}（商店购入${x.n}）`, `优惠券+：${x.n}`]);
-      toast(`🛍 已购入「${x.n}」，放入背包→特权券`); render();
-    });
-    $v.querySelectorAll('[data-buyodd]').forEach(b => b.onclick = () => {
-      const D = ensureDailyShop(st), i = +b.dataset.buyodd, x = D.odd[i]; if (!x) return;
-      if (st.钱包 !== '∞' && (+st.钱包 || 0) < x.p) return toast('⚠️ 余额不足');
-      patchExt(vv => { if (vv.zm_daily_shop) vv.zm_daily_shop.oddBought = (vv.zm_daily_shop.oddBought || []).concat([i]); });
-      window.zmLedger([`钱包：-${x.p}（今日奇物：${x.n}）`, `奇物+：${x.n}（${x.e}）`]);
-      if (x.ai) checkAchieve(st, 'ai_curio');
-      toast(`✨ 已购入「${x.n}」，放入背包→物品`); render();
-    });
+    bindShop(st);
     const aiOddBtn = document.getElementById('aiGenOdd');
     if (aiOddBtn) aiOddBtn.onclick = async () => {
       if (UI.aiBusy) return;
       if (typeof window.zmAiGenOdds !== 'function') return toast('⚠️ 当前环境不支持 AI 进货');
+      const day = shopDay(st), chat = window.zmChatId();
       UI.aiBusy = 'odd'; render();
-      const r = await window.zmAiGenOdds();
-      UI.aiBusy = '';
+      let r;
+      try { r = await window.zmAiGenOdds(); }
+      catch (err) { r = { err: err.message }; }
+      finally { UI.aiBusy = ''; }
+      if (chat !== window.zmChatId() || day !== shopDay(window.zmState())) { render(); return; }
       if (r && r.ok && Array.isArray(r.items) && r.items.length) {
-        ensureDailyShop(st);
-        patchExt(vv => { if (vv.zm_daily_shop) { vv.zm_daily_shop.odd = r.items; vv.zm_daily_shop.oddBought = []; } });
+        patchExt(v => {
+          const d = v.zm_daily_shop;
+          if (d?.day !== day) return;
+          const odd = [...new Map(r.items.map(x => [x.n, x])).values()].slice(0, 6);
+          odd.push(...localOdds(odd.map(x => x.n), 6 - odd.length));
+          v.zm_daily_shop = { ...d, odd };
+        });
         showStamp('✨ AI 奇物上架', true);
         toast(`✨ AI 已现编 ${r.items.length} 件脑洞奇物上架！`);
       } else {
@@ -2532,13 +2793,17 @@ PHONE_UI_JS = r"""
     };
     const openMysteryBag = async (useAI) => {
       if (UI.aiBusy) return;
-      if (st.钱包 !== '∞' && (+st.钱包 || 0) < 600) return toast('⚠️ 余额不足 ¥600');
+      const day = shopDay(st), chat = window.zmChatId();
+      if (day !== shopDay(window.zmState()) || ensureDailyShop(window.zmState()).bag) return;
+      if (window.zmState().钱包 !== '∞' && window.zmState().钱包 < 600) return toast('⚠️ 余额不足 ¥600');
       const r = Math.random(), k = r < 0.14 ? '稀有' : r < 0.5 ? '普通' : '整活';
       let item = null, usedAI = false;
       if (useAI && typeof window.zmAiGenBag === 'function') {
         UI.aiBusy = 'bag'; render();
-        const ar = await window.zmAiGenBag(k);
-        UI.aiBusy = '';
+        let ar;
+        try { ar = await window.zmAiGenBag(k); }
+        catch (err) { ar = { err: err.message }; }
+        finally { UI.aiBusy = ''; }
         if (ar && ar.ok && ar.item) { item = ar.item; usedAI = true; }
         else toast(`⚠️ AI 拆袋失败（${(ar && ar.err) || '未知错误'}），自动回退本地池`);
       }
@@ -2547,9 +2812,17 @@ PHONE_UI_JS = r"""
         const val = k === '稀有' ? rnd(1800, 3600) : k === '普通' ? rnd(400, 800) : rnd(120, 300);
         item = { k, n: it[0], e: it[1], val, ai: false };
       }
-      ensureDailyShop(st);
-      patchExt(vv => { if (vv.zm_daily_shop) vv.zm_daily_shop.bag = item; });
-      window.zmLedger([`钱包：-600（${usedAI ? 'AI脑洞' : ''}拆开神秘盲袋）`, `奇物+：${item.n}（${item.e}）`]);
+      if (chat !== window.zmChatId()) return;
+      const live = window.zmState(), current = ensureDailyShop(live);
+      if (current.day !== day || current.bag || (live.钱包 !== '∞' && live.钱包 < 600)) { render(); return toast('盲袋状态或余额已更新'); }
+      const paid = live.钱包 === '∞' ? 0 : 600;
+      const inventory = `${item.n}（${item.e}）`;
+      const lines = paid ? ['钱包：-600（神秘盲袋）'] : [];
+      if (!window.zmLedger([...lines, '奇物+：' + inventory], v => {
+        v.zm_daily_shop = { ...current, bag: item };
+        recordShopCost(v, '奇物', inventory, paid);
+      })) return toast('保存失败，请重试');
+      if (paid) floatMoney(-paid, '神秘盲袋');
       if (usedAI) checkAchieve(st, 'ai_curio');
       if (k === '稀有') showStamp('✨ 稀有奇物 · JACKPOT', true);
       toast(`🎒 ${usedAI ? 'AI现编' : ''}拆出[${k}] ${item.n}，已放入背包→物品！`);
@@ -2637,25 +2910,39 @@ PHONE_UI_JS = r"""
     const gsc = document.getElementById('gsCan'); if (gsc) gsc.onclick = () => { UI.gsK = -1; render(); };
     const gso = document.getElementById('gsOk'); if (gso) gso.onclick = () => {
       const g = giftItems[UI.gsK], n = UI.gsTo; if (!g || !n) return;
-      const fav = /SSR/.test(g) ? 14 : /SR/.test(g) ? 8 : /R/.test(g) ? 5 : 3;
+      const fav = giftAffection(giftGrade(g));
       UI.gsK = -1; UI.gsTo = '';
-      askSheet(`【赠送礼物】我把「${g}」送给了${n}。`, `💝 送给 ${n}`, () => giveCalendarGift(n, {
+      askSheet(`【赠送礼物】我把「${g}」送给了${n}。${wardrobeCue(g)}`, `💝 送给 ${n}`, () => giveCalendarGift(n, {
         item: g, base: fav, lines: [`礼物-：${g}`, `${n}：好感+${fav}（免限）`]
       }));
     };
 
-    const listAuc = (name, base) => {
-      const mul = 0.95 + Math.random() * 0.40, bid = Math.max(20, Math.round(base * mul / 10) * 10);
-      const item = {
-        id: 'a' + Date.now(), name, base, bid, bumps: 0, maxBumps: 3, closed: false,
-        logs: [{ who: '东京暗网买手', msg: `起拍落槌试探价 ¥${fmtMoney(bid)}！` }]
-      };
-      patchExt(vv => { vv.zm_auc = (Array.isArray(vv.zm_auc) ? vv.zm_auc : []).concat([item]); });
+    const listAuc = (item, kind, fallback) => {
+      const live = window.zmState(), v = extV();
+      if (!live[kind].includes(item)) return;
+      const name = item.split('（')[0], product = E.SHOP_CATALOG[SHOP_INDEX.get(name)];
+      const paid = v.zm_shop_costs?.[item];
+      const estimate = product?.p ?? paid;
+      const base = kind !== '背包' && estimate != null
+        ? Math.floor(Math.min(estimate, paid ?? estimate) * 0.55 / 10) * 10 : fallback;
+      // 黑卡免费购入的商品没有现金回收额。其余商店货封顶在实付的九成。
+      const maxBid = paid != null ? Math.floor(paid * 0.9 / 10) * 10 : null;
+      const bid = Math.min(maxBid ?? Infinity, Math.max(20, Math.round(base * (0.95 + Math.random() * 0.40) / 10) * 10));
+      const listing = { id: 'a' + Date.now(), name, base: Math.min(base, maxBid ?? Infinity), bid, maxBid,
+        bumps: 0, maxBumps: 3, closed: false, logs: [{ who: '东京暗网买手', msg: `起拍落槌试探价 ¥${fmtMoney(bid)}！` }] };
+      const prefix = { '背包': '礼物', '奇物': '奇物', '剧情物品': '物品' }[kind];
+      const saved = window.zmLedger([`${prefix}-：${item}`], vv => {
+        vv.zm_auc = (vv.zm_auc || []).concat(listing);
+        if (paid != null && live[kind].indexOf(item) === live[kind].lastIndexOf(item)) {
+          vv.zm_shop_costs = { ...vv.zm_shop_costs };
+          delete vv.zm_shop_costs[item];
+        }
+      });
+      if (!saved) return toast('寄售保存失败');
       UI.bagSeg = 'trade'; UI.tradeTab = 'auc'; toast(`🕶️ 「${name}」已匿名上架地下寄售！`); render();
     };
     $v.querySelectorAll('[data-userp]').forEach(b => b.onclick = () => {
-      const it = rpItems[+b.dataset.userp]; if (!it) return;
-      askSheet(`【使用物品】我拿出随身收着的「${it}」并在当下情境中使用或展示。`, '📦 使用物品');
+      const it = rpItems[+b.dataset.userp]; if (it) useShopItem('剧情物品', it);
     });
     $v.querySelectorAll('[data-delrp]').forEach(b => b.onclick = () => {
       const it = rpItems[+b.dataset.delrp]; if (!it) return;
@@ -2665,26 +2952,18 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-aucrp]').forEach(b => b.onclick = () => {
       const it = rpItems[+b.dataset.aucrp]; if (!it) return;
       const vm = it.match(/[¥￥]\s*([0-9,，]+)/);
-      const base = vm ? Math.min(20000, Math.max(50, parseInt(vm[1].replace(/[,，]/g, ''), 10) || 600)) : 600;
-      window.zmLedger([`物品-：${it}`]);
-      listAuc(it.split('（')[0], base);
+      const estimate = vm ? Math.min(20000, Math.max(50, Number(vm[1].replace(/[,，]/g, '')))) : 600;
+      listAuc(it, '剧情物品', estimate);
     });
     $v.querySelectorAll('[data-aucgf]').forEach(b => b.onclick = () => {
-      const g = giftItems[+b.dataset.aucgf]; if (!g) return;
-      const base = /SSR/.test(g) ? 2800 : /SR/.test(g) ? 750 : /R/.test(g) ? 160 : 60;
-      window.zmLedger([`礼物-：${g}`]);
-      listAuc(g.split('（')[0], base);
+      const g = giftItems[+b.dataset.aucgf];
+      if (g) listAuc(g, '背包', ({ N: 60, R: 160, SR: 750, SSR: 2800 })[giftGrade(g)]);
     });
     $v.querySelectorAll('[data-usest]').forEach(b => b.onclick = () => {
-      const it = oddItems[+b.dataset.usest]; if (!it) return;
-      const r = Math.random();
-      const fate = r < 0.12 ? '💥 小意外（效果略微走偏，制造出让人脸红心跳的小插曲）' : r < 0.4 ? '✨ 命运大成功（效果翻倍，极大拉近气氛与好感！）' : '✅ 正常生效';
-      askSheet(`【使用奇物】我拿出了「${it}」。\n🎲 命运判定：${fate}\n（请按道具说明与命运判定写出自然有趣的互动场面）`, '✨ 使用奇物');
+      const it = oddItems[+b.dataset.usest]; if (it) useShopItem('奇物', it);
     });
     $v.querySelectorAll('[data-aucst]').forEach(b => b.onclick = () => {
-      const it = oddItems[+b.dataset.aucst]; if (!it) return;
-      window.zmLedger([`奇物-：${it}`]);
-      listAuc(it.split('（')[0], 500);
+      const it = oddItems[+b.dataset.aucst]; if (it) listAuc(it, '奇物', 120);
     });
     $v.querySelectorAll('[data-aucbump]').forEach(b => b.onclick = () => {
       const i = +b.dataset.aucbump;
@@ -2697,13 +2976,15 @@ PHONE_UI_JS = r"""
         it.bumps = nextB;
         it.maxBumps = maxB;
         const buyer = pick(['银座匿名收藏家', '秋叶原神豪', '群玉阁特派买手', '重樱秘宝商']);
+        const raise = (min, ratio) => Math.min(Math.max(0, (it.maxBid ?? Infinity) - it.bid),
+          Math.max(min, Math.round(it.base * ratio / 10) * 10));
         if (nextB === 1) {
-          const add = Math.max(10, Math.round(it.base * (0.15 + Math.random() * 0.20) / 10) * 10);
+          const add = raise(10, 0.15 + Math.random() * 0.20);
           it.bid += add;
           it.logs.push({ who: buyer, msg: `第1轮抬价 +¥${fmtMoney(add)} → ¥${fmtMoney(it.bid)}！` });
         } else if (nextB === 2) {
           if (Math.random() < 0.65) {
-            const add = Math.max(10, Math.round(it.base * (0.15 + Math.random() * 0.20) / 10) * 10);
+            const add = raise(10, 0.15 + Math.random() * 0.20);
             it.bid += add;
             it.logs.push({ who: buyer, msg: `第2轮继续跟进 +¥${fmtMoney(add)} → ¥${fmtMoney(it.bid)}！` });
           } else {
@@ -2714,7 +2995,7 @@ PHONE_UI_JS = r"""
         } else {
           it.closed = true;
           if (Math.random() < 0.45) {
-            const add = Math.max(20, Math.round(it.base * (0.25 + Math.random() * 0.25) / 10) * 10);
+            const add = raise(20, 0.25 + Math.random() * 0.25);
             it.bid += add;
             it.logs.push({ who: buyer, msg: `🔥 终轮绝杀抢拍 +¥${fmtMoney(add)} → 终价 ¥${fmtMoney(it.bid)}！` });
             msgToast = '🔥 终轮冲高成功！';
@@ -2731,8 +3012,8 @@ PHONE_UI_JS = r"""
     });
     $v.querySelectorAll('[data-aucclaim]').forEach(b => b.onclick = () => {
       const i = +b.dataset.aucclaim, it = (extV().zm_auc || [])[i]; if (!it) return;
-      patchExt(vv => { vv.zm_auc.splice(i, 1); });
-      window.zmLedger([`钱包：+${it.bid}（地下寄售成交：${it.name}）`]);
+      if (it.id !== aucs[i]?.id) return;
+      if (!window.zmLedger([`钱包：+${it.bid}（地下寄售成交：${it.name}）`], vv => { vv.zm_auc = vv.zm_auc.filter((_, idx) => idx !== i); })) return toast('结拍保存失败');
       floatMoney(it.bid, '寄售成交'); render();
     });
     const mb = document.getElementById('manBtn'); if (mb) mb.onclick = () => { UI.manual = UI.manual ? '' : '物'; render(); };

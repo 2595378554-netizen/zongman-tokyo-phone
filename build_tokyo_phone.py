@@ -50,6 +50,8 @@ const ZM_ENGINE = (function () {
   const COUPONS_DEF = __COUPONS_DEF_JSON__;
   const SHOP_COUPON_POOL = __SHOP_COUPON_POOL_JSON__;
   const GIFT_POOL = __GIFT_POOL_JSON__;
+  const SHOP_CATALOG = __SHOP_CATALOG_JSON__;
+  const SHOP_HALLS = __SHOP_HALLS_JSON__;
   const ODD_LOCAL = __ODD_LOCAL_JSON__;
   const BAG_LOCAL = __BAG_LOCAL_JSON__;
   const CARS_DEF = __CARS_DEF_JSON__;
@@ -1499,7 +1501,7 @@ const ZM_ENGINE = (function () {
     CHARS_DEF, CHAR_MAP, CHARS: CHAR_MAP, NAME_ALIAS, MAP_DEF, SHOP_DEF, GROUPS_DEF,
     CALL_NAMES, MENU_ACTS_GROUPS, MENU_OUTFITS_GROUPS, MIX_PARTS, MIX_IC, MIX_DEF_TEXT,
     COMMON_PLACES, PREM_VENUES, PREM_ADDS, COUPONS_DEF, SHOP_COUPON_POOL,
-    GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
+    SHOP_CATALOG, SHOP_HALLS, GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
     ACHIEVEMENTS_DEF, RANDOM_POOL, BOUNTY_POOL,
     WEATHER_POOL, WEATHER_TIER_LABEL, TWIST_POOL, TWIST_CAT_META, ACTION_FATE_DICE, BREAKING_NEWS_POOL,
     AVATAR_BASES, AVATAR_MAP,
@@ -1764,9 +1766,14 @@ HOST_JS = r"""
     };
   }
 
-  function ledgerPush(lines) {
-    saveV(v => appendLedger(v, lines));
-    lastSig = ''; recompute();
+  function ledgerPush(lines, update) {
+    const saved = saveV(v => {
+      if (update) update(v);
+      if (lines.length) appendLedger(v, lines);
+    });
+    if (saved && lines.length) { lastSig = ''; recompute(); }
+    else if (saved) refreshPhone();
+    return saved;
   }
 
   function getMemoEvery() {
@@ -3443,7 +3450,7 @@ ${momCastBrief(st, responders, wb)}
   async function aiGenMysteryBag(tier) {
     const st = curState();
     const tk = ['整活', '普通', '稀有'].includes(tier) ? tier : '普通';
-    const sys = `你是「综漫东京2077」神秘盲袋策划师。玩家刚花¥1000拆开神秘盲袋，摇出档位：【${tk}】。
+    const sys = `你是「综漫东京2077」神秘盲袋策划师。玩家正在拆开¥600的神秘盲袋，摇出档位：【${tk}】。
 请按【${tk}】档位现编 1 件脑洞奇物（融合日常暧昧整活 ＋ 2077赛博黑科技/综漫超凡梗），名称4~14字，效果说明14~38字（适合RP使用，不用逗号顿号）。
 只输出严格 JSON 对象，不要多余文字：
 {"n":"道具名","e":"一句话趣味效果说明"}`;
@@ -3692,9 +3699,11 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     const st = curState();
     return calendarTransaction(v => {
       const { n, id, bonus } = birthdayGiftInfo(name, st, v, gift?.base || 0);
+      if (gift && !st.角色[n]?.已认识) return { ok: false, err: '请先结识收礼人' };
       if (gift?.item && !st.背包.includes(gift.item)) return { ok: false, err: '礼物已不在背包' };
       if (gift?.cost && st.钱包 !== '∞' && st.钱包 < gift.cost) return { ok: false, err: '余额不足' };
       if (!gift && !bonus) return { ok: false, err: '今日未获得生日好感加成' };
+      if (gift?.update) gift.update(v);
       const lines = gift ? gift.lines.slice() : [];
       if (bonus) {
         v.zm_bday_bonus = { ...v.zm_bday_bonus, [id]: bonus };
@@ -4281,7 +4290,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmState: () => curState(),
     zmStateText: () => String(getV()['zm_status_text'] || ''),
     zmGetV: () => getV(),
-    zmPatchV: fn => { saveV(fn); refreshPhone(); },
+    zmChatId: phoneChatId,
+    zmPatchV: fn => { if (saveV(fn)) refreshPhone(); },
     zmSaveDdz: (previous, next, delta) => saveSalon('zm_ddz', '斗地主', previous, next, delta),
     zmSaveBj: (previous, next, delta) => saveSalon('zm_bj', '21点', previous, next, delta),
     zmSaveGomoku: (previous, next, delta) => saveSalon('zm_gomoku', '五子棋', previous, next, delta),
@@ -4292,7 +4302,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmEngine: () => ZM_ENGINE,
     zmPhoneIsOpen: phoneIsOpen,
     zmUser: () => userName(),
-    zmLedger: lines => ledgerPush(lines),
+    zmLedger: ledgerPush,
     zmAiGenOdds: () => aiGenShopOdds(),
     zmAiGenBag: tier => aiGenMysteryBag(tier),
     zmAiGenGacha: (rarities, synthFrom) => aiGenGachaGifts(rarities, synthFrom),
@@ -4417,7 +4427,7 @@ def build_phone_html():
         '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">\n'
         '<meta name="color-scheme" content="light dark">\n'
         '<title>综漫东京 · 龙脉密约手机 v3</title>\n'
-        '<style>\n' + pcss.PHONE_CSS + pcss.PHONE_CALENDAR_CSS + pcss.PHONE_CHAT_CSS + '\n</style>\n'
+        '<style>\n' + pcss.PHONE_CSS + pcss.PHONE_CALENDAR_CSS + pcss.PHONE_CHAT_CSS + pcss.PHONE_SHOP_CSS + '\n</style>\n'
         '<script>\n'
         '(function(){var de=document.documentElement,mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;\n'
         'function mode(){try{return localStorage.getItem("zm-theme-v3")||"auto";}catch(e){return "auto";}}\n'
@@ -4615,6 +4625,8 @@ def main():
         .replace("__COUPONS_DEF_JSON__", js_json(td.COUPONS_DEF))
         .replace("__SHOP_COUPON_POOL_JSON__", js_json(td.SHOP_COUPON_POOL))
         .replace("__GIFT_POOL_JSON__", js_json(td.GIFT_POOL))
+        .replace("__SHOP_CATALOG_JSON__", js_json(td.SHOP_CATALOG))
+        .replace("__SHOP_HALLS_JSON__", js_json(td.SHOP_HALLS))
         .replace("__ODD_LOCAL_JSON__", js_json(td.ODD_LOCAL))
         .replace("__BAG_LOCAL_JSON__", js_json(td.BAG_LOCAL))
         .replace("__CARS_DEF_JSON__", js_json(td.CARS_DEF))

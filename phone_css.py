@@ -1,4 +1,68 @@
 # -*- coding: utf-8 -*-
+PHONE_SHOP_CSS = """
+/* 龙脉暗网百货 · 黑曜橱窗、玫金铭牌与分级展台 */
+.shop-front,.shop-drawer{--shop-ink:#352332;--shop-muted:#705869;--shop-paper:#fffaf8;--shop-line:#d9c3cd;color:var(--shop-ink)}
+html.dk .shop-front,html.dk .shop-drawer{--shop-ink:#fff2ed;--shop-muted:#dbc1cd;--shop-paper:#30232e;--shop-line:#745663}
+.shop-front{min-width:0;text-align:left}
+.shop-hero,.shop-auction-head,.item.shop-gacha{position:relative;isolation:isolate;overflow:hidden;border:1px solid #965c73;border-radius:16px;padding:15px;color:#fff1eb;background:radial-gradient(ellipse at 94% -12%,#b6637a 0,transparent 44%),linear-gradient(113deg,#251826,#4e243d 67%,#221222)}
+.shop-hero:after,.shop-auction-head:after,.shop-gacha-head:after{content:"";position:absolute;z-index:-1;pointer-events:none;width:122px;height:122px;right:-54px;top:-52px;transform:rotate(35deg);border:1px solid #ffc8a68a;box-shadow:0 0 0 9px #ffffff0a,0 0 0 10px #ffc8a648,0 0 0 22px #ffffff08,0 0 0 23px #ffc8a62b}
+.shop-edition,.shop-dialog-head,.shop-total,.shop-section,.shop-bag h3,.shop-gacha-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.shop-edition{color:#ffd8c4;font-size:12px;letter-spacing:.07em}
+.shop-edition button,.shop-dialog-head button{background:transparent;border:1px solid #dca9ae;color:inherit;border-radius:20px;padding:4px 9px;min-height:32px;font:inherit;cursor:pointer}
+.shop-hero h2{margin:8px 0 12px;font-family:Georgia,"Songti SC","SimSun",serif;font-size:clamp(22px,6vw,29px);font-weight:700;letter-spacing:.04em;color:#fff2e1}
+.shop-hero h2 small{font-size:.55em;font-style:italic;color:#ffc6aa}
+.shop-stats{display:grid;grid-template-columns:1.12fr 1.22fr 1fr;border-top:1px solid #e9b7a744;padding-top:8px}
+.shop-stats span{font-size:11px;color:#e8bdc9;min-width:0}.shop-stats b{display:block;font-size:14px;color:#fff0d9;line-height:1.5;font-variant-numeric:tabular-nums}
+.shop-front #shopSearch,.shop-drawer select{width:100%;min-height:42px;padding:7px 12px;border-radius:10px;border:1px solid var(--shop-line);color:var(--shop-ink);background:var(--shop-paper);font:inherit;font-size:14px}
+.shop-front #shopSearch{margin:10px 0 6px}.shop-front #shopSearch::placeholder{color:var(--shop-muted)}
+.shop-strip{display:flex;gap:6px;overflow-x:auto;padding:3px 2px 6px;scrollbar-width:thin;scrollbar-color:#ad7388 transparent}
+.shop-pill,.shop-refresh,.shop-buy{font:inherit;cursor:pointer;line-height:1.25}
+.shop-pill{flex:none;color:var(--shop-muted);background:var(--shop-paper);border:1px solid var(--shop-line);padding:6px 10px;border-radius:22px;font-size:12px;min-height:36px}
+.shop-pill[aria-pressed=true],html.dk .shop-pill[aria-pressed=true]{background:#6b2945;color:#fff2e9;border-color:#c87b97}
+.shop-sub{padding-top:0}.shop-sub .shop-pill{border-radius:8px}.shop-refresh{display:block;width:100%;text-align:left;margin:2px 0;background:transparent;color:var(--shop-muted);border:0;padding:6px 2px;font-size:12px;min-height:36px}
+.shop-section{font:700 16px/1.3 Georgia,"Songti SC","SimSun",serif;color:var(--shop-ink);margin:14px 0 7px;padding-left:8px;border-left:3px solid #ba7b83;min-height:22px}
+.shop-section small,.shop-bag small{font-family:inherit;font-size:12px;font-weight:500;line-height:1.4;color:var(--shop-muted)}
+.shop-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tier-N{--trim:#ceb3bb;--stage1:#fff0e8;--stage2:#d7b5bf}
+.tier-R{--trim:#84b6c8;--stage1:#effbff;--stage2:#9fcbd5}
+.tier-SR{--trim:#b292c8;--stage1:#faeaff;--stage2:#bc9bca}
+.tier-SSR{--trim:#bc9146;--stage1:#fff0bb;--stage2:#c29a57}
+.shop-card{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid var(--trim);border-radius:12px;background:var(--shop-paper);box-shadow:0 2px 6px #2f15210d}
+.shop-face{display:block;flex:1 0 auto;width:100%;text-align:left;overflow:hidden;color:var(--shop-ink);background:none;border:0;font:inherit;cursor:pointer}
+.shop-stage{position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;height:76px;background:radial-gradient(ellipse at 52% 78%,#fff9,transparent 41%),repeating-linear-gradient(118deg,transparent 0 14px,#fff3 14px 15px,transparent 15px 31px),linear-gradient(135deg,var(--stage1),var(--stage2));color:#432d33}
+.shop-stage:before{content:"";position:absolute;z-index:-1;bottom:8px;width:54px;height:10px;border-radius:50%;background:#ffffff96;box-shadow:0 3px 0 #ffffff66,0 6px 8px #46233225}
+.shop-stage i{margin-top:9px;font:normal 30px/1.25 "Segoe UI Emoji",sans-serif;filter:drop-shadow(0 3px 2px #412b3330)}
+.shop-stage small,.shop-stage b{position:absolute;top:3px;border-radius:4px;padding:2px 4px;font:600 10px/1.2 sans-serif}
+.shop-stage small{left:4px;background:#ffffffb8}.shop-stage b{right:4px;background:#4b293bee;color:#fff4e7}
+.shop-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:14px;line-height:1.3;font-weight:700;margin:7px 8px 2px;min-height:2.6em}
+.shop-tags{display:block;font-size:11px;color:var(--shop-muted);margin:0 8px 3px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.shop-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:3px;flex-wrap:wrap;padding:3px 7px 7px}
+.shop-price{display:inline-flex;flex-direction:column;font-variant-numeric:tabular-nums;line-height:1.15}
+.shop-price strong{font-size:15px;color:#862c50}.shop-price del{font-size:10px;color:var(--shop-muted)}
+html.dk .shop-price strong{color:#ffb6cc}
+.shop-buy{min-height:35px;border:0;background:#682740;color:#fff6f1;font-weight:650;font-size:12px;border-radius:8px;padding:3px 9px}
+.shop-front :disabled,.shop-drawer :disabled{cursor:default;opacity:.66}
+.shop-front :focus-visible,.shop-drawer :focus-visible{outline:2px solid #c25a86;outline-offset:-2px}
+.shop-bag,.shop-bench{border:1px solid var(--shop-line,#d9bdce);border-radius:13px;padding:12px;margin:12px 0;background:var(--shop-paper,#fff9f6)}
+.shop-bag h3{font-size:16px;margin:0 0 8px}.shop-bag p,.shop-drawer p{font-size:14px;line-height:1.6}
+.shop-bag .ops{display:flex;gap:7px}.shop-bag .btn{flex:1}
+.shop-drawer{position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;max-width:400px;width:calc(100% - 16px);max-height:85vh;overflow:auto;border:1px solid var(--trim);border-radius:18px;padding:14px;background:var(--shop-paper);box-shadow:0 10px 40px #1d0e2c59}
+.shop-drawer::backdrop{background:#170f22a8}.shop-dialog-head{margin-bottom:8px;color:var(--shop-muted);font-size:13px}
+.shop-dialog-head button{font-size:20px;min-width:38px}.shop-drawer .shop-stage{border-radius:10px;height:92px}
+.shop-drawer h3{margin:10px 0 4px;font-size:20px}.shop-meta,.shop-drawer label{display:block;font-size:12px;color:var(--shop-muted);margin:8px 0}
+.shop-total{border-block:1px solid var(--shop-line);padding:8px 0;margin:8px 0;font-size:13px}
+.shop-drawer .btn{width:100%;min-height:40px;margin-top:5px}
+.item.shop-gacha{background:radial-gradient(ellipse at 95% 0,#775079,transparent 52%),linear-gradient(130deg,#271b36,#3f2849);color:#fff4f4}
+.shop-gacha-head{color:#ffe9ce;justify-content:flex-start}.shop-gacha-head>span{font-size:32px}.shop-gacha-head h3,.shop-auction-head h3{font-size:20px;margin:0}.shop-gacha-head small,.shop-gacha-head b{font-size:12px}.shop-gacha-head b{margin-left:auto;border:1px solid #e4bca277;border-radius:12px;padding:4px 6px}
+.item.shop-gacha .pity,.item.shop-gacha .linkbtn{color:#ffe0ec}.shop-progress{display:block;appearance:none;width:100%;height:6px;margin:5px 0 8px;overflow:hidden;border:0;border-radius:8px;background:#705970}
+.shop-progress::-webkit-progress-bar{background:#705970}.shop-progress::-webkit-progress-value{background:linear-gradient(90deg,#c9739b,#ffcf88)}.shop-progress::-moz-progress-bar{background:#efb897}
+.item.shop-bench{border-left:4px solid #aa80b6}.shop-auction-head{background:linear-gradient(120deg,#292026,#513b2a);border-color:#967042;margin-bottom:10px;color:#ffe7c6}
+.shop-auction-head p{margin-top:5px;font-size:12px}.item.shop-auction{border-color:#bc9860}.shop-risk{font-size:12px;font-weight:650;color:#7a3219;background:#ffead6;border-radius:6px;padding:6px 8px;margin:6px 0}
+.shop-auction .lr-auc-log{border-left:2px solid #b68d54;padding-left:8px}.shop-auction .lr-auc-log div{padding:4px 0}
+@media(prefers-reduced-motion:no-preference){html:not(.no-anim) .tier-SSR .shop-stage:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 35%,#fff7 50%,transparent 65%);animation:shopGleam 6s ease-in-out infinite}}
+@keyframes shopGleam{0%,65%{transform:translateX(-115%)}100%{transform:translateX(115%)}}
+"""
+
 PHONE_CHAT_CSS = """
 .msg-col { min-width: 0; max-width: 82%; }
 .msg-col .bb { max-width: none; width: fit-content; }
