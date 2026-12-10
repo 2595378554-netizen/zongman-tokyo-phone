@@ -206,6 +206,9 @@ PHONE_UI_JS = r"""
     });
     return res;
   })();
+  const OUTFIT_TOTAL = E ? E.MENU_OUTFITS_GROUPS.reduce((s, g) => s + g.items.length, 0) : 0;
+  const MIX_TOTAL = E ? E.MIX_PARTS.reduce((s, p) => s + (MIX_MENU[p] || []).reduce((a, g) => a + g.items.length, 0), 0) : 0;
+  const ACT_TOTAL = E ? E.MENU_ACTS_GROUPS.reduce((s, g) => s + g.items.length, 0) : 0;
 
   function mixPick(st) {
     const sel = UI.mixSel || {};
@@ -984,7 +987,7 @@ PHONE_UI_JS = r"""
       }).join('');
       const mp = mixPick(st);
       outfitBody = `<div class="chips">${pTabs}</div>${topRow}${grps}
-        ${mp ? `<div class="msum">当前混搭（${mp.cnt}部位 · ¥${fmtMoney(mp.p * cnt)}）：${esc(mp.parts.join(' ｜ '))}</div>` : '<div class="note">点选6大部位自由搭配（180+款单品）；未选部位由她自己挑，想要真空/赤足请点上方「🚫 不穿」。</div>'}`;
+        ${mp ? `<div class="msum">当前混搭（${mp.cnt}部位 · ¥${fmtMoney(mp.p * cnt)}）：${esc(mp.parts.join(' ｜ '))}</div>` : `<div class="note">点选6大部位自由搭配（${MIX_TOTAL}款精选单品）；未选部位由她自己挑，想要真空/赤足请点上方「🚫 不穿」。</div>`}`;
     } else {
       const freeO = ['默认约会装', '她自己挑'];
       if (one && names[0] && (st.角色[names[0]].约会次数 || 0) >= 3) freeO.push('✨ 她的专属约会装');
@@ -1003,7 +1006,7 @@ PHONE_UI_JS = r"""
         <div class="msum">已选穿搭：${esc(outfitDesc)}${outfitCost ? ' · ¥' + fmtMoney(outfitCost) : '（免费）'}</div>`;
     }
     const step4 = `<div class="sec"><div class="stephd"><span class="stp">STEP 4</span> 👗 服装指名（整套 / 6部位自由混搭）</div>
-      <div class="chips"><button type="button" class="chip ${UI.oMode === 'set' ? 'on' : ''}" data-omode="set">👗 整套指名（107套）</button><button type="button" class="chip ${UI.oMode === 'mix' ? 'on' : ''}" data-omode="mix">✨ 自由混搭（6部位·203款）</button></div>${outfitBody}</div>`;
+      <div class="chips"><button type="button" class="chip ${UI.oMode === 'set' ? 'on' : ''}" data-omode="set">👗 整套指名（${OUTFIT_TOTAL}套）</button><button type="button" class="chip ${UI.oMode === 'mix' ? 'on' : ''}" data-omode="mix">✨ 自由混搭（6部位·${MIX_TOTAL}款）</button></div>${outfitBody}</div>`;
 
     // STEP 5: 侍奉与玩法选配（96项，双锁：玩家等级 × 角色防线阶段！）
     const actGrps = E.MENU_ACTS_GROUPS.map(G => {
@@ -3903,7 +3906,7 @@ PHONE_UI_JS = r"""
     <div class="gsec"><h4>🔑 龙傲天模式（原版金手指开关）</h4>
       ${row('cMoney', '无限真龙黑卡（余额 ∞）', '约会、包场、买房买车、盲盒全部免单', ch.infMoney)}
       ${row('cLv', '一键直通满级 Lv5', '立即解锁纯血拜帖、四阶主母与多人同场（约会尺度仍按各角色防线解锁）', ch.maxLv)}
-      ${row('cMenu', '全服装 / 全侍奉无视等级与防线', 'Lv1 或 0 好感也能立即解锁全部称呼、107 套整装、203 款混搭与 96 项侍奉', ch.unlockAllMenu)}
+      ${row('cMenu', '全服装 / 全侍奉无视等级与防线', `Lv1 或 0 好感也能立即解锁全部称呼、${OUTFIT_TOTAL} 套整装、${MIX_TOTAL} 款混搭与 ${ACT_TOTAL} 项侍奉`, ch.unlockAllMenu)}
       ${row('cAll', `全 ${rosterCount} 名角色立即结识`, '全部角色加入可私信与档案列表', ch.unlockAll)}
     </div>
     <div class="gsec"><h4>⚡ 一键快捷发放</h4>
