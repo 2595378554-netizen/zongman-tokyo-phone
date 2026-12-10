@@ -190,8 +190,9 @@ const DdzRules = (() => {
     const opponents=g.landlord===0?[1,2]:[g.landlord];
     return opponents.map(i=>g.factor*g.mult[0]*g.mult[i]);
   }
+  const MAX_UNITS = 80;
   function units(g){
-    return (g.bid||1)*multipliers(g).reduce((sum,n)=>sum+n,0);
+    return Math.min(MAX_UNITS,(g.bid||1)*multipliers(g).reduce((sum,n)=>sum+n,0));
   }
   function highlights(g,stake){
     if(!g.delta) return [];
@@ -623,8 +624,10 @@ function mountDdz(host,options){
     }).join("");
     $("presets").innerHTML='<button class="tool" data-do="rec">✨ 推荐在场</button>'+roomBtns;
     $("message").textContent="选择每分金额";
+    const capInfo=options.capInfo ? options.capInfo() : null;
+    const capTxt=capInfo ? (capInfo.reached ? " · 今日沙龙兑付已满（名誉彩头）" : " · 今日剩余兑付 "+money(capInfo.left)) : "";
     $("detail").textContent=wallet==="∞"?"无限黑卡场只记胜负":wallet<stakes[0]?"余额不足，至少需要 "+money(stakes[0]) :
-      "每家分别计算个人倍数。炸弹、春天和反春会让全桌翻倍。\n点「更换牌友」可邀约同行、同区空闲或高好感角色。";
+      "单局最高 80 倍封顶 · 桌台筹码对等结算"+capTxt+"。\n点「更换牌友」可邀约同行、同区空闲或高好感角色。";
     $("actions").innerHTML=stakes.map(n=>button("stake"+n,money(n),n===stake?"chosen":"",wallet!=="∞" && wallet<n)).join("")+
       button("deal","发牌 · "+money(stake)+" / 分","primary",wallet!=="∞" && wallet<stake);
   }
@@ -721,7 +724,22 @@ function mountDdz(host,options){
     if(ended){
       const wallet=balance();
       game.blackCard=wallet==="∞";
-      game.cash=game.blackCard?0:Math.max(-wallet,game.delta*stake);
+      const raw=game.delta*stake;
+      if(game.blackCard){
+        game.cash=0; game.capReason="";
+      }else if(raw>0){
+        const tableCap=Math.max(stake*12,Number(wallet)||0);
+        const capInfo=options.capInfo ? options.capInfo() : null;
+        const salonLeft=capInfo ? Math.max(0,Number(capInfo.left)||0) : Infinity;
+        let winCash=Math.min(raw,tableCap);
+        let reason=winCash<raw?"桌台对等封顶":"";
+        if(winCash>salonLeft){ winCash=salonLeft; reason="今日翡翠沙龙兑付上限"; }
+        game.cash=winCash;
+        game.capReason=reason;
+      }else{
+        game.cash=Math.max(-(Number(wallet)||0),raw);
+        game.capReason=game.cash!==raw?"按余额扣款":"";
+      }
     }
     if(!persist(ended?game.cash:0)) return false;
     refresh();
@@ -775,11 +793,11 @@ function mountDdz(host,options){
     if(kind==="rules"){
       title="斗地主规则";
       body=`<p>你、右家、左家依次叫分。最高分当地主，拿三张底牌。叫到 3 分立即确定，全不叫则重发。</p>
-        <p>三家各选 ×1、×2 或 ×4。每名农民与地主单独结算，金额为每分金额 × 叫分 × 公共倍数 × 双方个人倍数。地主合计两份。炸弹、王炸、春天或反春每次让公共倍数翻倍。</p>
+        <p>三家各选 ×1、×2 或 ×4。每名农民与地主单独结算，金额为每分金额 × 叫分 × 公共倍数 × 双方个人倍数（地主合计两份）。炸弹、王炸、春天或反春每次让公共倍数翻倍，单局总倍数封顶 80 倍。</p>
         <p>地主先出，跟牌须同型、等长且更大。两家不出就重新领牌。任一农民先出完，两名农民同赢。地主赢且农民都没出过牌为春天，农民赢且地主只出过一次为反春。</p>
         <p>大王 ＞ 小王 ＞ 2 ＞ A … ＞ 3。顺子至少五张，连对至少三对，飞机至少两组三张，连续牌最高到 A。三张和飞机可带单或对，四张可带两单或两对。炸弹压普通牌，王炸最大。</p>
         <p>点选或滑选，双击可直接打出合法选牌。「提示」轮换出法。记牌器显示扣除自己手牌和已出牌后的张数。</p>
-        <p>认输按当时倍数结算，未选倍数按 1，叫分中按一份计。最多扣到余额为零，黑卡只记胜负。同行或同区空闲的已结识角色可直接入座，跨区需好感≥20且空闲（好感≥50或学伴可抽空赴约），缺人可补沙龙常客。</p>
+        <p>牌桌遵循筹码对等原则：输钱最多扣到余额归零，单局净赢受当前本钱（保底 12 倍底分）与翡翠沙龙每日 VIP 兑付上限约束；达限后仍可继续打牌切磋并触发彩头剧情，黑卡只记胜负。同行或同区空闲的已结识角色可直接入座，跨区需好感≥20且空闲（好感≥50或学伴可抽空赴约），缺人可补沙龙常客。</p>
         <p>只要有熟悉的角色同桌，每局结算无论胜负或认输，均可把这局彩头写入剧情。</p>`;
     }else if(kind==="history"){
       title="第 "+round+" 局 · 牌局记录";
@@ -792,10 +810,11 @@ function mountDdz(host,options){
     }else{
       title=game.delta>0?"你赢了":"本局落败";
       const capped=!game.blackCard && game.cash!==game.delta*stake;
+      const capTag=capped ? ("（"+(game.capReason || (game.delta>0?"已封顶":"按余额扣款"))+"）") : "";
       const quotes=[2,1].map(i=>"<p>"+escape(names[i])+"　"+escape(fx.line(names[i],resultEvent(i)))+"</p>").join("");
       body=`<p>${escape(game.last)}</p><div class="total">${game.blackCard?"黑卡场":signed(game.cash)}</div>
         <p>叫分 ${Number(game.bid)||1} · 对家结算倍数 ${R.multipliers(game).map(n=>"×"+n).join("、")}</p>
-        <p>本局 ${Number(game.delta)} 分 × ${money(stake)}${capped?"（按余额扣款）":""} · 钱包 ${money(balance())}</p>${quotes}`;
+        <p>本局 ${Number(game.delta)} 分 × ${money(stake)}${capTag} · 钱包 ${money(balance())}</p>${quotes}`;
       const outcome=game.delta>0?"win":"lose";
       if(names.slice(1).some(n=>!fx.isNpc(n))) body+=`<button class="story" data-do="story">${fx.storyLabel(outcome)}</button>`;
       else body+='<p class="story-hint">邀请熟悉的角色同桌即可在结算时触发牌桌彩头剧情</p>';

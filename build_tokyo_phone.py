@@ -68,18 +68,22 @@ const ZM_ENGINE = (function () {
   const PORTRAIT_MAP = __PORTRAIT_MAP_JSON__;
   const ART_REVISION = __ART_REVISION_JSON__;
 
-  const START_WALLET = 15000;
+  const START_WALLET = 6000;
   const LV_XP = [0, 80, 220, 450, 800];
   const LV_NAME = ['龙脉初醒', '银印之主', '金印御使', '紫金枢密', '九天真龙'];
   const LV_DESC = [
     '可约：未入会 & 一阶·灰印 ｜ 亲密接触（破防25后解擦边动手） ｜ 日常与约会装',
     '解锁：二阶·银印 ｜ 轻度侍奉玩法（需该角色破防25·防线②） ｜ 轻度擦边穿搭',
-    '解锁：三阶·金印 + 💎15处高级包场 + 盲盒订单 ｜ 定制称呼 & 正式插入玩法（需破防50·防线③）',
+    '解锁：三阶·金印 + 💎20处高级包场 + 盲盒订单 ｜ 定制称呼 & 正式插入玩法（需破防50·防线③）',
     '解锁：四阶主母/大祭司 & 高位未入会名流 + 双人同场 ｜ 调教与主导玩法（需破防75·防线④）',
     '解锁：纯血天朝高层私人拜帖 + 多人同场（最多5人）｜ 完全服从与极限玩法（需破防100·终极誓约）'
   ];
   const XP_RATE = { S: 50, A: 30, B: 18, C: 8 };
-  const SETTLE_CASH = { S: 3000, A: 1800, B: 1000, C: 500 };
+  const SETTLE_CASH = { S: 800, A: 450, B: 200, C: 0 };
+  const SETTLE_HIDDEN_CASH = 500;
+  const SALON_DAILY_CAP = [0, 20000, 35000, 55000, 80000, 150000];
+  const PAYDAY_STIPEND = [0, 3000, 5000, 7500, 11000, 15000];
+  const HOUSE_RENT_RATE = 0.04;
   const SETTLE_S_CP = ['指名半价券', '免费密约券', '服装券', '龙脉隐匿令'];
   const SETTLE_A_CP = ['延长券', '免费餐券', '礼物券', '盲盒单抽券'];
   const STAGES = { '1': '①', '2': '②', '3': '③', '4': '④' };
@@ -125,9 +129,9 @@ const ZM_ENGINE = (function () {
   ];
   const SIGN_MILESTONES = [
     { days: 3, pull: 1, label: '免费盲盒抽' },
-    { days: 7, coupon: '指名半价券', cash: 1500, label: '指名半价券＋¥1,500' },
-    { days: 15, coupon: '免费密约券', cash: 3000, label: '免费密约券＋¥3,000' },
-    { days: 30, coupon: '龙脉隐匿令', cash: 6000, label: '龙脉隐匿令＋¥6,000' }
+    { days: 7, coupon: '指名半价券', cash: 600, label: '指名半价券＋¥600' },
+    { days: 15, coupon: '免费密约券', cash: 1500, label: '免费密约券＋¥1,500' },
+    { days: 30, coupon: '龙脉隐匿令', cash: 3500, label: '龙脉隐匿令＋¥3,500' }
   ];
   const FEST_BONUS_DAYS = new Set(['春节', '中国国庆节', '中秋节', '元旦']);
   const RELATIVE_DATES = new Map([
@@ -1251,13 +1255,13 @@ const ZM_ENGINE = (function () {
       log.push('🎟️ 已使用赏金翻倍券 · 本次约会赏金与经验双倍');
     }
 
-    const cashAdd = (SETTLE_CASH[rate] || 1000) * mul;
+    const cashAdd = (SETTLE_CASH[rate] != null ? SETTLE_CASH[rate] : 200) * mul;
     const xpAdd = (XP_RATE[rate] || 20) * mul;
-    addMoney(st, cashAdd, log, `约会结算[${rate}]·${whoLabel}`);
+    if (cashAdd > 0) addMoney(st, cashAdd, log, `约会礼遇补贴[${rate}]·${whoLabel}`);
     gainXP(st, xpAdd, log, `约会评分${rate}`);
 
     if (taskM && /完成/.test(taskM[1])) {
-      addMoney(st, 1200 * mul, log, '约会隐藏任务赏金');
+      addMoney(st, SETTLE_HIDDEN_CASH * mul, log, '约会隐藏任务补贴');
       gainXP(st, 15 * mul, log, '隐藏任务');
     }
 
@@ -1398,7 +1402,9 @@ const ZM_ENGINE = (function () {
     WEATHER_POOL, WEATHER_TIER_LABEL, TWIST_POOL, TWIST_CAT_META, ACTION_FATE_DICE, BREAKING_NEWS_POOL,
     AVATAR_BASES, AVATAR_MAP,
     PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
-    LV_XP, LV_NAME, LV_DESC, TIERS, STAGE_LABEL, GATES, GATE_INFO,
+    START_WALLET, LV_XP, LV_NAME, LV_DESC, SETTLE_CASH, SETTLE_HIDDEN_CASH,
+    SALON_DAILY_CAP, PAYDAY_STIPEND, HOUSE_RENT_RATE,
+    TIERS, STAGE_LABEL, GATES, GATE_INFO,
     levelOf, canonName, initial, replay, toText, pendingGate, gateCapOf,
     lastUserIndex, extractBlock, dayKey, calendarDateKey, START_DATE_KEY, appointmentKey,
     CHAR_BIRTHDAYS, CAL_WEEK, calendarLabel, diffDays, addDays, lunarMonthDay, calendarHolidays,
@@ -1592,18 +1598,64 @@ HOST_JS = r"""
     v[LEDGER_KEY] = entries;
   }
 
+  const SALON_CAP_KEY = 'zm_salon_cap_v1';
+
+  function salonCapInfo(st = curState(), v = getV()) {
+    const day = (st && st.calendarDate) || ZM_ENGINE.START_DATE_KEY;
+    const lv = Math.min(5, Math.max(1, Number(st && st.等级) || 1));
+    const cap = (ZM_ENGINE.SALON_DAILY_CAP && ZM_ENGINE.SALON_DAILY_CAP[lv]) || 20000;
+    const raw = (v && v[SALON_CAP_KEY] && typeof v[SALON_CAP_KEY] === 'object') ? v[SALON_CAP_KEY] : null;
+    const net = (raw && raw.day === day && Number.isFinite(Number(raw.net))) ? Number(raw.net) : 0;
+    const left = Math.max(0, cap - net);
+    return { day, lv, cap, net, left, reached: left <= 0 };
+  }
+
   // 牌局和流水共用一次聊天变量写入。过期的牌桌必须重新加载。
   function saveSalon(key, title, previous, next, delta) {
     const v = getVariables({ type: 'chat' }) || {};
     if (ZM_STOPPED || previous === next || (v[key] || '') !== previous) return false;
     const updated = { ...v, [key]: next };
+    let actual = 0;
     if (delta !== 0) {
       if (!Number.isSafeInteger(delta)) throw new Error(title + '结算金额无效');
-      appendLedger(updated, [`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙·${title}）`]);
+      const st = curState();
+      const cap = salonCapInfo(st, v);
+      actual = delta > 0 ? Math.min(delta, cap.left) : delta;
+      updated[SALON_CAP_KEY] = { day: cap.day, net: cap.net + actual };
+      if (actual !== 0) {
+        const tag = actual < delta ? `（翡翠沙龙·${title}·达今日兑付上限）` : `（翡翠沙龙·${title}）`;
+        appendLedger(updated, [`钱包：${actual > 0 ? '+' : ''}${actual}${tag}`]);
+      }
     }
     replaceVariables(updated, { type: 'chat' });
-    if (delta !== 0) { lastSig = ''; recompute(); }
+    if (actual !== 0) { lastSig = ''; recompute(); }
     return true;
+  }
+
+  function salonSettle(title, rawDelta) {
+    const delta = Math.round(Number(rawDelta) || 0);
+    const st = curState();
+    const v = getV();
+    const cap = salonCapInfo(st, v);
+    if (st.钱包 === '∞') {
+      return { actual: 0, raw: delta, capped: false, blackCard: true, cap };
+    }
+    const actual = delta > 0 ? Math.min(delta, cap.left) : delta;
+    const capped = delta > 0 && actual < delta;
+    const nextNet = cap.net + actual;
+    saveV(vv => {
+      vv[SALON_CAP_KEY] = { day: cap.day, net: nextNet };
+      if (actual !== 0) {
+        const tag = capped ? `（翡翠沙龙·${title}·达今日兑付上限）` : `（翡翠沙龙·${title}）`;
+        appendLedger(vv, [`钱包：${actual > 0 ? '+' : ''}${actual}${tag}`]);
+      }
+    });
+    if (actual !== 0) { lastSig = ''; recompute(); }
+    const nextLeft = Math.max(0, cap.cap - nextNet);
+    return {
+      actual, raw: delta, capped, blackCard: false,
+      cap: { day: cap.day, lv: cap.lv, cap: cap.cap, net: nextNet, left: nextLeft, reached: nextLeft <= 0 }
+    };
   }
 
   function ledgerPush(lines) {
@@ -3443,7 +3495,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       const meta = signMeta(st, v);
       if (meta.signedToday) return { ok: false, err: '今天已经签过到了哦' };
       const lucky = Math.random() < 0.15;
-      const base = (500 + Math.floor(Math.random() * 6) * 100) * (st.等级 >= 2 ? 1.5 : 1);
+      const base = (150 + Math.floor(Math.random() * 6) * 30) * (st.等级 >= 2 ? 1.5 : 1);
       let cash = Math.round(base * (lucky ? 2 : 1));
       const lines = [`钱包：+${cash}（每日龙脉签到${lucky ? '·✨手气翻倍' : ''}）`, '经验：18'];
       const extras = lucky ? ['✨今日手气爆棚翻倍'] : [];
@@ -3480,14 +3532,15 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
   function paydayInfo(st = curState(), v = getV()) {
     const yearMonth = st.calendarDate?.slice(0, 7);
+    const lv = Math.min(5, Math.max(1, Number(st.等级) || 1));
+    const stipend = (ZM_ENGINE.PAYDAY_STIPEND && ZM_ENGINE.PAYDAY_STIPEND[lv]) || (lv * 3000);
     const owned = new Set(Array.isArray(v.zm_assets?.houses) ? v.zm_assets.houses : []);
     const homes = ZM_ENGINE.HOUSES_DEF.reduce((total, house) =>
-      total + (owned.has(house.id) ? Math.round(house.price * 0.03) : 0), 0);
-    const properties = (st.自定义不动产 || []).filter(x => x.type !== '车').length * 3000;
+      total + (owned.has(house.id) ? Math.round(house.price * ZM_ENGINE.HOUSE_RENT_RATE) : 0), 0);
     const claimed = Boolean(yearMonth && Object.prototype.hasOwnProperty.call(v.zm_payday_claimed || {}, yearMonth));
     const canClaim = Boolean(yearMonth && !claimed &&
       (st.calendarDate.endsWith('-01') || yearMonth > ZM_ENGINE.START_DATE_KEY.slice(0, 7)));
-    return { canClaim, claimed, yearMonth, total: st.等级 * 2000 + homes + properties };
+    return { canClaim, claimed, yearMonth, stipend, homes, total: stipend + homes };
   }
 
   function claimPayday() {
@@ -4125,6 +4178,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmPatchV: fn => { saveV(fn); refreshPhone(); },
     zmSaveDdz: (previous, next, delta) => saveSalon('zm_ddz', '斗地主', previous, next, delta),
     zmSaveBj: (previous, next, delta) => saveSalon('zm_bj', '21点', previous, next, delta),
+    zmSalonCapInfo: () => salonCapInfo(),
+    zmSalonSettle: (title, delta) => salonSettle(title, delta),
     zmEngine: () => ZM_ENGINE,
     zmPhoneIsOpen: phoneIsOpen,
     zmUser: () => userName(),

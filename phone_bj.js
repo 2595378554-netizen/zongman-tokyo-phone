@@ -17,7 +17,7 @@ const BjRules = (() => {
     return {points,soft,natural:cards.length===2 && points===21,dragon:cards.length===5 && points<=21};
   }
   function initial(){
-    return {dealerName:"霞之丘诗羽",shoe:shoe(),stake:300,streak:0,records:[],round:0,handState:null};
+    return {dealerName:"霞之丘诗羽",shoe:shoe(),stake:200,streak:0,records:[],round:0,handState:null};
   }
   const hand=(cards,bet)=>({cards,bet,doubled:false});
   const exposure=h=>h.hands.reduce((sum,p)=>sum+p.bet,h.insurance);
@@ -81,7 +81,7 @@ const BjRules = (() => {
     if(player.points===dealer.points) return ["和局",0];
     return player.points>dealer.points?["胜",p.bet]:["负",-p.bet];
   }
-  function settle(s,wallet){
+  function settle(s,wallet,capLeft){
     const h=s.handState;
     if(h.phase==="end") return;
     const dealer=score(h.dealer);
@@ -94,8 +94,11 @@ const BjRules = (() => {
     if(net>0) s.streak++;
     if(net<0) s.streak=0;
     const blackCard=wallet==="∞";
-    const bonus=!blackCard && net>0 && s.streak>=3 ? Math.ceil(net/50)*10 : 0;
-    const cashDelta=blackCard?0:Math.max(-wallet,net+bonus);
+    const bonus=!blackCard && net>0 && s.streak>=3 ? Math.min(500,Math.ceil(net/100)*10) : 0;
+    const rawTotal=net+bonus;
+    const hasCap=typeof capLeft==="number" && Number.isFinite(capLeft);
+    const cashDelta=blackCard?0:(rawTotal>0 ? (hasCap?Math.min(rawTotal,Math.max(0,capLeft)):rawTotal) : Math.max(-wallet,rawTotal));
+    const salonCapped=!blackCard && rawTotal>0 && cashDelta<rawTotal;
     const highlights=[];
     if(hands.some(p=>p.title==="天生 21 点")) highlights.push("起手就是天生 21 点");
     if(hands.some(p=>p.title==="五小龙")) highlights.push("凑出了五小龙");
@@ -110,12 +113,12 @@ const BjRules = (() => {
     const reshuffled=s.shoe.length<65;
     if(reshuffled) s.shoe=shoe();
     const result={round:s.round,dealerName:s.dealerName,dealerPoints:dealer.points,hands,insuranceNet,
-      net,bonus,cashDelta,blackCard,streak:s.streak,reshuffled,highlights,fold:h.fold||""};
+      net,bonus,cashDelta,salonCapped,blackCard,streak:s.streak,reshuffled,highlights,fold:h.fold||""};
     h.phase="end";
     s.records.unshift(result);
     s.records.length=Math.min(s.records.length,30);
   }
-  function act(s,action,wallet){
+  function act(s,action,wallet,capLeft){
     if(action==="deal") return deal(s,wallet);
     const h=s.handState;
     if(!h || h.phase==="end") return false;
@@ -124,14 +127,14 @@ const BjRules = (() => {
     }else if(!actions(s,wallet).includes(action)) return false;
     if(action==="forfeit" || action==="surrender"){
       h.fold=action;
-      settle(s,wallet);
+      settle(s,wallet,capLeft);
     }else if(h.phase==="insurance"){
       if(action==="insure") h.insurance=s.stake/2;
       checkNatural(h);
     }else if(h.phase==="dealer"){
       if(action==="skip") while(needsCard(h)) h.dealer.push(s.shoe.pop());
       if(needsCard(h)) h.dealer.push(s.shoe.pop());
-      else settle(s,wallet);
+      else settle(s,wallet,capLeft);
     }else{
       const p=h.hands[h.active];
       if(action==="split"){
@@ -408,8 +411,10 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
     if(!h){
       $("quick").innerHTML=fx.quickDealers(options,state.dealerName).map(n=>`<button class="dealer-chip" data-dealer="${escape(n)}" aria-pressed="${n===state.dealerName}">${fx.avatar(options,n)}${escape(n)}</button>`).join("");
       $("chips").innerHTML=stakes.map(n=>`<button class="chip" data-stake="${n}" aria-label="${money(n)}" aria-pressed="${n===state.stake}" ${R.enough(wallet,n)?"":"disabled"}>${n}</button>`).join("");
+      const capInfo=options.capInfo ? options.capInfo() : null;
+      const capTxt=capInfo ? (capInfo.reached ? " · 今日沙龙兑付已满" : " · 今日剩余兑付 "+money(capInfo.left)) : "";
       message=canDeal?"选择筹码":"余额不足";
-      detail="天生 21 点赔 3 比 2 · 五小龙赔 2 倍 · 庄家软 17 停牌";
+      detail="天生 21 点赔 3 比 2 · 五小龙赔 2 倍 · 庄家软 17 停牌"+capTxt;
       actions=button("deal","发牌 · "+money(state.stake),true,!canDeal);
     }else if(phase==="insurance"){
       message="庄家明牌 A，买保险吗？";
@@ -448,6 +453,7 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
   function restore(saved){
     if(modal.open) modal.close();
     state=saved || R.initial();
+    if(!state.handState && !stakes.includes(state.stake)) state.stake=stakes[0];
     if(!state.handState) state.dealerName=fx.resolveDealer(options,saved?.dealerName || "");
     render();
     schedule(true);
@@ -470,7 +476,8 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
   function act(action){
     const previous=state.handState?.phase;
     const active=state.handState?.active || 0;
-    if(!R.act(state,action,balance())) return;
+    const capLeft=options.capInfo ? options.capInfo().left : undefined;
+    if(!R.act(state,action,balance(),capLeft)) return;
     const h=state.handState, ended=h.phase==="end";
     const result=ended?state.records[0]:null;
     if(!journal.write(state,result?.cashDelta || 0)) return;
@@ -506,7 +513,7 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
         <p>起手天生 21 点净赢 1.5 倍，双方天生和局。普通胜局净赢一倍。五张未爆为五小龙，净赢两倍。庄家天生优先结算。</p>
         <p>首两张可加倍，只补一张。点值相同可分牌一次，两手各押同额，分出的手可加倍。分 A 每手只补一张。分牌后 21 点算普通牌。</p>
         <p>庄家明牌 A 时可花半注买保险。庄家天生时保险净赢两倍，否则损失保险金。未分牌、未买保险的首两张可投降，损失半注。认输则放弃全部已押筹码。</p>
-        <p>本局筹码在结算时统一记账，亏损以钱包余额为限。黑卡只记胜负。净赢增加连胜，净输清零，和局保留。从第 3 连胜起，净赢另加 20% 彩金，向上取整到 ¥10。</p>
+        <p>本局筹码在结算时统一记账，亏损以钱包余额为限，当日净盈利受翡翠沙龙 VIP 兑付上限约束（达限后仍可继续切磋与触发彩头剧情）。黑卡只记胜负。净赢增加连胜，净输清零，和局保留。从第 3 连胜起，净赢另加 10% 彩金（向上取整到 ¥10，单把上限 ¥500）。</p>
         <p>同行或同区空闲的已结识角色可直接担任荷官，跨区需好感≥20且空闲（好感≥50或学伴可抽空赴约），随时也可由翡翠沙龙驻场荷官发牌。有熟悉的角色担任荷官时，每局结算无论胜负、认输或平局均可写入剧情。</p></div>`;
     }else if(kind==="history"){
       title="最近 30 局";
@@ -526,7 +533,7 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
       body+=r.hands.map((p,i)=>`<p>第 ${i+1} 手 · ${Number(p.points)} 点 · ${p.doubled?"加倍 · ":""}${escape(p.title)}　${signed(p.profit)}</p>`).join("");
       if(r.insuranceNet) body+="<p>保险净额 "+signed(r.insuranceNet)+"</p>";
       if(r.bonus) body+="<p>🔥 含连胜彩金 "+signed(r.bonus)+"</p>";
-      if(!r.blackCard && r.cashDelta!==r.net+r.bonus) body+="<p>已按钱包余额封顶</p>";
+      if(!r.blackCard && r.cashDelta!==r.net+r.bonus) body+="<p>"+(r.salonCapped?"已按今日翡翠沙龙兑付上限封顶":"已按钱包余额封顶")+"</p>";
       body+="<p>当前钱包 "+money(balance())+"</p>";
       if(r.reshuffled) body+="<p>余牌不足 65 张，已洗入新靴。</p>";
       const outcome=r.net>0?"win":r.net<0?"lose":"push";

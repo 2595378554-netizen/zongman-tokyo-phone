@@ -89,14 +89,14 @@ PHONE_UI_JS = r"""
     bHours: 2, bPlace: '', bCall: '', bCar: '', bMirSpot: '',
     oMode: 'set', oSel: '默认约会装', oCustom: '', mixTab: '上衣', mixSel: {},
     aSel: [], aCustom: '', mOpen: { 'o:Lv1 · 好看日常': true, 'a:Lv1 · 亲密接触': true, 'a:Lv1 · 擦边动手': true },
-    pmOn: false, pmVenue: '', pmCustom: '', pmTier: 5000, pmAdds: [], pmAddC: '', cpSel: '',
+    pmOn: false, pmVenue: '', pmCustom: '', pmTier: 4000, pmAdds: [], pmAddC: '', cpSel: '',
     twistDraft: null, twistFilter: 'mix', twistBindBounty: true,
     fAmin: '', fAmax: '', fJob: '', fPer: '', fLook: '', fOth: '',
     smsTab: 'dm', smsQ: '', chatWith: '', chatDraft: {}, grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
     herFilt: 'known', herArea: 'all', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
-    mapArea: 'academy', sgTab: 'slot', sgBet: 100, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
+    mapArea: 'academy', sgTab: 'slot', sgBet: 50, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
     sgFx: {
       slot: { reels: ['🍒', '💎', '🐉'], win: '', hi: [0, 0, 0] },
       rou: { deg: 0, num: null, col: '', win: false },
@@ -356,7 +356,7 @@ PHONE_UI_JS = r"""
       const x = pick(E.ODD_LOCAL[c]);
       const r = Math.random();
       const k = r < 0.15 ? '稀有' : r < 0.55 ? '普通' : '小';
-      const p = k === '稀有' ? 1800 : k === '普通' ? 800 : 350;
+      const p = k === '稀有' ? 1200 : k === '普通' ? 500 : 220;
       return { c, k, p, n: x[0], e: x[1] };
     });
     D = { day, items, bought: [], odd, oddBought: [], bag: null };
@@ -1218,7 +1218,7 @@ PHONE_UI_JS = r"""
           ${hasPremCp ? `<div class="note">🎟 已使用高级约会券：<b>${esc(premDesc)}</b>（场地费全免）</div>` : `
           <div class="chips">${E.PREM_VENUES.map(v => `<button type="button" class="chip ${UI.pmVenue === v.n ? 'on' : ''}" data-pmv="${esc(v.n)}">${esc(v.n)}<small style="opacity:.75;margin-left:4px">¥${fmtMoney(Math.round(v.p * mkDisc))}</small></button>`).join('')}
             <button type="button" class="chip ${UI.pmVenue === '__c' ? 'on' : ''}" data-pmv="__c">✍️ 自己写场地</button></div>
-          ${UI.pmVenue === '__c' ? `<input id="pmCustom" value="${esc(UI.pmCustom)}" placeholder="写下你想包场的地点…"><div class="chips" style="margin-top:4px">${[3000, 8000, 15000].map(t => `<button type="button" class="chip ${UI.pmTier === t ? 'on' : ''}" data-pmt="${t}">¥${fmtMoney(t)}</button>`).join('')}</div>` : ''}
+          ${UI.pmVenue === '__c' ? `<input id="pmCustom" value="${esc(UI.pmCustom)}" placeholder="写下你想包场的地点…"><div class="chips" style="margin-top:4px">${[1500, 4000, 8000].map(t => `<button type="button" class="chip ${UI.pmTier === t ? 'on' : ''}" data-pmt="${t}">¥${fmtMoney(t)}</button>`).join('')}</div>` : ''}
           ${pv ? `<div class="note">${esc(pv.d)}</div>` : ''}`}
           <div class="vgh">惊喜加项（每加一项，结算好感再+1）</div>
           <div class="chips">${E.PREM_ADDS.map(a => `<button type="button" class="chip ${UI.pmAdds.includes(a.n) ? 'on' : ''}" data-pma="${esc(a.n)}">${esc(a.n)}<small style="opacity:.75;margin-left:4px">¥${Math.round(a.p * mkDisc)}</small></button>`).join('')}</div>
@@ -2259,7 +2259,7 @@ PHONE_UI_JS = r"""
     /* ----- TAB 1: 🏡 资产（纯不动产：8大区房产 + 6类载具 + RP自定义登记） ----- */
     if (UI.bagSeg === 'asset') {
       const ef = UI.estateFilt || 'all';
-      const subBar = `<div class="sysprof"><b>🏡 龙脉不动产总览</b>房产与产业 ${totalHouses} 处（含7大城区+浮空神州预设）｜ 载具 ${totalCars} 辆（跑车/长轿/直升机/浮空车/游艇/宇宙飞船）<br><small style="opacity:.75">支持直接置业，也支持 RP 剧情中口胡置业（AI 写「不动产+：名称」或「载具+：名称」，或点下方手动登记）</small></div>
+      const subBar = `<div class="sysprof"><b>🏡 龙脉不动产总览</b>房产与产业 ${totalHouses} 处（含7大城区+浮空神州预设）｜ 载具 ${totalCars} 辆（跑车/长轿/直升机/浮空车/游艇/宇宙飞船）<br><small style="opacity:.75">预设房产每月 1 日自动产生房价 <b>4%</b> 真实租金分红；RP 自定义登记的不动产/载具可作约会主场与出行，不计入系统租金分红。</small></div>
       <div style="margin-bottom:8px"><button class="btn sub sm" id="estAddBtn">${UI.estAddOpen ? '收起登记' : '+ ✍️ 登记自定义不动产 / 载具（RP口胡购入）'}</button></div>
       ${UI.estAddOpen ? `<div class="usebox" style="margin-bottom:10px">
         <div class="chips" style="margin-bottom:6px">
@@ -2287,8 +2287,9 @@ PHONE_UI_JS = r"""
 
       const houseHtml = (ef === 'all' || ef === 'house') ? `<div class="vgh">🏠 全域私宅房产（已拥 ${totalHouses} 处 · 预设 ${A.houses.length}/${E.HOUSES_DEF.length}${custProps.length ? ' + 自置 ' + custProps.length : ''}）</div>` + custPropCards + E.HOUSES_DEF.map(h => {
         const own = A.houses.includes(h.id);
+        const rent = Math.round(h.price * (E.HOUSE_RENT_RATE || 0.04));
         return `<div class="acard ${own ? 'owned' : ''}"><div class="ahd"><div class="anm">${h.icon} ${esc(h.id)} <small class="mu">可住${h.cap}人</small></div><div class="aprice">${own ? '✅ 已拥有' : '¥' + fmtMoney(h.price)}</div></div>
-          <div class="tags" style="margin-top:4px"><span class="tag">${esc(h.district || '')}</span><span class="tag">${esc(h.tag)}</span></div><div class="adesc">${esc(h.desc)}</div>
+          <div class="tags" style="margin-top:4px"><span class="tag">${esc(h.district || '')}</span><span class="tag">💰 月租分红 ¥${fmtMoney(rent)}</span><span class="tag">${esc(h.tag)}</span></div><div class="adesc">${esc(h.desc)}</div>
           ${own ? `<div class="ops"><button class="btn main sm" data-openhouse="${esc(h.id)}">🏠 进入私宅互动</button></div>` : `<button class="btn main sm" data-buyhouse="${esc(h.id)}">购置私宅</button>`}</div>`;
       }).join('') : '';
 
@@ -2390,25 +2391,29 @@ PHONE_UI_JS = r"""
         const free = freeExt + freeCpList.length;
         const nN = giftItems.filter(g => /（N）/.test(g)).length, nR = giftItems.filter(g => /（R）/.test(g)).length;
         const busyG = UI.aiBusy === 'gacha', busyM = UI.aiBusy === 'mix';
-        pane = `<div class="item gbx"><div class="nm2">🎰 心动盲盒<small>单抽 ¥300 ｜ 十连 ¥2,700</small></div>
+        pane = `<div class="item gbx"><div class="nm2">🎰 心动盲盒<small>单抽 ¥200 ｜ 十连 ¥1,800</small></div>
             <div class="chips" style="margin:6px 0 4px;align-items:center">
               <button class="chip ${!UI.gachaAI ? 'on' : ''}" data-gai="0">⚡ 本地秒抽</button>
               <button class="chip ${UI.gachaAI ? 'on' : ''}" data-gai="1">✨ AI 口胡出货</button>
               <button class="linkbtn" id="goAiSetG" style="margin-left:auto;font-size:11px">⚙️ ${esc(apiLabel)}</button>
             </div>
             <div class="pity">已抽 ${pity}/50 必出SSR${free ? ` ｜ 免费抽×${free}` : ''} · ${UI.gachaAI ? '✨ AI将结合当前东京剧情现编脑洞礼物（失败自动回退本地）' : '抽到的礼物自动存入「🎒 背包 → 物品」'}</div>
-            <div class="ops" style="margin-top:8px"><button class="btn main" id="g1" ${busyG ? 'disabled' : ''}>${busyG ? '✨ AI 捏造中…' : '单抽 ¥300'}</button><button class="btn main" id="g10" ${busyG ? 'disabled' : ''}>${busyG ? '⏳ 请稍候…' : '十连 ¥2,700'}</button>${free > 0 ? `<button class="btn sub" id="gfree" ${busyG ? 'disabled' : ''}>免费抽(${free})</button>` : ''}</div>
+            <div class="ops" style="margin-top:8px"><button class="btn main" id="g1" ${busyG ? 'disabled' : ''}>${busyG ? '✨ AI 捏造中…' : '单抽 ¥200'}</button><button class="btn main" id="g10" ${busyG ? 'disabled' : ''}>${busyG ? '⏳ 请稍候…' : '十连 ¥1,800'}</button>${free > 0 ? `<button class="btn sub" id="gfree" ${busyG ? 'disabled' : ''}>免费抽(${free})</button>` : ''}</div>
             <div class="gacha" id="gres">${UI.gres}</div>
             ${UI.gres ? `<div style="margin-top:6px;text-align:right"><button class="linkbtn" id="goGiftBag">🎒 去背包查看并送人 ›</button></div>` : ''}</div>
           <div class="item gbx"><div class="nm2">🔮 礼物合成<small>3件同级 → 进阶翻牌（22%大成功跳级！${UI.gachaAI ? ' · ✨AI融合炼成' : ''}）</small></div>
             <div class="ops"><button class="btn main sm" id="mixN" ${nN >= 3 && !busyM ? '' : 'disabled'}>${busyM ? '✨ AI 炼成中…' : `N×3 合成（有${nN}件）`}</button><button class="btn main sm" id="mixR" ${nR >= 3 && !busyM ? '' : 'disabled'}>${busyM ? '⏳ 请稍候…' : `R×3 合成（有${nR}件）`}</button></div>
             <div class="gacha">${UI.mres}</div></div>`;
       } else if (UI.tradeTab === 'auc') {
-        pane = `<div class="note" style="margin:0 0 8px">🕶️ <b>东京地下二手秘密拍卖</b>：把背包里的物品、礼物或奇物匿名挂网竞拍，成交价通常为原价 <b>1.6×～3.2×</b>！</div>`
-          + (aucs.length ? aucs.map((it, idx) => `<div class="item auc-war"><div class="nm2"><span>🕶️</span>${esc(it.name)}<b style="margin-left:auto;color:#d97706">¥${fmtMoney(it.bid)}</b></div>
-            <div class="note" style="margin:-2px 0 6px"><span class="live-dot"></span>实时出价中 · 原估价 ¥${fmtMoney(it.base)}</div>
+        pane = `<div class="note" style="margin:0 0 8px">🕶️ <b>东京地下二手秘密拍卖</b>：每件拍品最多抬价 <b>3 轮</b>（第 2 轮起可能遇冷停拍，第 3 轮冲高有流拍折价风险），高稀有藏品与剧情战利品最易拍出溢价！</div>`
+          + (aucs.length ? aucs.map((it, idx) => {
+            const bumps = Number(it.bumps) || 0, maxB = Number(it.maxBumps) || 3, closed = !!it.closed || bumps >= maxB;
+            const statusTxt = closed ? '已锁价 · 待结拍收款' : `已抬价 ${bumps}/${maxB} 轮${bumps === 2 ? '（下轮高风险冲高）' : ''}`;
+            return `<div class="item auc-war"><div class="nm2"><span>🕶️</span>${esc(it.name)}<b style="margin-left:auto;color:#d97706">¥${fmtMoney(it.bid)}</b></div>
+            <div class="note" style="margin:-2px 0 6px"><span class="live-dot"></span>${statusTxt} · 估价 ¥${fmtMoney(it.base)}</div>
             <div class="lr-auc-log">${(it.logs || []).map(l => `<div><b>${esc(l.who)}</b>：${esc(l.msg)}</div>`).join('')}</div>
-            <div class="ops"><button class="btn sub sm" data-aucbump="${idx}">⚡ 刷新竞价</button><button class="btn main sm" data-aucclaim="${idx}">💰 结拍收款 ¥${fmtMoney(it.bid)}</button></div></div>`).join('') : '<div class="empty">暂无寄售物品。去「🎒 背包 → 物品」对任意藏品点「🕶️ 卖」即可上架！</div>');
+            <div class="ops"><button class="btn sub sm" data-aucbump="${idx}" ${closed ? 'disabled' : ''}>${closed ? '🔒 竞价结束' : `⚡ 抬价竞拍 (${bumps}/${maxB})`}</button><button class="btn main sm" data-aucclaim="${idx}">💰 结拍收款 ¥${fmtMoney(it.bid)}</button></div></div>`;
+          }).join('') : '<div class="empty">暂无寄售物品。去「🎒 背包 → 物品」对任意藏品点「🕶️ 卖」即可上架！</div>');
       } else {
         const D = ensureDailyShop(st);
         const busyO = UI.aiBusy === 'odd', busyB = UI.aiBusy === 'bag';
@@ -2425,12 +2430,12 @@ PHONE_UI_JS = r"""
             <div class="ops"><button class="btn ${sold ? 'sub' : 'main'}" data-buyodd="${i}" ${sold ? 'disabled' : ''}>${sold ? '已买下' : '买下进物品'}</button></div></div>`;
         }).join('');
         const B = D.bag;
-        const bagCard = `<div class="item"><div class="nm2"><span style="font-size:19px">🎒</span>神秘盲袋${B && B.ai ? '<span class="tag" style="margin-left:4px">AI口胡</span>' : ''}<b style="margin-left:auto;color:#ff5f8f">¥1,000</b></div>
+        const bagCard = `<div class="item"><div class="nm2"><span style="font-size:19px">🎒</span>神秘盲袋${B && B.ai ? '<span class="tag" style="margin-left:4px">AI口胡</span>' : ''}<b style="margin-left:auto;color:#ff5f8f">¥600</b></div>
           <div class="note" style="margin:-4px 0 8px">每日限拆1次，开出的趣味/脑洞奇物自动进入「🎒 背包 → 物品」！可选本地秒拆或让 AI 现编。</div>
           ${B ? `<div class="gacha"><div class="gcard flip"><div class="gin"><div class="gf">?</div><div class="gb ${B.k === '稀有' ? 'SSR' : B.k === '普通' ? 'R' : 'N'}"><span>${esc(B.k)}<small>${esc(B.n)}</small></span></div></div></div></div><div class="note">✨ ${esc(B.n)}：${esc(B.e)}（估价 ¥${fmtMoney(B.val)}）</div>` : ''}
           <div class="ops">${B
             ? '<button class="btn sub" disabled>今天已拆过</button>'
-            : `<button class="btn main" id="buyBag" ${busyB ? 'disabled' : ''}>⚡ ¥1,000 秒拆</button><button class="btn sub" id="buyBagAI" ${busyB ? 'disabled' : ''}>${busyB ? '✨ AI 现编中…' : '✨ ¥1,000 AI 拆袋'}</button>`}</div></div>`;
+            : `<button class="btn main" id="buyBag" ${busyB ? 'disabled' : ''}>⚡ ¥600 秒拆</button><button class="btn sub" id="buyBagAI" ${busyB ? 'disabled' : ''}>${busyB ? '✨ AI 现编中…' : '✨ ¥600 AI 拆袋'}</button>`}</div></div>`;
         pane = `<div class="note" style="margin:0 0 8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>每天刷新特权券与趣味奇物；奇物与盲袋支持 AI 口胡现编。</span><button class="linkbtn" id="goAiSetS" style="margin-left:auto;font-size:11px">⚙️ ${esc(apiLabel)}</button></div>
           ${cpCards}
           <div class="vgh" style="display:flex;align-items:center;justify-content:space-between"><span>✨ 今日奇物（使用时摇命运判定）</span><button class="btn main sm" id="aiGenOdd" ${busyO ? 'disabled' : ''}>${busyO ? '✨ AI 进货中…' : '✨ AI 脑洞进货'}</button></div>
@@ -2523,7 +2528,7 @@ PHONE_UI_JS = r"""
     };
     const openMysteryBag = async (useAI) => {
       if (UI.aiBusy) return;
-      if (st.钱包 !== '∞' && (+st.钱包 || 0) < 1000) return toast('⚠️ 余额不足 ¥1,000');
+      if (st.钱包 !== '∞' && (+st.钱包 || 0) < 600) return toast('⚠️ 余额不足 ¥600');
       const r = Math.random(), k = r < 0.14 ? '稀有' : r < 0.5 ? '普通' : '整活';
       let item = null, usedAI = false;
       if (useAI && typeof window.zmAiGenBag === 'function') {
@@ -2535,12 +2540,12 @@ PHONE_UI_JS = r"""
       }
       if (!item) {
         const it = pick(E.BAG_LOCAL[k]);
-        const val = k === '稀有' ? rnd(3000, 6000) : k === '普通' ? rnd(600, 1200) : rnd(150, 400);
+        const val = k === '稀有' ? rnd(1800, 3600) : k === '普通' ? rnd(400, 800) : rnd(120, 300);
         item = { k, n: it[0], e: it[1], val, ai: false };
       }
       ensureDailyShop(st);
       patchExt(vv => { if (vv.zm_daily_shop) vv.zm_daily_shop.bag = item; });
-      window.zmLedger([`钱包：-1000（${usedAI ? 'AI脑洞' : ''}拆开神秘盲袋）`, `奇物+：${item.n}（${item.e}）`]);
+      window.zmLedger([`钱包：-600（${usedAI ? 'AI脑洞' : ''}拆开神秘盲袋）`, `奇物+：${item.n}（${item.e}）`]);
       if (usedAI) checkAchieve(st, 'ai_curio');
       if (k === '稀有') showStamp('✨ 稀有奇物 · JACKPOT', true);
       toast(`🎒 ${usedAI ? 'AI现编' : ''}拆出[${k}] ${item.n}，已放入背包→物品！`);
@@ -2552,7 +2557,7 @@ PHONE_UI_JS = r"""
     // 盲盒抽奖 + 合成（支持本地秒抽 / AI口胡出货 + 自动兜底）
     const doPull = async (cnt, isFree) => {
       if (UI.aiBusy) return;
-      const cost = isFree ? 0 : (cnt === 10 ? 2700 : 300);
+      const cost = isFree ? 0 : (cnt === 10 ? 1800 : 200);
       if (cost && st.钱包 !== '∞' && (+st.钱包 || 0) < cost) return toast('⚠️ 余额不足');
       let pity = +(extV().zm_pity || 0), totalPulls = +(extV().zm_pulls || 0);
       const rarities = [];
@@ -2636,8 +2641,11 @@ PHONE_UI_JS = r"""
     };
 
     const listAuc = (name, base) => {
-      const mul = 1.6 + Math.random() * 1.4, bid = Math.round(base * mul / 50) * 50;
-      const item = { id: 'a' + Date.now(), name, base, bid, logs: [{ who: '东京暗网神秘买家', msg: `起拍即加价至 ¥${fmtMoney(bid)}！` }] };
+      const mul = 0.95 + Math.random() * 0.40, bid = Math.max(20, Math.round(base * mul / 10) * 10);
+      const item = {
+        id: 'a' + Date.now(), name, base, bid, bumps: 0, maxBumps: 3, closed: false,
+        logs: [{ who: '东京暗网买手', msg: `起拍落槌试探价 ¥${fmtMoney(bid)}！` }]
+      };
       patchExt(vv => { vv.zm_auc = (Array.isArray(vv.zm_auc) ? vv.zm_auc : []).concat([item]); });
       UI.bagSeg = 'trade'; UI.tradeTab = 'auc'; toast(`🕶️ 「${name}」已匿名上架地下寄售！`); render();
     };
@@ -2653,13 +2661,13 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-aucrp]').forEach(b => b.onclick = () => {
       const it = rpItems[+b.dataset.aucrp]; if (!it) return;
       const vm = it.match(/[¥￥]\s*([0-9,，]+)/);
-      const base = vm ? (parseInt(vm[1].replace(/[,，]/g, ''), 10) || 1000) : 1000;
+      const base = vm ? Math.min(20000, Math.max(50, parseInt(vm[1].replace(/[,，]/g, ''), 10) || 600)) : 600;
       window.zmLedger([`物品-：${it}`]);
       listAuc(it.split('（')[0], base);
     });
     $v.querySelectorAll('[data-aucgf]').forEach(b => b.onclick = () => {
       const g = giftItems[+b.dataset.aucgf]; if (!g) return;
-      const base = /SSR/.test(g) ? 4500 : /SR/.test(g) ? 1500 : /R/.test(g) ? 500 : 200;
+      const base = /SSR/.test(g) ? 2800 : /SR/.test(g) ? 750 : /R/.test(g) ? 160 : 60;
       window.zmLedger([`礼物-：${g}`]);
       listAuc(g.split('（')[0], base);
     });
@@ -2672,16 +2680,49 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-aucst]').forEach(b => b.onclick = () => {
       const it = oddItems[+b.dataset.aucst]; if (!it) return;
       window.zmLedger([`奇物-：${it}`]);
-      listAuc(it.split('（')[0], 900);
+      listAuc(it.split('（')[0], 500);
     });
     $v.querySelectorAll('[data-aucbump]').forEach(b => b.onclick = () => {
       const i = +b.dataset.aucbump;
+      let msgToast = '';
       patchExt(vv => {
         const it = (vv.zm_auc || [])[i]; if (!it) return;
-        const add = Math.round(it.base * (0.25 + Math.random() * 0.55) / 50) * 50;
-        it.bid += add;
-        it.logs.push({ who: pick(['银座匿名收藏家', '秋叶原神豪', '群玉阁特派买手', '重樱秘宝商']), msg: `再次加价 +¥${fmtMoney(add)} → ¥${fmtMoney(it.bid)}！` });
+        const bumps = Number(it.bumps) || 0, maxB = Number(it.maxBumps) || 3;
+        if (it.closed || bumps >= maxB) return;
+        const nextB = bumps + 1;
+        it.bumps = nextB;
+        it.maxBumps = maxB;
+        const buyer = pick(['银座匿名收藏家', '秋叶原神豪', '群玉阁特派买手', '重樱秘宝商']);
+        if (nextB === 1) {
+          const add = Math.max(10, Math.round(it.base * (0.15 + Math.random() * 0.20) / 10) * 10);
+          it.bid += add;
+          it.logs.push({ who: buyer, msg: `第1轮抬价 +¥${fmtMoney(add)} → ¥${fmtMoney(it.bid)}！` });
+        } else if (nextB === 2) {
+          if (Math.random() < 0.65) {
+            const add = Math.max(10, Math.round(it.base * (0.15 + Math.random() * 0.20) / 10) * 10);
+            it.bid += add;
+            it.logs.push({ who: buyer, msg: `第2轮继续跟进 +¥${fmtMoney(add)} → ¥${fmtMoney(it.bid)}！` });
+          } else {
+            it.closed = true;
+            it.logs.push({ who: '拍场司仪', msg: `买家观望退场，价格锁定在 ¥${fmtMoney(it.bid)}，请直接结拍收款。` });
+            msgToast = '拍场遇冷停拍，当前报价已锁定';
+          }
+        } else {
+          it.closed = true;
+          if (Math.random() < 0.45) {
+            const add = Math.max(20, Math.round(it.base * (0.25 + Math.random() * 0.25) / 10) * 10);
+            it.bid += add;
+            it.logs.push({ who: buyer, msg: `🔥 终轮绝杀抢拍 +¥${fmtMoney(add)} → 终价 ¥${fmtMoney(it.bid)}！` });
+            msgToast = '🔥 终轮冲高成功！';
+          } else {
+            const floor = Math.max(20, Math.round(it.base * 0.65 / 10) * 10);
+            it.bid = Math.min(it.bid, floor);
+            it.logs.push({ who: '拍场司仪', msg: `💥 要价过高流拍！由暗网保底回收商按 ¥${fmtMoney(it.bid)} 接盘。` });
+            msgToast = '💥 终轮流拍，转为保底回收价';
+          }
+        }
       });
+      if (msgToast) toast(msgToast);
       render();
     });
     $v.querySelectorAll('[data-aucclaim]').forEach(b => b.onclick = () => {
@@ -2936,7 +2977,8 @@ PHONE_UI_JS = r"""
   }
 
   /* 🎰 娱乐城 & 鸣神大社抽签（斗地主/21点独立牌桌 + 4款带完整物理/动效小游戏，兼容 no-anim 极简模式） */
-  const salonBets = [100, 300, 1000, 3000];
+  const salonBets = [50, 200, 500, 1500];
+  const ddzBets = [10, 30, 100, 300];
   let ddzTable = null, bjTable = null;
   function salonAreaOf(loc) {
     const s = String(loc || '');
@@ -3059,16 +3101,17 @@ PHONE_UI_JS = r"""
       };
     });
   }
-  function openTable(mount, key, save) {
+  function openTable(mount, key, save, tableStakes) {
     const host = document.createElement('div');
     $v.replaceChildren(host);
     $v.scrollTop = 0;
     return mount(host, {
       portrait: n => characterImgTag(n, true),
       escape: esc,
-      stakes: salonBets,
+      stakes: tableStakes || salonBets,
       load: () => extV()[key] || '',
       save,
+      capInfo: () => (window.zmSalonCapInfo ? window.zmSalonCapInfo() : null),
       roster: salonRoster,
       context: salonContext,
       storyTrigger: (text, title) => askSheet(text, title),
@@ -3077,11 +3120,11 @@ PHONE_UI_JS = r"""
   }
   function ddzView() {
     if (ddzTable) ddzTable.resume();
-    else ddzTable = openTable(mountDdz, 'zm_ddz', window.zmSaveDdz);
+    else ddzTable = openTable(mountDdz, 'zm_ddz', window.zmSaveDdz, ddzBets);
   }
   function bjView() {
     if (bjTable) bjTable.resume();
-    else bjTable = openTable(mountBj, 'zm_bj', window.zmSaveBj);
+    else bjTable = openTable(mountBj, 'zm_bj', window.zmSaveBj, salonBets);
   }
   window.__ZM_pause = () => { ddzTable?.pause(); bjTable?.pause(); };
 
@@ -3143,19 +3186,38 @@ PHONE_UI_JS = r"""
     sgPending = null;
     sgClearTimers();
     UI.sgBusy = false;
-    UI.sgMsg = p.msg;
-    UI.sgResCls = p.resCls || '';
+    let finalMsg = p.msg;
+    let finalFloat = p.floatAmt || 0;
     if (p.applyFx) p.applyFx();
-    if (p.log) UI.sgLog.unshift(p.log);
-    if (p.ledger && p.ledger.length) {
+    if (p.salonTitle && typeof p.salonDelta === 'number' && typeof window.zmSalonSettle === 'function') {
       sgFlushing = true; sgDidRender = false;
-      try { window.zmLedger(p.ledger); } finally { sgFlushing = false; }
+      let r = null;
+      try { r = window.zmSalonSettle(p.salonTitle, p.salonDelta); } finally { sgFlushing = false; }
+      if (r && r.capped) {
+        finalFloat = r.actual;
+        finalMsg = r.actual > 0
+          ? `${p.msg}（受今日 VIP 兑付上限实收 +¥${fmtMoney(r.actual)}）`
+          : `${p.msg}（今日 VIP 兑付额度已满，记为名誉彩头）`;
+      }
+      UI.sgMsg = finalMsg;
+      UI.sgResCls = p.resCls || '';
+      if (p.log) UI.sgLog.unshift(finalMsg);
       if (!sgDidRender) render();
     } else {
-      render();
+      UI.sgMsg = finalMsg;
+      UI.sgResCls = p.resCls || '';
+      if (p.log) UI.sgLog.unshift(p.log);
+      if (p.omiDay) patchExt(vv => { vv.zm_omi_day = p.omiDay; });
+      if (p.ledger && p.ledger.length) {
+        sgFlushing = true; sgDidRender = false;
+        try { window.zmLedger(p.ledger); } finally { sgFlushing = false; }
+        if (!sgDidRender) render();
+      } else {
+        render();
+      }
     }
     if (showEffects && animOn()) {
-      if (p.floatAmt) floatMoney(p.floatAmt, p.floatTag || '娱乐城');
+      if (finalFloat) floatMoney(finalFloat, p.floatTag || '娱乐城');
       if (p.stamp) showStamp(p.stamp, !!p.stampHot);
       if (p.confetti) sgConfetti(p.confetti);
     }
@@ -3219,7 +3281,7 @@ PHONE_UI_JS = r"""
       const slipCls = o.rank === '大吉' ? ' daji' : o.rank === '凶' ? ' xiong' : '';
       const rightHtml = o.state === 'reveal' && o.rank
         ? `<div class="sg-omi-slip unfurl${slipCls}" id="sgOmiSlip"><div class="sg-omi-hd"><span class="sg-omi-rank">${esc(o.rank)}</span><span class="sg-omi-seal">鸣神灵脉</span></div><div class="sg-omi-txt">${esc(o.desc)}</div></div>`
-        : `<div class="sg-omi-idle" id="sgOmiIdle"><b>⛩️ 鸣神大社 · 御神签</b>摇动红木签筒祈福求运，大吉可获灵脉福缘 ¥300。</div>`;
+        : `<div class="sg-omi-idle" id="sgOmiIdle"><b>⛩️ 鸣神大社 · 御神签</b>每日限求 1 签（香油钱 ¥20），大吉可获灵脉福缘 ¥200。</div>`;
       stageHtml = `<div class="sg-stage${stageCls}" id="sgStage">
         <div class="sg-omi-box">
           <div class="sg-shaker-wrap">
@@ -3230,17 +3292,26 @@ PHONE_UI_JS = r"""
         </div>
       </div>`;
     }
+    const omiDay = st.calendarDate || E.dayKey(st.日期) || 'd0';
+    const omiDone = extV().zm_omi_day === omiDay;
+    const salonCap = window.zmSalonCapInfo ? window.zmSalonCapInfo() : { lv: st.等级 || 1, net: 0, cap: 20000, left: 20000, reached: false };
+    const capLine = st.钱包 === '∞'
+      ? '💎 无限黑卡 VIP 贵宾厅 · 自由娱乐'
+      : (salonCap.reached
+        ? `💎 翡翠沙龙今日兑付已达上限（Lv${salonCap.lv} ¥${fmtMoney(salonCap.cap)}）· 当前为名誉彩头切磋`
+        : `💎 今日 VIP 兑付额度（Lv${salonCap.lv}）：已净赢 ¥${fmtMoney(Math.max(0, salonCap.net))} / ¥${fmtMoney(salonCap.cap)}（余 ¥${fmtMoney(salonCap.left)}）`);
     let gameHtml = '';
     if (isOmi) {
       gameHtml = `<div class="casino omi-theme">
         <div class="bal"><span>⛩️ 鸣神大社 · 灵脉御神签</span><b>${st.钱包 === '∞' ? '∞ 黑卡' : '¥' + fmtMoney(st.钱包)}</b></div>
         ${stageHtml}
         <div class="res${resCls}" id="sgRes">${esc(UI.sgMsg)}</div>
-        <div class="ops"><button class="btn main" id="sgPlay"${dis}>🎋 摇一支御神签（¥50）</button></div>
+        <div class="ops"><button class="btn main" id="sgPlay"${(UI.sgBusy || omiDone) ? ' disabled' : ''}>${omiDone ? '⛩️ 今日已求过御神签（明日刷新）' : '🎋 摇一支御神签（¥20 · 每日限1次）'}</button></div>
       </div>`;
     } else {
       gameHtml = `<div class="casino">
         <div class="bal"><span>🎰 当前筹码余额</span><b>${st.钱包 === '∞' ? '∞ 黑卡' : '¥' + fmtMoney(st.钱包)}</b></div>
+        <div class="note" style="margin:-2px 0 8px;font-size:11px;text-align:center">${esc(capLine)}</div>
         ${stageHtml}
         <div class="res${resCls}" id="sgRes">${esc(UI.sgMsg)}</div>
         <div class="chips">${bets.map(bt => `<button class="chip ${UI.sgBet === bt ? 'on' : ''}" data-bet="${bt}"${dis}>¥${bt}</button>`).join('')}</div>
@@ -3285,14 +3356,16 @@ PHONE_UI_JS = r"""
       const curSt = window.zmState();
       const seq = ++sgSeq;
 
-      /* --- 4. 鸣神大社求签 --- */
+      /* --- 4. 鸣神大社求签（每日限1次，杜绝刷钱） --- */
       if (UI.sgTab === 'omi') {
-        if (curSt.钱包 !== '∞' && (+curSt.钱包 || 0) < 50) return toast('余额不足 ¥50');
+        const curDay = curSt.calendarDate || E.dayKey(curSt.日期) || 'd0';
+        if (extV().zm_omi_day === curDay) return toast('⛩️ 今日已求过御神签，明天再来祈福吧');
+        if (curSt.钱包 !== '∞' && (+curSt.钱包 || 0) < 20) return toast('余额不足 ¥20');
         const list = [
-          ['大吉', '🐉 龙脉大吉！气运爆棚，今日遇佳人必得欢心（附赠 ¥300 福缘）', 250],
-          ['中吉', '🌸 鸣神中吉：微风拂面，适合带少女逛街吃甜品', -50],
-          ['小吉', '🍡 小吉：平淡温馨，记得买一份油豆腐或蜜瓜', -50],
-          ['凶', '⚡ 凶签：小心修罗场撞见熟人，不过大吉大利化解即可', -50]
+          ['大吉', '🐉 龙脉大吉！气运爆棚，今日遇佳人必得欢心（附赠 ¥200 福缘）', 180],
+          ['中吉', '🌸 鸣神中吉：微风拂面，适合带少女逛街吃甜品', -20],
+          ['小吉', '🍡 小吉：平淡温馨，记得买一份油豆腐或蜜瓜', -20],
+          ['凶', '⚡ 凶签：小心修罗场撞见熟人，不过大吉大利化解即可', -20]
         ];
         const r = pick(list);
         const isDaji = r[0] === '大吉';
@@ -3300,6 +3373,7 @@ PHONE_UI_JS = r"""
           msg: `【${r[0]}】${r[1]}`,
           resCls: isDaji ? 'win-big' : (r[0] === '凶' ? 'lose' : ''),
           ledger: [`钱包：${r[2] >= 0 ? '+' : ''}${r[2]}（鸣神大社求签：${r[0]}）`],
+          omiDay: curDay,
           floatAmt: r[2] > 0 ? r[2] : 0,
           floatTag: '鸣神福缘',
           stamp: isDaji ? '🐉 龙脉大吉' : '',
@@ -3358,7 +3432,7 @@ PHONE_UI_JS = r"""
         const outcome = {
           msg, log: msg,
           resCls: winKind === 'big' ? 'win-big' : (winKind === 'sm' ? 'win' : 'lose'),
-          ledger: [`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙娱乐城）`],
+          salonTitle: '拉霸', salonDelta: delta,
           floatAmt: delta > 0 ? delta : 0,
           floatTag: winKind === 'big' ? '拉霸大奖' : '娱乐城',
           stamp, stampHot: winKind === 'big',
@@ -3438,7 +3512,7 @@ PHONE_UI_JS = r"""
         const outcome = {
           msg, log: msg,
           resCls: won ? (col === 'grn' ? 'win-big' : 'win') : 'lose',
-          ledger: [`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙娱乐城）`],
+          salonTitle: '轮盘', salonDelta: delta,
           floatAmt: won ? delta : 0,
           floatTag: col === 'grn' ? '轮盘零号×12' : '娱乐城',
           stamp: won && col === 'grn' ? '🟢 零号奇迹 ×12' : '',
@@ -3500,7 +3574,7 @@ PHONE_UI_JS = r"""
       const outcome = {
         msg, log: msg,
         resCls: won ? (isTriple ? 'win-big' : 'win') : 'lose',
-        ledger: [`钱包：${delta > 0 ? '+' : ''}${delta}（翡翠沙龙娱乐城）`],
+        salonTitle: '骰子', salonDelta: delta,
         floatAmt: won ? delta : 0,
         floatTag: '娱乐城',
         stamp: won && isTriple ? `🎲 豹子 ${d1}-${d2}-${d3}!` : '',
@@ -4005,9 +4079,20 @@ PHONE_UI_JS = r"""
 
   function walletView(st) {
     const logs = (st.收支 || []).slice().reverse();
-    const body = `<div class="hero"><div class="mv">${st.钱包 === '∞' ? '∞ 无限黑卡' : '¥' + fmtMoney(st.钱包)}</div><div class="ml">2077 人民币实时余额</div></div>
+    const A = assetD();
+    const houseVal = E.HOUSES_DEF.reduce((s, h) => s + (A.houses.includes(h.id) ? h.price : 0), 0);
+    const carVal = E.CARS_DEF.reduce((s, c) => s + (A.cars.includes(c.id) ? c.price : 0), 0);
+    const netWorth = st.钱包 === '∞' ? '∞ 无限资产' : ('¥' + fmtMoney((+st.钱包 || 0) + houseVal + carVal));
+    const pay = window.zmPaydayInfo ? window.zmPaydayInfo() : { stipend: (st.等级 || 1) * 3000, homes: 0, total: (st.等级 || 1) * 3000 };
+    const cap = window.zmSalonCapInfo ? window.zmSalonCapInfo() : { lv: st.等级 || 1, net: 0, cap: 20000, left: 20000, reached: false };
+    const body = `<div class="hero"><div class="mv">${st.钱包 === '∞' ? '∞ 无限黑卡' : '¥' + fmtMoney(st.钱包)}</div><div class="ml">2077 人民币实时现金 · 总资产估值 ${netWorth}</div></div>
+      <div class="gsec"><h4>📊 资产与额度概览</h4>
+        <div class="note" style="margin:0 0 4px">🏠 预设房产估值：¥${fmtMoney(houseVal)}（${A.houses.length} 处）｜ 🚗 载具估值：¥${fmtMoney(carVal)}（${A.cars.length} 辆）</div>
+        <div class="note" style="margin:0 0 4px">🐉 每月 1 日预计入账：¥${fmtMoney(pay.total)}（Lv${st.等级} 津贴 ¥${fmtMoney(pay.stipend || 0)} ＋ 房产租金 ¥${fmtMoney(pay.homes || 0)}）</div>
+        <div class="note" style="margin:0">🎰 今日翡翠沙龙 VIP 兑付（Lv${cap.lv}）：已净赢 ¥${fmtMoney(Math.max(0, cap.net))} / ¥${fmtMoney(cap.cap)}（剩余 ¥${fmtMoney(cap.left)}）</div>
+      </div>
       <div class="item">${logs.length ? logs.map(x => `<div class="rowi"><div class="ri2"><b class="${x.d >= 0 ? 'plus' : 'minus'}">${x.d >= 0 ? '+' : '-'}¥${fmtMoney(Math.abs(x.d))}</b><span class="nmx">${esc(x.why || '收支记录')}</span></div></div>`).join('') : '<div class="empty">暂无收支记录</div>'}</div>`;
-    page('💰 钱包明细', '每一笔人民币进出流水', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    page('💰 钱包明细', '每一笔人民币进出流水与资产估值', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
   }
 
   function meView(st) {
