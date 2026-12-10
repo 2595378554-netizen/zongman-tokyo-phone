@@ -3234,7 +3234,17 @@ PHONE_UI_JS = r"""
   }
 
   function sgView(st) {
-    const tabs = [['slot', '🍒 拉霸'], ['rou', '🎡 轮盘'], ['dice', '🎲 骰子'], ['ddz', '♠ 斗地主'], ['bj', '🃏 21点'], ['omi', '⛩️ 神社求签']];
+    const vipTables = [
+      ['ddz', '♠', '斗地主', '三人牌桌 · 邀约同玩'],
+      ['bj', '🃏', '21点', '庄闲对决 · 荷官发牌']
+    ];
+    const quickTabs = [
+      ['slot', '🍒 拉霸'],
+      ['rou', '🎡 轮盘'],
+      ['dice', '🎲 骰子'],
+      ['omi', '⛩️ 求签']
+    ];
+    const vipKeys = new Set(vipTables.map(t => t[0]));
     const bets = salonBets;
     if (!bets.includes(UI.sgBet)) UI.sgBet = bets[0];
     const isOmi = UI.sgTab === 'omi';
@@ -3328,12 +3338,17 @@ PHONE_UI_JS = r"""
       </div>`;
     }
 
-    page('🎰 翡翠沙龙娱乐城', '东京暗网小游戏 · 赢钱直接入账', `<div class="tabs" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="btn ${UI.sgTab === k ? 'main' : 'sub'}" style="flex:1 1 88px;white-space:nowrap" data-sgt="${k}">${l}</button>`).join('')}</div>${gameHtml}`, {
+    const vipHtml = `<div class="sg-sec-hd"><span>💎 VIP 桌面厅</span><small>邀约角色同桌 · 赌约直通剧情</small></div>
+      <div class="sg-vip-grid">${vipTables.map(([k, ic, title, sub]) => `<button class="sg-vip-card" data-sgt="${k}"><span class="sg-vip-ic">${ic}</span><span class="sg-vip-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="sg-vip-go">›</span></button>`).join('')}</div>`;
+    const quickHtml = `<div class="sg-sec-hd"><span>🎰 快捷消遣 · 鸣神求签</span><small>即点即玩</small></div>
+      <div class="sg-quick-tabs">${quickTabs.map(([k, l]) => `<button class="btn ${UI.sgTab === k ? 'main' : 'sub'}" data-sgt="${k}">${l}</button>`).join('')}</div>`;
+
+    page('🎰 翡翠沙龙娱乐城', 'VIP 棋牌对弈 · 快捷消遣 & 御神签', `${vipHtml}${quickHtml}${gameHtml}`, {
       back: () => { sgFlushPending(); UI.view = 'home'; UI.nav = 'home'; render(); }
     });
 
     $v.querySelectorAll('[data-sgt]').forEach(b => b.onclick = () => {
-      if (['ddz', 'bj'].includes(b.dataset.sgt)) {
+      if (vipKeys.has(b.dataset.sgt)) {
         sgFlushPending();
         UI.view = b.dataset.sgt;
         render();
