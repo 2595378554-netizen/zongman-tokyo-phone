@@ -2799,7 +2799,7 @@ PHONE_UI_JS = r"""
       ['twist', '意外与战情中心', '动态天气 · 突发遭遇战 · 紧急公干 · 剧情加料器'],
       ['cal', '日程表', '剧情月历 · 节日 · 赴约管理'],
       ['map', '东京全图', `7大城区 · 22子分区 · ${rosterCount}角色定位与传送`],
-      ['sg', '地下娱乐城 & 抽签', '斗地主 / 21点 / 拉霸 / 轮盘 / 骰子 / 鸣神大社求签'],
+      ['sg', '地下娱乐城 & 抽签', '斗地主 / 21点 / 五子棋 / 德州扑克 / 抽鬼牌 · 拉霸、轮盘、骰子与求签'],
       ['ach', '成就中心', '16项隐藏成就与人民币赏金'],
       ['wallet', '钱包明细', '查看近期每一笔人民币收支流水'],
       ['me', '我的龙脉资料', 'Lv1～Lv5 完整权限阶梯与战绩统计'],
@@ -2983,7 +2983,7 @@ PHONE_UI_JS = r"""
   /* 🎰 娱乐城 & 鸣神大社抽签（斗地主/21点独立牌桌 + 4款带完整物理/动效小游戏，兼容 no-anim 极简模式） */
   const salonBets = [50, 200, 500, 1500];
   const ddzBets = [10, 30, 100, 300];
-  let ddzTable = null, bjTable = null;
+  let activeTable = null, activeTableKey = '';
   function salonAreaOf(loc) {
     const s = String(loc || '');
     if (!s) return '';
@@ -3106,10 +3106,12 @@ PHONE_UI_JS = r"""
     });
   }
   function openTable(mount, key, save, tableStakes) {
+    if (activeTable) return activeTable.resume();
+    activeTableKey = UI.view;
     const host = document.createElement('div');
     $v.replaceChildren(host);
     $v.scrollTop = 0;
-    return mount(host, {
+    activeTable = mount(host, {
       portrait: n => characterImgTag(n, true),
       escape: esc,
       stakes: tableStakes || salonBets,
@@ -3123,14 +3125,15 @@ PHONE_UI_JS = r"""
     });
   }
   function ddzView() {
-    if (ddzTable) ddzTable.resume();
-    else ddzTable = openTable(mountDdz, 'zm_ddz', window.zmSaveDdz, ddzBets);
+    openTable(mountDdz, 'zm_ddz', window.zmSaveDdz, ddzBets);
   }
   function bjView() {
-    if (bjTable) bjTable.resume();
-    else bjTable = openTable(mountBj, 'zm_bj', window.zmSaveBj, salonBets);
+    openTable(mountBj, 'zm_bj', window.zmSaveBj, salonBets);
   }
-  window.__ZM_pause = () => { ddzTable?.pause(); bjTable?.pause(); };
+  function gomokuView() { openTable(mountGomoku, 'zm_gomoku', window.zmSaveGomoku, [0,50,200,500,1000]); }
+  function holdemView() { openTable(mountHoldem, 'zm_holdem', window.zmSaveHoldem, [20,50,150,500]); }
+  function oldmaidView() { openTable(mountOldmaid, 'zm_oldmaid', window.zmSaveOldmaid, [50,150,400,1000]); }
+  window.__ZM_pause = () => activeTable?.pause();
 
   const SG_SYMS = ['🍒', '🍋', '🔔', '💎', '🐉'];
   const SG_PIP_MAP = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -3236,7 +3239,10 @@ PHONE_UI_JS = r"""
   function sgView(st) {
     const vipTables = [
       ['ddz', '♠', '斗地主', '三人牌桌 · 邀约同玩'],
-      ['bj', '🃏', '21点', '庄闲对决 · 荷官发牌']
+      ['bj', '🃏', '21点', '庄闲对决 · 荷官发牌'],
+      ['gomoku', '⚫', '五子棋', '1v1 对弈 · 三档棋力'],
+      ['holdem', '♠️', '德州扑克', '心理博弈 · 全下摊牌'],
+      ['oldmaid', '🃏', '抽鬼牌', '读心破绽 · 赌约惩罚']
     ];
     const quickTabs = [
       ['slot', '🍒 拉霸'],
@@ -4557,13 +4563,9 @@ PHONE_UI_JS = r"""
   function render() {
     if (sgPending && !sgFlushing) { sgFlushPending(); return; }
     sgDidRender = true;
-    if (ddzTable && UI.view !== 'ddz') {
-      ddzTable.pause();
-      ddzTable = null;
-    }
-    if (bjTable && UI.view !== 'bj') {
-      bjTable.pause();
-      bjTable = null;
+    if (activeTable && UI.view !== activeTableKey) {
+      activeTable.pause();
+      activeTable = null;
     }
     bindNotch();
     if (!E) { $v.innerHTML = '<div class="empty">龙脉引擎加载中……</div>'; return; }
@@ -4588,6 +4590,9 @@ PHONE_UI_JS = r"""
     else if (UI.view === 'sg') sgView(st);
     else if (UI.view === 'ddz') ddzView();
     else if (UI.view === 'bj') bjView();
+    else if (UI.view === 'gomoku') gomokuView();
+    else if (UI.view === 'holdem') holdemView();
+    else if (UI.view === 'oldmaid') oldmaidView();
     else if (UI.view === 'cal') calView(st);
     else if (UI.view === 'ach') achView(st);
     else if (UI.view === 'wallet') walletView(st);

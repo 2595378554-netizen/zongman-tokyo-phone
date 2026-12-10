@@ -4264,6 +4264,9 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmPatchV: fn => { saveV(fn); refreshPhone(); },
     zmSaveDdz: (previous, next, delta) => saveSalon('zm_ddz', '斗地主', previous, next, delta),
     zmSaveBj: (previous, next, delta) => saveSalon('zm_bj', '21点', previous, next, delta),
+    zmSaveGomoku: (previous, next, delta) => saveSalon('zm_gomoku', '五子棋', previous, next, delta),
+    zmSaveHoldem: (previous, next, delta) => saveSalon('zm_holdem', '德州扑克', previous, next, delta),
+    zmSaveOldmaid: (previous, next, delta) => saveSalon('zm_oldmaid', '抽鬼牌', previous, next, delta),
     zmSalonCapInfo: () => salonCapInfo(),
     zmSalonSettle: (title, delta) => salonSettle(title, delta),
     zmEngine: () => ZM_ENGINE,
@@ -4381,7 +4384,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
 def build_phone_html():
     modules = []
-    for filename in ("phone_salon_fx.js", "phone_ddz.js", "phone_bj.js"):
+    for filename in ("phone_salon_fx.js", "phone_ddz.js", "phone_bj.js",
+                     "phone_gomoku.js", "phone_holdem.js", "phone_oldmaid.js"):
         with open(os.path.join(HERE, filename), encoding="utf-8") as f:
             modules.append(f.read())
     ui_js = "\n".join([*modules, pui.PHONE_UI_JS])
