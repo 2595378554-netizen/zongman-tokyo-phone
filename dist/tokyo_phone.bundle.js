@@ -861,20 +861,37 @@ const ZM_ENGINE = (function () {
       } else if ((m = tok.match(/^(?:醋意|危险度?)\s*[：:]?\s*([=+\-－＋＝])?\s*(\d+)/))) {
         const s = normSign(m[1] || '='), v = +m[2];
         c.醋意 = Math.max(0, Math.min(5, s === '+' ? c.醋意 + v : s === '-' ? c.醋意 - v : v));
-      } else if ((m = tok.match(/^关系(?:类型)?\s*[=：:→]?\s*(.+)$/))) {
+      } else if ((m = tok.match(/^关系(?:类型)?\s*(?:->|→|[=：:\-－—])?\s*(.+)$/))) {
         const v = T(m[1].split(/→|->/).pop());
         if (v && c.关系 !== v) { log.push(`${n} 关系→「${v}」`); c.关系 = v; }
-      } else if ((m = tok.match(/^(?:阶位|媚华阶位)\s*[=：:→]?\s*(.+)$/))) {
+        if (v && /(?:学伴|伴读)/.test(v)) {
+          if (/取消|解除/.test(v)) {
+            if (c.学伴) log.push(`📚 解除 ${n} 的专属学伴身份`);
+            c.学伴 = false;
+            st.学伴 = st.学伴.filter(x => x !== n);
+          } else if (!/前|非/.test(v) && c.阶位 !== '纯血天朝') {
+            if (!c.学伴) log.push(`📚 委任 ${n} 为专属学伴`);
+            c.学伴 = true;
+            if (!st.学伴.includes(n)) st.学伴.push(n);
+          }
+        }
+      } else if ((m = tok.match(/^(?:阶位|媚华阶位)\s*(?:->|→|[=：:\-－—])?\s*(.+)$/))) {
         const v = T(m[1].split(/→|->/).pop());
         if (v && c.阶位 !== v) { log.push(`${n} 阶位→「${v}」`); c.阶位 = v; }
-      } else if ((m = tok.match(/^(?:位置|地点)\s*[=：:→]?\s*(.+)$/))) {
+      } else if ((m = tok.match(/^(?:位置|地点)\s*(?:->|→|[=：:\-－—])?\s*(.+)$/))) {
         const v = T(m[1].split(/→|->/).pop());
         if (v) c.位置 = v;
-      } else if (/^签证/.test(tok)) {
-        if (c.阶位 !== '纯血天朝') c.签证 = !/取消|无|收回/.test(tok);
-      } else if (/^(?:学伴|伴读)/.test(tok)) {
-        const on = !/取消|解除|无/.test(tok);
+      } else if (/^(?:(?:浮空神州|神州)?签证)/.test(tok)) {
+        if (c.阶位 !== '纯血天朝') {
+          const nextV = !/取消|无|收回/.test(tok);
+          if (c.签证 !== nextV) log.push(nextV ? `🛸 已为 ${n} 签发浮空神州通行签证` : `🛸 已收回 ${n} 的浮空神州签证`);
+          c.签证 = nextV;
+        }
+      } else if (/^(?:(?:成为|委任|解除|取消)?(?:专属)?(?:学伴|伴读))/.test(tok)) {
+        const on = !/取消|解除|无|非/.test(tok);
         if (on && c.阶位 === '纯血天朝') return;
+        if (on && !c.学伴) log.push(`📚 委任 ${n} 为专属学伴`);
+        if (!on && c.学伴) log.push(`📚 解除 ${n} 的专属学伴身份`);
         c.学伴 = on;
         if (c.学伴 && !st.学伴.includes(n)) st.学伴.push(n);
         if (!c.学伴) st.学伴 = st.学伴.filter(x => x !== n);
@@ -981,11 +998,12 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    if (key === '学伴' || key === '伴读') {
+    if (key === '学伴' || key === '伴读' || key === '专属学伴') {
       splitList(val).forEach(x => {
-        const cn = canonName(st, x); if (!cn) return;
+        const off = op === '-' || /取消|解除/.test(x);
+        const cn = canonName(st, x.replace(/^(?:委任|成为|解除|取消)\s*/, '')); if (!cn) return;
         const c = ensureChar(st, cn); markKnown(st, cn, c, log, false);
-        if (op === '-') {
+        if (off) {
           if (c.学伴) log.push(`📚 解除 ${cn} 的专属学伴身份`);
           c.学伴 = false; st.学伴 = st.学伴.filter(y => y !== cn);
         } else if (c.阶位 !== '纯血天朝') {
@@ -996,12 +1014,13 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    if (key === '签证') {
+    if (key === '签证' || key === '神州签证' || key === '浮空神州签证') {
       splitList(val).forEach(x => {
-        const cn = canonName(st, x); if (!cn) return;
+        const off = op === '-' || /取消|收回|撤销/.test(x);
+        const cn = canonName(st, x.replace(/^(?:赐予|签发|收回|取消|撤销)\s*/, '')); if (!cn) return;
         const c = ensureChar(st, cn); markKnown(st, cn, c, log, false);
         if (c.阶位 === '纯血天朝') { c.签证 = true; return; }
-        const nextV = op !== '-';
+        const nextV = !off;
         if (c.签证 !== nextV) log.push(nextV ? `🛸 已为 ${cn} 签发浮空神州通行签证` : `🛸 已收回 ${cn} 的浮空神州签证`);
         c.签证 = nextV;
       });
@@ -1472,7 +1491,7 @@ const ZM_ENGINE = (function () {
 (function () {
   const BTN = '📱 龙脉手机';
   const ZM_VER = '3.9.2';
-  const ZM_BUILD = "a6f8b8ea";
+  const ZM_BUILD = "d60f0551";
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
   let updateBusy = false, forceUpdatedInSession = false;
@@ -1504,6 +1523,7 @@ const ZM_ENGINE = (function () {
 钱包：-金额（消费缘由） 或 +金额（来源）
 认识+：新结识的角色名
 同行+：开始伴行的角色名（或 同行-：离开的角色名）
+学伴+：成为专属学伴的角色名（或 学伴-：解除学伴的角色名；已在状态栏【专属学伴】名单中后勿重复写）
 角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→新地点
 突破：完成25/50/75/100里程碑突破的角色名（仅限专属突破剧情结束时写）
 撞见：撞见此次约会的熟人角色名（触发吃醋修罗场用，绝非NTR）
