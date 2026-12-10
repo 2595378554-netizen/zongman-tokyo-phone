@@ -994,24 +994,24 @@ HOUSES_DEF = [
      "desc": "悬于九天星环的私人云端行宫，配备星梭停机库、无边星海汤池与百人宴会厅，真正容下整座综漫东京的终极真龙之宫！"}
 ]
 
-# 🏆 隐藏成就体系（铜 / 银 / 金 / 传说）
+# 🏆 隐藏成就体系（铜 / 银 / 金 / 传说；解锁同步发放现金与经验）
 ACHIEVEMENTS_DEF = [
-    {"id": "first_sign", "name": "初登龙脉", "tier": "铜", "desc": "完成首次每日龙脉签到", "reward": 300},
-    {"id": "first_order", "name": "第一笔密约", "tier": "铜", "desc": "通过龙脉手机发起首次预约或呈递拜帖", "reward": 400},
-    {"id": "gacha_10", "name": "十连欧皇", "tier": "铜", "desc": "在心动盲盒中进行至少10次抽奖", "reward": 500},
-    {"id": "first_s_date", "name": "完美密约", "tier": "铜", "desc": "完成一次 S 级约会结算", "reward": 600},
-    {"id": "lv2_up", "name": "银印加身", "tier": "银", "desc": "龙脉权限晋升至 Lv2 · 银印之主", "reward": 1000},
-    {"id": "lv3_up", "name": "金印御使", "tier": "银", "desc": "龙脉权限晋升至 Lv3 · 金印御使", "reward": 2000},
-    {"id": "first_car", "name": "私人座驾", "tier": "银", "desc": "在资产车库购入或登记第一辆载具", "reward": 1500},
-    {"id": "first_house", "name": "金屋藏娇", "tier": "银", "desc": "购置或登记第一处私宅房产", "reward": 2000},
-    {"id": "estate_3", "name": "置业名家", "tier": "金", "desc": "名下拥有至少 3 处房产或自置产业", "reward": 3500},
-    {"id": "lv4_up", "name": "紫金枢密", "tier": "金", "desc": "龙脉权限晋升至 Lv4 · 紫金枢密", "reward": 4000},
-    {"id": "mirror_car", "name": "隔镜观花", "tier": "金", "desc": "购入「红旗·国宾加长魔镜礼宾车」", "reward": 3000},
-    {"id": "rp_items_3", "name": "旅途藏品", "tier": "金", "desc": "在 RP 剧情中累计获得至少 3 件剧情物品", "reward": 2500},
-    {"id": "lv5_up", "name": "九天真龙", "tier": "传说", "desc": "龙脉权限登顶 Lv5 · 九天真龙", "reward": 8000},
-    {"id": "celestial_palace", "name": "云端之主", "tier": "传说", "desc": "购入「近地轨道·浮空神州私属行宫」", "reward": 12000},
-    {"id": "ai_curio", "name": "脑洞藏家", "tier": "传说", "desc": "通过 AI 口胡进货或 AI 盲盒获得一件专属创意道具", "reward": 3000},
-    {"id": "rich_100k", "name": "天朝财阀", "tier": "传说", "desc": "现金余额突破 ¥100,000（非无限黑卡状态）", "reward": 6000},
+    {"id": "first_sign", "name": "初登龙脉", "tier": "铜", "desc": "完成首次每日龙脉签到", "reward": 300, "xp": 15},
+    {"id": "first_order", "name": "第一笔密约", "tier": "铜", "desc": "通过龙脉手机发起首次预约或呈递拜帖", "reward": 400, "xp": 15},
+    {"id": "gacha_10", "name": "十连欧皇", "tier": "铜", "desc": "在心动盲盒中进行至少10次抽奖", "reward": 500, "xp": 15},
+    {"id": "first_s_date", "name": "完美密约", "tier": "铜", "desc": "完成一次 S 级约会结算", "reward": 600, "xp": 15},
+    {"id": "lv2_up", "name": "银印加身", "tier": "银", "desc": "龙脉权限晋升至 Lv2 · 银印之主", "reward": 1000, "xp": 25},
+    {"id": "lv3_up", "name": "金印御使", "tier": "银", "desc": "龙脉权限晋升至 Lv3 · 金印御使", "reward": 2000, "xp": 25},
+    {"id": "first_car", "name": "私人座驾", "tier": "银", "desc": "在资产车库购入或登记第一辆载具", "reward": 1500, "xp": 25},
+    {"id": "first_house", "name": "金屋藏娇", "tier": "银", "desc": "购置或登记第一处私宅房产", "reward": 2000, "xp": 25},
+    {"id": "estate_3", "name": "置业名家", "tier": "金", "desc": "名下拥有至少 3 处房产或自置产业", "reward": 3500, "xp": 40},
+    {"id": "lv4_up", "name": "紫金枢密", "tier": "金", "desc": "龙脉权限晋升至 Lv4 · 紫金枢密", "reward": 4000, "xp": 40},
+    {"id": "mirror_car", "name": "隔镜观花", "tier": "金", "desc": "购入「红旗·国宾加长魔镜礼宾车」", "reward": 3000, "xp": 40},
+    {"id": "rp_items_3", "name": "旅途藏品", "tier": "金", "desc": "在 RP 剧情中累计获得至少 3 件剧情物品", "reward": 2500, "xp": 40},
+    {"id": "lv5_up", "name": "九天真龙", "tier": "传说", "desc": "龙脉权限登顶 Lv5 · 九天真龙", "reward": 8000, "xp": 60},
+    {"id": "celestial_palace", "name": "云端之主", "tier": "传说", "desc": "购入「近地轨道·浮空神州私属行宫」", "reward": 12000, "xp": 60},
+    {"id": "ai_curio", "name": "脑洞藏家", "tier": "传说", "desc": "通过 AI 口胡进货或 AI 盲盒获得一件专属创意道具", "reward": 3000, "xp": 60},
+    {"id": "rich_100k", "name": "天朝财阀", "tier": "传说", "desc": "现金余额突破 ¥100,000（非无限黑卡状态）", "reward": 6000, "xp": 60},
 ]
 
 # 🎲 随机邂逅匹配池

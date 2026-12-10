@@ -69,7 +69,7 @@ const ZM_ENGINE = (function () {
   const ART_REVISION = __ART_REVISION_JSON__;
 
   const START_WALLET = 6000;
-  const LV_XP = [0, 80, 220, 450, 800];
+  const LV_XP = [0, 50, 140, 280, 480];
   const LV_NAME = ['龙脉初醒', '银印之主', '金印御使', '紫金枢密', '九天真龙'];
   const LV_DESC = [
     '可约：未入会 & 一阶·灰印 ｜ 亲密接触（破防25后解擦边动手） ｜ 日常与约会装',
@@ -78,7 +78,16 @@ const ZM_ENGINE = (function () {
     '解锁：四阶主母/大祭司 & 高位未入会名流 + 双人同场 ｜ 调教与主导玩法（需破防75·防线④）',
     '解锁：纯血天朝高层私人拜帖 + 多人同场（最多5人）｜ 完全服从与极限玩法（需破防100·终极誓约）'
   ];
-  const XP_RATE = { S: 50, A: 30, B: 18, C: 8 };
+  const XP_RATE = { S: 50, A: 30, B: 18, C: 10 };
+  const SETTLE_FAV = { S: 6, A: 4, B: 2, C: 0 };
+  const BREAKTHROUGH_XP = 30;
+  const BREAKTHROUGH_FAV = 3;
+  const FAV_OVERFLOW_MAX = 10;
+  const KNOWN_XP = 8;
+  const APPT_XP = 15;
+  const TURN_XP = 4;
+  const DEFAULT_FAV_CAP = 20;
+  const DEFAULT_SMS_FAV_CAP = 5;
   const SETTLE_CASH = { S: 800, A: 450, B: 200, C: 0 };
   const SETTLE_HIDDEN_CASH = 500;
   const SALON_DAILY_CAP = [0, 20000, 35000, 55000, 80000, 150000];
@@ -625,12 +634,12 @@ const ZM_ENGINE = (function () {
     const 角色 = {};
     CHARS_DEF.forEach(x => {
       角色[x[0]] = {
-        关系: x[4], 好感: 0, 阶段: '①', 突破: 0, 阶位: x[2], 位置: x[1],
+        关系: x[4], 好感: 0, 溢出好感: 0, 阶段: '①', 突破: 0, 阶位: x[2], 位置: x[1],
         已认识: !!x[6], 学伴: false, 签证: x[2] === '纯血天朝',
         醋意: 0, 约会次数: 0, 需求等级: x[9], 时薪: x[10]
       };
     });
-    const cap = (opts && typeof opts.favCap === 'number') ? opts.favCap : 10;
+    const cap = (opts && typeof opts.favCap === 'number') ? opts.favCap : DEFAULT_FAV_CAP;
     return {
       日期: '2077年4月12日（周二）',
       calendarDate: START_DATE_KEY,
@@ -676,16 +685,24 @@ const ZM_ENGINE = (function () {
     if (!st.角色[n]) {
       const d = CHAR_MAP[n];
       st.角色[n] = d ? {
-        关系: d.role, 好感: 0, 阶段: '①', 突破: 0, 阶位: d.tier,
+        关系: d.role, 好感: 0, 溢出好感: 0, 阶段: '①', 突破: 0, 阶位: d.tier,
         位置: d.loc, 已认识: d.known0, 学伴: false, 签证: d.tier === '纯血天朝',
         醋意: 0, 约会次数: 0, 需求等级: d.reqLv, 时薪: d.rate
       } : {
-        关系: '初识', 好感: 0, 阶段: '①', 突破: 0, 阶位: '未入会',
-        位置: st.地点 || '东京', 已认识: true, 学伴: false, 签证: false,
+        关系: '初识', 好感: 0, 溢出好感: 0, 阶段: '①', 突破: 0, 阶位: '未入会',
+        位置: st.地点 || '东京', 已认识: false, 学伴: false, 签证: false,
         醋意: 0, 约会次数: 0, 需求等级: 1, 时薪: 200
       };
     }
     return st.角色[n];
+  }
+
+  function markKnown(st, n, c, log, announce) {
+    if (!c || c.已认识) return false;
+    c.已认识 = true;
+    if (announce && log) log.push(`✨ 结识 ${n}（+${KNOWN_XP}XP）`);
+    gainXP(st, KNOWN_XP, log, '');
+    return true;
   }
 
   function gateCapOf(st, c) {
@@ -707,7 +724,7 @@ const ZM_ENGINE = (function () {
     const n = canonName(st, rawName);
     if (!n) return false;
     const c = ensureChar(st, n);
-    c.已认识 = true;
+    markKnown(st, n, c, log, false);
     const b = c.突破 || 0;
     if (b >= 4) return false;
     const g = GATE_INFO[b];
@@ -718,8 +735,21 @@ const ZM_ENGINE = (function () {
     if (!st.纪念日.some(x => x.who === n && x.title === title)) {
       st.纪念日.push({ day: st.calendarDate || START_DATE_KEY, type: 'milestone', who: n, title, icon: g.at === 100 ? '💍' : '💞' });
     }
-    gainXP(st, 25, log, `${n}·${g.at}里程碑突破`);
-    log.push(`💞 ${n} 完成「${g.at}·${g.title}」里程碑突破！${g.at < 100 ? '防线→' + c.阶段 + '，解锁上限→' + GATES[c.突破] : '达成100终极誓约！'}`);
+    gainXP(st, BREAKTHROUGH_XP, log, `${n}·${g.at}里程碑突破`);
+    let favNote = '';
+    const ov = Math.max(0, c.溢出好感 || 0);
+    c.溢出好感 = 0;
+    if (g.at < 100) {
+      const newCap = gateCapOf(st, c);
+      const beforeFav = c.好感 || 0;
+      const afterFav = Math.min(newCap, beforeFav + BREAKTHROUGH_FAV + ov);
+      const gained = afterFav - beforeFav;
+      c.好感 = afterFav;
+      if (gained > 0) {
+        favNote = `，心动好感 +${gained}${ov > 0 ? `（含释放暂存+${ov}）` : ''}（${beforeFav} → ${afterFav}）`;
+      }
+    }
+    log.push(`💞 ${n} 完成「${g.at}·${g.title}」里程碑突破！${g.at < 100 ? '防线→' + c.阶段 + '，解锁上限→' + GATES[c.突破] + favNote : '达成100终极誓约！'}`);
     return true;
   }
 
@@ -771,13 +801,20 @@ const ZM_ENGINE = (function () {
     log.push(`移除${label} · ${removed}`);
   }
 
-  function applyFavDelta(st, n, c, rawDelta, exempt, log) {
+  function applyFavDelta(st, n, c, rawDelta, exempt, log, reasonTag) {
     const old = c.好感 || 0;
-    if (!rawDelta) return;
+    if (!rawDelta) return 0;
     if (rawDelta < 0) {
       c.好感 = Math.max(0, old + rawDelta);
-      if (c.好感 !== old) log.push(`${n} · 好感 ${c.好感 - old}（${old} → ${c.好感}）`);
-      return;
+      if (c.好感 !== old) {
+        log.push(`${n} · 好感 ${c.好感 - old}（${old} → ${c.好感}）${reasonTag ? ' · ' + reasonTag : ''}`);
+      }
+      return c.好感 - old;
+    }
+    const gCap = gateCapOf(st, c);
+    if (!st.无视卡点 && (c.突破 || 0) < GATES.length && old >= gCap) {
+      log.push(`💌 ${n} 好感卡在 ${gCap} 瓶颈，请触发突破剧情`);
+      return 0;
     }
     let delta = rawDelta;
     let hitDaily = false;
@@ -787,34 +824,48 @@ const ZM_ENGINE = (function () {
       if (delta > rem) { delta = rem; hitDaily = true; }
       st.每日好感[n] = used + delta;
     }
-    const gCap = gateCapOf(st, c);
-    const next = Math.min(gCap, old + delta);
+    const rawNext = old + delta;
+    const next = Math.min(gCap, rawNext);
     const hitGate = !st.无视卡点 && (c.突破 || 0) < GATES.length && next === gCap;
+    let savedOverflow = 0;
+    if (hitGate && gCap < 100 && old < gCap && rawNext > gCap) {
+      const ov = rawNext - gCap;
+      const prevOv = Math.max(0, c.溢出好感 || 0);
+      c.溢出好感 = Math.min(FAV_OVERFLOW_MAX, prevOv + ov);
+      savedOverflow = c.溢出好感 - prevOv;
+    }
     c.好感 = Math.max(0, Math.min(100, next));
     if (c.好感 !== old) {
-      log.push(`${n} · 好感 +${c.好感 - old}（${old} → ${c.好感}）${hitGate ? ' · 待突破' : hitDaily ? ' · 今日已达上限' : ''}`);
+      const tail = [];
+      if (reasonTag) tail.push(reasonTag);
+      if (hitGate) tail.push(savedOverflow > 0 ? `待突破·暂存+${savedOverflow}` : '待突破');
+      else if (hitDaily) tail.push('今日已达上限');
+      log.push(`${n} · 好感 +${c.好感 - old}（${old} → ${c.好感}）${tail.length ? ' · ' + tail.join(' · ') : ''}`);
     } else if (hitGate) {
       log.push(`💌 ${n} 好感卡在 ${gCap} 瓶颈，请触发突破剧情`);
     } else if (hitDaily) {
       log.push(`🔒 ${n} 今日好感已达上限(+${st.好感上限})`);
     }
+    return c.好感 - old;
   }
 
-  function applyChar(st, rawName, val, log) {
+  function applyChar(st, rawName, val, log, favTouched) {
     const n = canonName(st, rawName);
     if (!n || n.length > 14) return;
     if (!st.角色[n] && !/好感|阶段|关系|阶位|位置|认识|学伴|伴读|签证|醋意|危险/.test(String(val))) return;
     const c = ensureChar(st, n);
-    c.已认识 = true;
+    markKnown(st, n, c, log, false);
     const previousJealousy = c.醋意;
     String(val).split(/[｜|；;，,]/).map(T).filter(Boolean).forEach(tok => {
       let m;
-      const exempt = /免限|礼物|奖励/.test(tok);
+      const exempt = /免限|礼物|奖励|私聊/.test(tok);
       if ((m = tok.match(/^好感度?\s*[=：:]?\s*(\d+)\s*(?:→|->|>)\s*(\d+)/))) {
+        if (favTouched) favTouched.add(n);
         applyFavDelta(st, n, c, (+m[2]) - (c.好感 || 0), exempt, log);
       } else if ((m = tok.match(/^好感度?\s*[：:]?\s*([=+\-－＋＝])?\s*(\d+)/))) {
         const s = normSign(m[1] || '='), v = +m[2], old = c.好感 || 0;
         const delta = s === '+' ? v : s === '-' ? -v : (v - old);
+        if (favTouched) favTouched.add(n);
         applyFavDelta(st, n, c, delta, exempt, log);
       } else if ((m = tok.match(/^阶段\s*(?:[=：:→]|->)?\s*(?:[①②③④1-4]\s*(?:→|->|>)\s*)?([①②③④1-4])/))) {
         const v = STAGES[m[1]] || m[1];
@@ -871,7 +922,7 @@ const ZM_ENGINE = (function () {
     });
   }
 
-  function applyLine(st, line, log) {
+  function applyLine(st, line, log, favTouched) {
     line = T(line).replace(/^[·•\-*]\s*/, '');
     if (!line) return;
     const cm = line.match(/^([^：:=+\-－＋＝]+?)\s*([+\-－＋=＝]?)\s*[：:]\s*(.*)$/);
@@ -948,7 +999,7 @@ const ZM_ENGINE = (function () {
     if (key === '认识') {
       splitList(val).forEach(x => {
         const cn = canonName(st, x);
-        if (cn && !ensureChar(st, cn).已认识) { st.角色[cn].已认识 = true; log.push(`✨ 结识 ${cn}`); }
+        if (cn) markKnown(st, cn, ensureChar(st, cn), log, true);
       });
       return;
     }
@@ -956,7 +1007,7 @@ const ZM_ENGINE = (function () {
     if (key === '同行') {
       const previous = st.同行.slice();
       if (op === '-') splitList(val).forEach(x => { const cn = canonName(st, x); st.同行 = st.同行.filter(y => y !== cn); });
-      else splitList(val).forEach(x => { const cn = canonName(st, x); if (cn) { ensureChar(st, cn).已认识 = true; if (op !== '+') st.同行 = []; if (!st.同行.includes(cn)) st.同行.push(cn); } });
+      else splitList(val).forEach(x => { const cn = canonName(st, x); if (cn) { markKnown(st, cn, ensureChar(st, cn), log, false); if (op !== '+') st.同行 = []; if (!st.同行.includes(cn)) st.同行.push(cn); } });
       previous.filter(n => !st.同行.includes(n)).forEach(n => log.push(`结束同行 · ${n}`));
       st.同行.filter(n => !previous.includes(n)).forEach(n => log.push(`开始同行 · ${n}`));
       return;
@@ -965,7 +1016,7 @@ const ZM_ENGINE = (function () {
     if (key === '学伴' || key === '伴读') {
       splitList(val).forEach(x => {
         const cn = canonName(st, x); if (!cn) return;
-        const c = ensureChar(st, cn); c.已认识 = true;
+        const c = ensureChar(st, cn); markKnown(st, cn, c, log, false);
         if (op === '-') {
           if (c.学伴) log.push(`📚 解除 ${cn} 的专属学伴身份`);
           c.学伴 = false; st.学伴 = st.学伴.filter(y => y !== cn);
@@ -980,7 +1031,7 @@ const ZM_ENGINE = (function () {
     if (key === '签证') {
       splitList(val).forEach(x => {
         const cn = canonName(st, x); if (!cn) return;
-        const c = ensureChar(st, cn); c.已认识 = true;
+        const c = ensureChar(st, cn); markKnown(st, cn, c, log, false);
         if (c.阶位 === '纯血天朝') { c.签证 = true; return; }
         const nextV = op !== '-';
         if (c.签证 !== nextV) log.push(nextV ? `🛸 已为 ${cn} 签发浮空神州通行签证` : `🛸 已收回 ${cn} 的浮空神州签证`);
@@ -992,7 +1043,7 @@ const ZM_ENGINE = (function () {
     if (key === '撞见') {
       splitList(val).forEach(x => {
         const cn = canonName(st, x); if (!cn) return;
-        const c = ensureChar(st, cn); c.已认识 = true;
+        const c = ensureChar(st, cn); markKnown(st, cn, c, log, false);
         c.醋意 = Math.min(5, (c.醋意 || 0) + 1);
         st.撞见记录.push({ who: cn, date: st.日期, place: st.地点 });
         log.push(`⚡ 被 ${cn} 撞见（醋意 ${c.醋意}/5）`);
@@ -1084,6 +1135,7 @@ const ZM_ENGINE = (function () {
       for (const entry of met) {
         entry.done = true;
         log.push(`已赴约 · ${who} · ${entry.what}`);
+        gainXP(st, APPT_XP, log, `日程赴约·${who}`);
       }
       return;
     }
@@ -1225,7 +1277,7 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    applyChar(st, key, val, log);
+    applyChar(st, key, val, log, favTouched);
   }
 
   function detHash(str) {
@@ -1235,17 +1287,44 @@ const ZM_ENGINE = (function () {
     return h;
   }
 
-  function parseSettlements(st, text, floorIdx, log) {
+  function parseSettlements(st, text, floorIdx, log, favTouched) {
     const sm = String(text || '').match(/<约会结算>([\s\S]*?)<\/约会结算>/i);
     if (!sm) return;
     const blk = sm[1];
     const whoM = blk.match(/对象[：:]\s*(.+)/);
     const rateM = blk.match(/评分[：:]\s*([SABC])/i);
     const taskM = blk.match(/隐藏任务[：:]\s*(.+)/);
+    const favM = blk.match(/好感度?[：:]\s*(.+)/);
     const rate = rateM ? rateM[1].toUpperCase() : 'A';
     const whoList = whoM ? splitList(whoM[1]).map(x => canonName(st, x)).filter(Boolean) : [];
     const whoLabel = whoList.join('、') || '本次密约';
-    whoList.forEach(n => { const c = ensureChar(st, n); c.已认识 = true; c.约会次数 = (c.约会次数 || 0) + 1; });
+    whoList.forEach(n => { const c = ensureChar(st, n); markKnown(st, n, c, log, false); c.约会次数 = (c.约会次数 || 0) + 1; });
+
+    // 防吞兜底：若 AI 仅在 <约会结算> 写了「好感：原值→新值」却漏在 <状态更新> 写，自动补录
+    if (favM && whoList.length) {
+      const fStr = T(favM[1]);
+      let fallbackDelta = 0;
+      const arrM = fStr.match(/(\d+)\s*(?:→|->|>)\s*(\d+)/);
+      const sgnM = !arrM && fStr.match(/([+\-－＋])\s*(\d+)/);
+      if (arrM) fallbackDelta = (+arrM[2]) - (+arrM[1]);
+      else if (sgnM) fallbackDelta = normSign(sgnM[1]) === '-' ? -(+sgnM[2]) : (+sgnM[2]);
+      if (fallbackDelta !== 0) {
+        whoList.forEach(n => {
+          if (!favTouched || !favTouched.has(n)) {
+            applyFavDelta(st, n, ensureChar(st, n), fallbackDelta, false, log, '约会结算补录');
+            if (favTouched) favTouched.add(n);
+          }
+        });
+      }
+    }
+
+    // 约会评分保底好感（免每日限额，仍严格遵守 25/50/75 破防卡点）
+    const favBonus = SETTLE_FAV[rate] || 0;
+    if (favBonus > 0 && whoList.length) {
+      whoList.forEach(n => {
+        applyFavDelta(st, n, ensureChar(st, n), favBonus, true, log, `约会保底[${rate}]`);
+      });
+    }
 
     let mul = 1;
     const dblIdx = st.优惠券.findIndex(x => /赏金翻倍|结算翻倍/.test(x));
@@ -1296,7 +1375,7 @@ const ZM_ENGINE = (function () {
 
   function replay(msgs, upto, extra) {
     const st = initial({
-      favCap: (extra && typeof extra.favCap === 'number') ? extra.favCap : 10,
+      favCap: (extra && typeof extra.favCap === 'number') ? extra.favCap : DEFAULT_FAV_CAP,
       skipGate: !!(extra && extra.skipGate)
     });
     const limit = typeof upto === 'number' ? Math.min(upto, (msgs || []).length) : (msgs || []).length;
@@ -1312,13 +1391,17 @@ const ZM_ENGINE = (function () {
       const m = msgs[i];
       if (m && m.role === 'assistant') {
         const logStart = logs.length;
+        const favTouched = new Set();
         const rawMsg = m.message || '';
         const mrx0 = /<里程碑完成\s+[^>]*对象\s*=\s*["']([^"']+)["'][^>]*\/?>/gi;
         let mm0;
         while ((mm0 = mrx0.exec(rawMsg))) doBreakthrough(st, mm0[1], logs);
         const blk = extractBlock(rawMsg);
-        if (blk) blk.split(/\r?\n/).forEach(l => applyLine(st, l, logs));
-        parseSettlements(st, rawMsg, i, logs);
+        if (blk) {
+          blk.split(/\r?\n/).forEach(l => applyLine(st, l, logs, favTouched));
+          gainXP(st, TURN_XP, logs, '');
+        }
+        parseSettlements(st, rawMsg, i, logs, favTouched);
         // Only the assistant's own settlement belongs on this message. Phone actions follow separately.
         if (extra && extra.onTurn && logs.length > logStart) {
           extra.onTurn(m.message_id ?? i, logs.slice(logStart));
@@ -1402,7 +1485,10 @@ const ZM_ENGINE = (function () {
     WEATHER_POOL, WEATHER_TIER_LABEL, TWIST_POOL, TWIST_CAT_META, ACTION_FATE_DICE, BREAKING_NEWS_POOL,
     AVATAR_BASES, AVATAR_MAP,
     PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
-    START_WALLET, LV_XP, LV_NAME, LV_DESC, SETTLE_CASH, SETTLE_HIDDEN_CASH,
+    START_WALLET, LV_XP, LV_NAME, LV_DESC, XP_RATE, SETTLE_FAV,
+    BREAKTHROUGH_XP, BREAKTHROUGH_FAV, FAV_OVERFLOW_MAX,
+    KNOWN_XP, APPT_XP, TURN_XP, DEFAULT_FAV_CAP, DEFAULT_SMS_FAV_CAP,
+    SETTLE_CASH, SETTLE_HIDDEN_CASH,
     SALON_DAILY_CAP, PAYDAY_STIPEND, HOUSE_RENT_RATE,
     TIERS, STAGE_LABEL, GATES, GATE_INFO,
     levelOf, canonName, initial, replay, toText, pendingGate, gateCapOf,
@@ -1442,8 +1528,8 @@ HOST_JS = r"""
   const MEMO_KEEP_TAIL = 4;
 
   const PROMPT_RULES = `【龙脉密约终端与状态更新规范】
-1. 好感与防线节奏铁律（防一步攻略）：
-   - 所有人好感从 0 起步，上涨务必克制：普通日常互动 0～+2，真心开心的约会 +2～+4，被迫/冒犯则 -1～-5；一律写“好感+数值”或“好感-数值”，不要直接写死大跳跃。
+1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：
+   - 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律写“好感+数值”或“好感-数值”，不要直接写死大跳跃。
    - 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，必须把嘴上的迎合与心里的矜持、害羞、挣扎分开写，严禁一次气氛好就瞬间沦陷。
    - 手机内置每日好感上涨限制器与 25 / 50 / 75 / 100 里程碑卡点：角色到瓶颈时由玩家触发专属突破剧情，剧情演完请在回复末尾输出 <里程碑完成 对象="角色名" 节点="25"/>（或在 <状态更新> 中写“突破：角色名”）。
 2. 每条剧情回复的最末尾，必须附带一个 <状态更新>...</状态更新> 块（只写本回合实际发生的变化，时间务必写清）：
@@ -1476,7 +1562,7 @@ HOST_JS = r"""
 隐藏任务：完成（或 无）
 好感：原好感→新好感
 </约会结算>
-   （手机将按评分自动发放现金赏金、经验与高评级特权券/盲盒券；无需输出任何额外宝箱标签。）
+   （手机将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何额外宝箱标签。）
    并在 <状态更新> 中同时写上“订单：无”以及实际好感变化。`;
 
   const PHONE_HTML = __PHONE_HTML_JSON__;
@@ -1516,14 +1602,14 @@ HOST_JS = r"""
     '4. 当任务为私聊或群聊时：严格还原角色原著性格、口癖、好感与防线阶段，用有活人感的手机聊天口吻表达，不写长篇旁白、不复读。'
   ].join('\n');
 
-  function cheatCfg() { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: 10, skipGate: false }, getV()[CHEAT_KEY] || {}); }
+  function cheatCfg() { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: ZM_ENGINE.DEFAULT_FAV_CAP, skipGate: false }, getV()[CHEAT_KEY] || {}); }
   function smsCfg() {
     const g = getG()[SMS_SET] || {};
     const every = typeof g.autoEvery === 'string' ? Number(g.autoEvery) : g.autoEvery;
     return Object.assign({
       source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', maxTokens: 0,
       useBuiltin: true, builtinPrompt: '', extra: '',
-      smsFavCap: 3, useWbLore: true, syncSocial: true, memoEvery: 20,
+      smsFavCap: ZM_ENGINE.DEFAULT_SMS_FAV_CAP, useWbLore: true, syncSocial: true, memoEvery: 20,
       autoOn: true, autoDm: true, autoMom: true, autoGrp: true,
       autoCtx: true, autoToast: true, sumTag: ''
     }, g, { autoEvery: Number.isSafeInteger(every) && every > 0 ? every : 5 });
@@ -2166,7 +2252,7 @@ HOST_JS = r"""
     const ch = cheatCfg();
     const extra = {
       ledger: Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY] : [],
-      favCap: typeof ch.favCap === 'number' ? ch.favCap : 10,
+      favCap: typeof ch.favCap === 'number' ? ch.favCap : ZM_ENGINE.DEFAULT_FAV_CAP,
       skipGate: !!ch.skipGate
     };
     const receipts = new Map();
@@ -2366,7 +2452,7 @@ HOST_JS = r"""
     const v = getV();
     const rec = v.zm_sms_fav_day && v.zm_sms_fav_day.day === dk ? v.zm_sms_fav_day : { day: dk, used: {} };
     const capCfg = smsCfg().smsFavCap;
-    const cap = typeof capCfg === 'number' ? capCfg : 3;
+    const cap = typeof capCfg === 'number' ? capCfg : ZM_ENGINE.DEFAULT_SMS_FAV_CAP;
     const used = +(rec.used && rec.used[name]) || 0;
     const remain = cap < 0 ? 99 : Math.max(0, cap - used);
     return { dk, cap, used, remain };
@@ -2379,7 +2465,7 @@ HOST_JS = r"""
     const info = smsFavDayInfo(st, name);
     let fav = parseInt(favRaw, 10);
     if (!isFinite(fav)) fav = 0;
-    fav = Math.max(-2, Math.min(2, fav));
+    fav = Math.max(-2, Math.min(3, fav));
     let jea = parseInt(jeaRaw, 10);
     if (!isFinite(jea)) jea = 0;
     jea = Math.max(-1, Math.min(1, jea));
@@ -2402,7 +2488,7 @@ HOST_JS = r"""
     }
 
     const toks = [];
-    if (appliedFav !== 0) toks.push(`好感${appliedFav > 0 ? '+' + appliedFav : appliedFav}`);
+    if (appliedFav !== 0) toks.push(`好感${appliedFav > 0 ? '+' + appliedFav + '（私聊·免限）' : appliedFav}`);
     if (jea !== 0) toks.push(`醋意${jea > 0 ? '+' + jea : jea}`);
     if (!c.已认识 && !toks.length && !opts.skipMeet) toks.push('关系=初识');
 
@@ -2534,7 +2620,7 @@ HOST_JS = r"""
     const favInfo = smsFavDayInfo(st, name);
     const favRule = favInfo.cap === 0
       ? '当前玩家已关闭私聊好感变动，fav 必须填 0。'
-      : `好感变动 fav 必须极度克制（普通闲聊 0；很开心/撩到位 +1；极度戳心 +2；敷衍/踩雷 -1~-2；若角色处于防线①或刚初识勿轻易白给）。`;
+      : `好感变动 fav 随情绪自然波动（普通闲聊 0～+1；开心/撩到位 +1～+2；极度戳心或甜蜜 +3；敷衍/踩雷 -1～-2；若处于防线①勿无铺垫白给）。`;
     const persona = `你正在扮演「综漫东京2077 · 龙脉纪元」里的 ${name}（《${def.series}》，身份：${def.role}，媚华阶位：${c.阶位}）。
 【角色性格与口癖摘要】
 ${def.voice}${wbChar ? `\n\n【世界书完整角色设定（请严格还原）】\n${wbChar}` : ''}${wbBg ? `\n\n【世界观背景参考】\n${wbBg}` : ''}`;
@@ -4578,7 +4664,7 @@ def main():
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
                 "position": 4, "role": 0, "depth": 1, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略）：\n- 所有人好感从 0 起步，上涨务必克制：普通日常互动 0～+2，真心开心的约会 +2～+4，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n不动产+：RP剧情中购置/获赠的房产、商铺、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }

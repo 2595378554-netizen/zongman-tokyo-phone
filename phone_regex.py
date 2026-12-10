@@ -67,9 +67,9 @@ document.getElementById('rows').innerHTML=kv.map(function(p){
   if(/隐藏任务/.test(k)&&/完成/.test(rawV)) taskDone=true;
   return '<div class="ln">'+(k?'<span class="k">'+esc(k)+'</span>':'')+'<span class="v">'+v+'</span></div>';
 }).join('');
-var R={S:'🏆 自动入账：¥3,000 · +50 经验 · 附赠特权券＋盲盒单抽券',A:'✨ 自动入账：¥1,800 · +30 经验 · 附赠特权券',B:'💰 自动入账：¥1,000 · +18 经验',C:'💰 自动入账：¥500 · +8 经验'};
-var note=R[grade]||'💰 龙脉终端已自动核算本次密约赏金与经验';
-if(taskDone) note+=' ｜ 隐藏任务 +¥1,200 · +15 经验';
+var R={S:'🏆 自动入账：¥800 · +50 经验 · 保底好感 +6 · 附赠特权券＋盲盒单抽券',A:'✨ 自动入账：¥450 · +30 经验 · 保底好感 +4 · 附赠特权券',B:'💰 自动入账：¥200 · +18 经验 · 保底好感 +2',C:'✨ 自动入账：+10 经验'};
+var note=R[grade]||'💰 龙脉终端已自动核算本次密约赏金、好感与经验';
+if(taskDone) note+=' ｜ 隐藏任务 +¥500 · +15 经验';
 document.getElementById('ft').textContent=note;
 setTimeout(fit,30);
 })();"""
@@ -128,12 +128,12 @@ def build_milestone_html() -> str:
 var nm=(document.getElementById('raw-n1').textContent||document.getElementById('raw-n2').textContent||'她').trim();
 var nd=(document.getElementById('raw-g1').textContent||document.getElementById('raw-g2').textContent||'').trim();
 var M={
-  '25':{t:'25 · 心弦微澜',d:'防线 ① → ② 解锁 ｜ 好感上限提升至 50 ｜ 经验 +25'},
-  '50':{t:'50 · 倾心依恋',d:'防线 ② → ③ 解锁 ｜ 好感上限提升至 75 ｜ 经验 +25'},
-  '75':{t:'75 · 彻底认主',d:'防线 ③ → ④ 解锁 ｜ 好感上限提升至 100 ｜ 经验 +25'},
-  '100':{t:'100 · 终极誓约',d:'满好感终极纪念达成 ｜ 经验 +25'}
+  '25':{t:'25 · 心弦微澜',d:'防线 ① → ② 解锁 ｜ 上限→50 ｜ 心动好感 +3（溢出释放）｜ 经验 +30'},
+  '50':{t:'50 · 倾心依恋',d:'防线 ② → ③ 解锁 ｜ 上限→75 ｜ 心动好感 +3（溢出释放）｜ 经验 +30'},
+  '75':{t:'75 · 彻底认主',d:'防线 ③ → ④ 解锁 ｜ 上限→100 ｜ 心动好感 +3（溢出释放）｜ 经验 +30'},
+  '100':{t:'100 · 终极誓约',d:'满好感终极纪念达成 ｜ 经验 +30'}
 };
-var info=M[nd]||{t:(nd?nd+' · ':'')+'好感瓶颈突破',d:'龙脉终端已自动解锁下一阶段防线与好感上限 ｜ 经验 +25'};
+var info=M[nd]||{t:(nd?nd+' · ':'')+'好感瓶颈突破',d:'龙脉终端已自动解锁下一阶段防线与好感上限 ｜ 经验 +30'};
 document.getElementById('ttl').textContent=nm+' · 里程碑突破';
 document.getElementById('sub').textContent='✦ '+info.t+' ✦';
 document.getElementById('desc').textContent=info.d;

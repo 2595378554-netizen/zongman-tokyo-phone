@@ -116,7 +116,7 @@ PHONE_UI_JS = r"""
     const a = extV().zm_assets || {};
     return { cars: Array.isArray(a.cars) ? a.cars : [], houses: Array.isArray(a.houses) ? a.houses : [], keys: a.keys || {} };
   }
-  function cheatD() { return window.zmCheatCfg ? window.zmCheatCfg() : { infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: 10, skipGate: false }; }
+  function cheatD() { return window.zmCheatCfg ? window.zmCheatCfg() : { infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: E.DEFAULT_FAV_CAP || 20, skipGate: false }; }
   function lvOk(st, req) {
     const ch = cheatD();
     if (ch.maxLv) return true;
@@ -371,9 +371,12 @@ PHONE_UI_JS = r"""
     if (got.includes(id)) return false;
     const a = E.ACHIEVEMENTS_DEF.find(x => x.id === id);
     if (!a) return false;
+    const xp = Number(a.xp) || ({ 铜: 15, 银: 25, 金: 40, 传说: 60 }[a.tier] || 15);
     patchExt(vv => { vv.zm_ach = (Array.isArray(vv.zm_ach) ? vv.zm_ach : []).concat([id]); });
-    window.zmLedger([`钱包：+${a.reward}（成就解锁：${a.name}）`]);
-    showStamp(`🏆 成就解锁 · ${a.name}`, true);
+    const lns = [`钱包：+${a.reward}（成就解锁：${a.name}）`];
+    if (xp > 0) lns.push(`经验：${xp}`);
+    window.zmLedger(lns);
+    showStamp(`🏆 成就解锁 · ${a.name}（+${xp}XP）`, true);
     floatMoney(a.reward, a.name);
     return true;
   }
@@ -2084,10 +2087,11 @@ PHONE_UI_JS = r"""
     const pg = E.pendingGate(st, n);
     const brkCnt = c.突破 || 0;
     const dayUsed = (st.每日好感 && st.每日好感[n]) || 0;
-    const capTxt = st.好感上限 > 0 ? `今日对话好感 +${dayUsed}/${st.好感上限}（送礼免限）` : '今日好感：无限制模式';
+    const ovFav = Math.max(0, c.溢出好感 || 0);
+    const capTxt = st.好感上限 > 0 ? `今日正文好感 +${dayUsed}/${st.好感上限}（私聊/送礼/保底免限）` : '今日好感：无限制模式';
     const gateCard = pg ? `<div class="gsec" style="border:1.5px solid rgba(255,95,143,.55);background:linear-gradient(135deg,rgba(255,95,143,.10),rgba(176,143,233,.08))">
       <h4>💌 里程碑突破就绪：${pg.at} · ${esc(pg.title)}</h4>
-      <div class="note" style="margin:0 0 8px">${esc(pg.desc)}${pg.at < 100 ? ` · 当前好感已锁定在 ${pg.at}，完成突破剧情后晋升防线 ${pg.to} 并解锁上限至 ${E.GATES[brkCnt + 1]}` : ' · 触发满好感终极专属誓约剧情'}！</div>
+      <div class="note" style="margin:0 0 8px">${esc(pg.desc)}${pg.at < 100 ? ` · 当前好感已锁定在 ${pg.at}，完成突破剧情后晋升防线 ${pg.to}、解锁上限至 ${E.GATES[brkCnt + 1]}，并获得 +${E.BREAKTHROUGH_XP || 30}XP 与 +${E.BREAKTHROUGH_FAV || 3} 心动好感${ovFav > 0 ? `（含暂存溢出 +${ovFav} 一并释放）` : ''}` : ` · 触发满好感终极专属誓约剧情（+${E.BREAKTHROUGH_XP || 30}XP）`}！</div>
       <div class="ops" style="display:flex;gap:6px">
         <button class="btn main sm" style="flex:1" id="gaGateGo">💌 触发 ${pg.at} 专属突破剧情</button>
         <button class="btn sub sm" id="gaGateDone" title="剧情已演完但AI漏写标记时点此手动确认">✅ 确认突破</button>
@@ -4071,7 +4075,7 @@ PHONE_UI_JS = r"""
     const got = Array.isArray(extV().zm_ach) ? extV().zm_ach : [];
     const cards = E.ACHIEVEMENTS_DEF.map(a => {
       const ok = got.includes(a.id);
-      return `<div class="ach-card t-${a.tier} ${ok ? '' : 'lk'}"><span class="ach-tag t-${a.tier}">${a.tier} · ¥${fmtMoney(a.reward)}</span>
+      return `<div class="ach-card t-${a.tier} ${ok ? '' : 'lk'}"><span class="ach-tag t-${a.tier}">${a.tier} · ¥${fmtMoney(a.reward)} · +${a.xp || 15}XP</span>
         <b style="font-size:13px">${ok ? '🏆 ' : '🔒 '}${esc(a.name)}</b><small style="font-size:11px;color:#8a6a78">${esc(a.desc)}</small></div>`;
     }).join('');
     page('🏆 成就中心', `已解锁 ${got.length}/${E.ACHIEVEMENTS_DEF.length} 项`, `<div class="ach-grid">${cards}</div>`, { back: () => { UI.view = 'more'; render(); } });
@@ -4100,6 +4104,9 @@ PHONE_UI_JS = r"""
         <div class="ml">累计龙脉经验：${st.经验}${st.下一级 ? `（距 Lv${st.等级 + 1} 还差 ${Math.max(0, st.下一级 - st.经验)} XP）` : '（已登顶九天真龙）'}</div></div>
       <div class="gsec"><h4>👑 Lv1 ～ Lv5 权限阶梯与解锁总览</h4>
         ${E.LV_NAME.map((nm, i) => `<div class="perk ${st.等级 >= i + 1 ? 'ok' : ''}"><b>Lv${i + 1}</b> ${esc(nm)}（需 ${E.LV_XP[i]} XP）${st.等级 >= i + 1 ? ' ✅' : ''}<div class="note" style="margin:2px 0 6px">${esc(E.LV_DESC[i])}</div></div>`).join('')}
+      </div>
+      <div class="gsec"><h4>✨ 龙脉经验获取途径（自由 RP 与玩法全覆盖）</h4>
+        <div class="note" style="margin:0">正文有效推进 +${E.TURN_XP || 4}XP/轮 ｜ 首次结识新角色 +${E.KNOWN_XP || 8}XP ｜ 日程赴约 +${E.APPT_XP || 15}XP ｜ 每日签到 +18XP ｜ 里程碑突破 +${E.BREAKTHROUGH_XP || 30}XP ｜ 约会结算 +10~50XP（隐藏任务 +15XP）｜ 悬赏与突发战情 +20~85XP ｜ 解锁成就 +15~60XP</div>
       </div>`;
     page('👤 我的龙脉资料', '成长路线与已解锁特权', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
   }
@@ -4110,7 +4117,7 @@ PHONE_UI_JS = r"""
     const defPrompt = (typeof window.zmDefaultPrompt === 'function' ? window.zmDefaultPrompt() : '') || '';
     const curBuiltin = String(cfg.builtinPrompt || '').trim() || defPrompt;
     const curMt = (+cfg.maxTokens > 0) ? +cfg.maxTokens : 0;
-    const smsFavCap = typeof cfg.smsFavCap === 'number' ? cfg.smsFavCap : 3;
+    const smsFavCap = typeof cfg.smsFavCap === 'number' ? cfg.smsFavCap : (E.DEFAULT_SMS_FAV_CAP || 5);
     const memoEvery = (cfg.memoEvery === 0 || cfg.memoEvery === '0') ? 0 : (parseInt(cfg.memoEvery, 10) || 20);
     const useWbLore = cfg.useWbLore !== false;
     const syncSocial = cfg.syncSocial !== false;
@@ -4162,8 +4169,8 @@ PHONE_UI_JS = r"""
     </div>
     <div class="gsec"><h4>🔗 小手机 ↔ 正文深度耦合设置</h4>
       <div class="note" style="margin:0 0 8px">私聊/群聊（最多4位出场角色）/朋友圈实时读取「媚华国际 + 社会全景 + 演绎要求」背景与涉事角色<b>全量世界书人设</b> + 近 3 层总结与最新 1 楼正文；聊天支持<b>滚动记忆摘要</b>与<b>按正文相关性智能筛选注入</b>（常规最多 4 位私聊 + 2 个活跃群 + 手动钉选必进）！</div>
-      <div class="sec" style="margin-top:4px"><label>私聊每日好感上限（每角色每天 · 仍遵守 25/50/75/100 破防卡点）</label>
-        <div class="chips">${[[0, '关闭(0)'], [3, '+3（推荐）'], [5, '+5'], [-1, '不限']].map(([n, lb]) => `<button class="chip ${smsFavCap === n ? 'on' : ''}" type="button" data-sfc="${n}">${lb}</button>`).join('')}</div>
+      <div class="sec" style="margin-top:4px"><label>私聊每日好感上限（每角色每天 · 独立于正文额度，仍守 25/50/75 破防卡点）</label>
+        <div class="chips">${[[0, '关闭(0)'], [3, '+3'], [5, '+5（推荐）'], [8, '+8'], [-1, '不限']].map(([n, lb]) => `<button class="chip ${smsFavCap === n ? 'on' : ''}" type="button" data-sfc="${n}">${lb}</button>`).join('')}</div>
       </div>
       <div class="sec" style="margin-top:6px"><label>私聊 / 群聊自动滚动总结周期（1M 大上下文可调大或选手动，滑窗自动同步放宽）</label>
         <div class="chips" style="margin-bottom:6px">${[[20, '20条（推荐）'], [40, '40条'], [60, '60条'], [100, '100条'], [0, '仅手动(0)']].map(([n, lb]) => `<button class="chip ${memoEvery === n ? 'on' : ''}" type="button" data-mev="${n}">${lb}</button>`).join('')}</div>
@@ -4344,12 +4351,12 @@ PHONE_UI_JS = r"""
 
   function cheatView(st) {
     const ch = cheatD();
-    const curCap = typeof ch.favCap === 'number' ? ch.favCap : 10;
+    const curCap = typeof ch.favCap === 'number' ? ch.favCap : (E.DEFAULT_FAV_CAP || 20);
     const row = (id, title, sub, on) => `<div class="sdrow"><div><b>${title}</b><small>${sub}</small></div><button class="chip ${on ? 'on' : ''}" id="${id}">${on ? '已开启' : '开启'}</button></div>`;
     const body = `<div class="gsec"><h4>🔒 好感度限制器 & 破防卡点</h4>
-      <div class="note" style="margin:0 0 8px">防止单回合直接攻略：每名角色每天通过对话/剧情最多上涨以下上限（手机送礼与签证不占每日额度）；到 25 / 50 / 75 / 100 节点需触发突破剧情升阶。</div>
+      <div class="note" style="margin:0 0 8px">防止单回合直接攻略，同时兼顾 136 人多线爽感：每名角色每天通过正文剧情最多上涨以下上限（私聊、送礼、约会保底与签证不占正文额度）；到 25 / 50 / 75 节点触发突破剧情升阶，撞线溢出最多暂存 +${E.FAV_OVERFLOW_MAX || 10} 并在突破时随 +${E.BREAKTHROUGH_FAV || 3} 心动好感一并释放。</div>
       <div class="chips" style="margin-bottom:8px">
-        ${[[5, '5（慢热）'], [10, '10（标准）'], [20, '20（轻松）'], [0, '无限制']].map(([v, l]) => `<button class="chip ${curCap === v ? 'on' : ''}" data-fcap="${v}">${l}</button>`).join('')}
+        ${[[10, '10（慢热）'], [20, '20（标准·推荐）'], [35, '35（爽快）'], [0, '无限制']].map(([v, l]) => `<button class="chip ${curCap === v ? 'on' : ''}" data-fcap="${v}">${l}</button>`).join('')}
       </div>
       ${row('cSkipGate', '无视 25/50/75 破防卡点', '开启后好感不会卡在 25/50/75，可直接一路冲满', !!ch.skipGate)}
     </div>
