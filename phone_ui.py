@@ -98,7 +98,7 @@ PHONE_UI_JS = r"""
     herFilt: 'known', herArea: 'all', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
-    mapArea: 'academy', sgTab: 'slot', sgBet: 50, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
+    mapArea: 'academy', zmpView: null, zmpSel: '', zmpFilt: 'all', zmpLayers: { char: true, sched: true, bounty: true, house: true }, zmpDest: '', zmpMode: '', zmpFocus: '', girlFrom: '', sgTab: 'slot', sgBet: 50, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
     sgFx: {
       slot: { reels: ['🍒', '💎', '🐉'], win: '', hi: [0, 0, 0] },
       rou: { deg: 0, num: null, col: '', win: false },
@@ -558,7 +558,7 @@ PHONE_UI_JS = r"""
     const cur = UI.nav;
     const pop = UI._lastNav && UI._lastNav !== cur; UI._lastNav = cur;
     nav.innerHTML = T.map(([k, i, l, b]) => `<button data-nav="${k}" class="${cur === k ? ('on' + (pop ? ' pop' : '')) : ''}"><i>${i}</i>${l}${b ? `<em>${b > 9 ? '9+' : b}</em>` : ''}</button>`).join('');
-    nav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { UI.bizReturnNav = ''; UI.nav = b.dataset.nav; UI.view = b.dataset.nav; render(); try { $v.scrollTop = 0; } catch (e) { } });
+    nav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { UI.bizReturnNav = ''; UI.girlFrom = ''; UI.nav = b.dataset.nav; UI.view = b.dataset.nav; render(); try { $v.scrollTop = 0; } catch (e) { } });
   }
 
   function page(title, sub, body, opt) {
@@ -2183,6 +2183,11 @@ PHONE_UI_JS = r"""
     const n = UI.girl, c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { series: '综漫', role: '', voice: '' };
     const known = !!c.已认识;
     const area = charAreaInfo(n, c);
+    const girlBack = () => { UI.view = UI.girlFrom === 'map' ? 'map' : UI.nav; UI.girlFrom = ''; render(); };
+    const bindGirlMap = () => bindClick('gaMap', () => {
+      const p = hasMap() ? mapCharPos(n, c) : null;
+      UI.zmpSel = p ? p.area : ''; UI.zmpFocus = n; UI.zmpView = p ? ZmMap.areaView(p.area) : null; UI.girlFrom = ''; UI.view = 'map'; render();
+    });
     const portThumb = `<div class="gh-port">${characterImgTag(n, true) || `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#fff;background:${d.color || '#ff8fb1'}">${esc(n[0] || '?')}</div>`}</div>`;
 
     if (!known) {
@@ -2199,14 +2204,14 @@ PHONE_UI_JS = r"""
           <div class="note" style="margin:0">尚未与 <b>${esc(n)}</b> 正式结识，暂时无法隔空私聊、送礼、解锁好感里程碑或委任专属学伴。点击上方前往该城区偶遇，在正文相遇后即自动点亮立绘档案并开放全部互动！</div>
         </div>
         <div class="gsec"><h4>📖 人物传闻与线索</h4>
-          <div class="ln"><b>常驻地点：</b>${esc(c.位置 || area.name)}</div>
+          <div class="ln"><b>常驻地点：</b>${esc(c.位置 || area.name)} <button class="linkbtn" id="gaMap">🗺️ 在地图上看</button></div>
           <div class="ln"><b>身份阶位：</b>${esc(c.关系)} · ${esc(c.阶位)}</div>
           <div class="ln"><b>外界印象：</b>${esc(d.voice)}</div>
         </div>`;
-      page(esc(n), `🔒 未结识 · ${esc(c.位置 || area.name)}`, body, { back: () => { UI.view = UI.nav; render(); } });
+      page(esc(n), `🔒 未结识 · ${esc(c.位置 || area.name)}`, body, { back: girlBack });
+      bindGirlMap();
       document.getElementById('gaMeet').onclick = () => {
-        const msg = `【🗺️ 寻访偶遇 · ${n}】\n目的地：${c.位置 || area.name}\n寻访对象：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}）\n性格印象：${d.voice}\n剧情方向：我今日动身前往「${c.位置 || area.name}」一带漫步巡访，机缘巧合下与 ${n} 初次相遇。请自然细腻地写出两人初见的氛围、她的第一反应与对纯血天朝来客的印象。\n（若两人正式搭话结识，请在正文末尾 <状态更新> 中写“认识+：${n}”，并更新当前地点。）`;
-        askSheet(msg, `🗺️ 前往偶遇 ${n}`);
+        askSheet(meetPrompt(n), `🗺️ 前往偶遇 ${n}`);
       };
       return;
     }
@@ -2289,12 +2294,13 @@ PHONE_UI_JS = r"""
       ${gateCard}
       ${mileBar}
       <div class="gsec"><h4>📖 人物档案与人设</h4>
-        <div class="ln"><b>身份关系：</b>${esc(c.关系)} · <b>常驻地点：</b>${esc(c.位置)}</div>
+        <div class="ln"><b>身份关系：</b>${esc(c.关系)} · <b>常驻地点：</b>${esc(c.位置)} <button class="linkbtn" id="gaMap">🗺️ 在地图上看</button></div>
         <div class="ln"><b>性格口癖：</b>${esc(d.voice)}</div>
         ${privSection}
       </div>`;
 
-    page(esc(n), `${esc(c.阶位)} · ${esc(c.位置)}`, body, { back: () => { UI.view = UI.nav; render(); } });
+    page(esc(n), `${esc(c.阶位)} · ${esc(c.位置)}`, body, { back: girlBack });
+    bindGirlMap();
 
     document.getElementById('gaBook').onclick = () => { resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render(); };
     document.getElementById('gaSms').onclick = () => { UI.chatWith = n; window.zmSmsRead(n); UI.view = 'chat'; render(); };
@@ -3445,16 +3451,222 @@ PHONE_UI_JS = r"""
     bindClick('twDiceOn', () => { saveTwistCfg({ combatDice: !cfg.combatDice }); render(); });
   }
 
+  /* ===== 🗺️ 交互式东京地图（ZmMap 几何 + 头像 + 路线车程 + 打点） ===== */
+  function meetPrompt(n) {
+    const st = window.zmState(), c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { series: '综漫', voice: '' };
+    const area = charAreaInfo(n, c);
+    return `【🗺️ 寻访偶遇 · ${n}】\n目的地：${c.位置 || area.name}\n寻访对象：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}）\n性格印象：${d.voice}\n剧情方向：我今日动身前往「${c.位置 || area.name}」一带漫步巡访，机缘巧合下与 ${n} 初次相遇。请自然细腻地写出两人初见的氛围、她的第一反应与对纯血天朝来客的印象。\n（若两人正式搭话结识，请在正文末尾 <状态更新> 中写“认识+：${n}”，并更新当前地点。）`;
+  }
+  const hasMap = () => typeof ZmMap !== 'undefined';
+  function mapCharPos(n, c) {
+    const d = E.CHAR_MAP[n] || {};
+    const loc = (c && c.位置) || d.loc || '';
+    if (loc === d.loc) {
+      for (const a of E.MAP_DEF) for (const s of a.subs) if ((s.chars || []).includes(n) && ZmMap.SUBS[s.id]) {
+        const p = ZmMap.SUBS[s.id].p; return { area: a.id, sub: s.id, x: p[0], y: p[1], label: loc };
+      }
+    }
+    return ZmMap.locate(loc);
+  }
+  function mapPlayerPos(st) {
+    const s = String(st.地点 || '');
+    const h = (E.HOUSES_DEF || []).find(x => x.id === s || (s && s.includes(x.id)));
+    if (h && ZmMap.AREAS[h.area]) { const c = ZmMap.AREAS[h.area].c; return { area: h.area, sub: '', x: c[0], y: c[1] + 26, label: s }; }
+    return ZmMap.locate(s);
+  }
+  function mapOwnedCars() {
+    return assetD().cars.map(id => (E.CARS_DEF || []).find(c => c.id === id)).filter(Boolean);
+  }
+  function mapMarkers(st) {
+    const L = UI.zmpLayers, out = [];
+    const put = (loc, m) => { if (loc) out.push(Object.assign({ x: loc.x, y: loc.y, area: loc.area }, m)); };
+    if (L.sched) (st.日程 || []).forEach((x, i) => { if (!x.done && x.place) put(ZmMap.locate(x.place), { key: 'sched:' + i, icon: '📅', cls: 'sched', title: `${x.day || ''} ${x.slot || ''} · ${x.who || ''}${x.what ? ' · ' + x.what : ''}`, place: x.place }); });
+    if (L.bounty) {
+      const cur = st.当前悬赏 && !st.当前悬赏.done ? st.当前悬赏 : null;
+      if (cur) put(ZmMap.locate(cur.place), { key: 'bounty:cur', icon: '🎯', cls: 'bounty on', title: '进行中 · ' + cur.title, place: cur.place });
+      (st.悬赏 || []).forEach((q, i) => { if (!q.done && q.status === 'open' && (!cur || q.title !== cur.title)) put(ZmMap.locate(q.place), { key: 'bounty:s' + i, icon: '📜', cls: 'bounty', title: '剧情悬赏 · ' + q.title, place: q.place }); });
+      (ensureDailyBounties(st, false).items || []).forEach((q, i) => { if (!q.used && (!cur || q.title !== cur.title)) put(ZmMap.locate(q.place), { key: 'bounty:b' + i, icon: '🎯', cls: 'bounty', title: '悬赏板 · ' + q.title, place: q.place }); });
+    }
+    if (L.house) {
+      const own = assetD().houses;
+      (E.HOUSES_DEF || []).forEach(h => {
+        const A = ZmMap.AREAS[h.area]; if (!A) return;
+        const mine = own.includes(h.id);
+        out.push({ x: A.c[0], y: A.c[1] + 26, area: h.area, key: (mine ? 'house:' : 'sale:') + h.id, icon: h.icon || '🏠', cls: mine ? 'house' : 'sale', title: (mine ? '我的私宅 · ' : '在售 · ') + h.id, place: h.id });
+      });
+    }
+    const groups = {};
+    out.forEach(m => { const k = m.x + ',' + m.y; (groups[k] = groups[k] || []).push(m); });
+    Object.values(groups).forEach(g => { const off = ZmMap.spread(g.length + 1, 24); g.forEach((m, i) => { m.dx = off[i + 1][0]; m.dy = off[i + 1][1]; }); });
+    return out;
+  }
+  function mapDepartText(st, dest, mode) {
+    const who = (st.同行 || []).length ? st.同行.join('、') : '独自一人';
+    if (!mode) return `我动身前往「${dest}」。\n同行：${who}\n（请在正文末尾 <状态更新> 中更新当前地点。）`;
+    const fare = mode.fare > 0 ? `（¥${mode.fare}）` : '';
+    const pay = mode.fare > 0 ? `，并在 <状态更新> 中写“钱包：-${mode.fare}”结算车费` : '';
+    return `【🚗 前往 · ${dest}】\n出发：${st.地点 || '当前位置'}\n方式：${mode.label}约 ${mode.min} 分钟${fare}｜路程约 ${mode.km} km\n同行：${who}\n请描写沿途的东京街景与抵达「${dest}」后的场景，并在正文末尾 <状态更新> 中把当前地点更新为「${dest}」${pay}。`;
+  }
+
   function mapView(st) {
-    const a = E.MAP_DEF.find(x => x.id === UI.mapArea) || E.MAP_DEF[0];
-    const grid = `<div class="tokyo-map-grid">${E.MAP_DEF.map((d, idx) => `<button class="d ${d.id === a.id ? 'on' : ''} ${idx === 6 ? 'wide' : ''}" data-ma="${esc(d.id)}"><i>${d.icon}</i><span>${esc(d.name)}</span><small>${d.subs.length}分区</small></button>`).join('')}</div>`;
-    const subs = a.subs.map(s => `<div class="pl"><div class="t"><span>${esc(s.name)}</span><button class="btn main sm" data-goto="${esc(a.name)}·${esc(s.name)}">🚀 前往</button></div>
-      <div class="dd">${esc(s.desc)}</div>
-      <div class="spots">${s.chars.map(cn => `<button class="chip" data-openchar="${esc(cn)}">${esc(cn)} ♥${(st.角色[cn] && st.角色[cn].好感) || 0}</button>`).join('')}</div></div>`).join('');
-    page('🗺️ 2077 东京全图', `7大城区 · 22子分区 · ${rosterCount}角色`, grid + subs, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
-    $v.querySelectorAll('[data-ma]').forEach(b => b.onclick = () => { UI.mapArea = b.dataset.ma; render(); });
-    $v.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => askSheet(`我动身前往「${b.dataset.goto}」。`, '🚀 前往地点'));
-    $v.querySelectorAll('[data-openchar]').forEach(b => b.onclick = () => { UI.girl = b.dataset.openchar; UI.view = 'girl'; render(); });
+    const back = { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } };
+    if (!hasMap()) { UI.view = 'home'; UI.nav = 'home'; render(); return; }
+    if (!UI.zmpView) UI.zmpView = { x: 0, y: 0, w: 1000 };
+    const me = mapPlayerPos(st);
+    const sel = ZmMap.AREAS[UI.zmpSel] ? UI.zmpSel : '';
+    const areaDef = id => E.MAP_DEF.find(a => a.id === id);
+    const filt = UI.zmpFilt;
+    const roster = E.CHARS_DEF.map(x => x[0]).map(n => ({ n, c: st.角色[n] || {} })).map(o => Object.assign(o, { pos: mapCharPos(o.n, o.c) }));
+    const shown = roster.filter(o => o.pos && (filt !== 'known' || o.c.已认识) && (filt !== 'near' || !me || o.pos.area === me.area));
+    const companions = st.同行 || [];
+    const avatars = [], counts = {};
+    shown.forEach(o => {
+      counts[o.pos.area] = (counts[o.pos.area] || 0) + 1;
+      if (!UI.zmpLayers.char || o.pos.area !== sel) return;
+      avatars.push({ n: o.n, x: o.pos.x, y: o.pos.y, sub: o.pos.sub ? o.pos.area + '|' + o.pos.sub : '', known: !!o.c.已认识, color: colOf(o.n), img: o.c.已认识 ? characterImageUrl(o.n, 0, false) : '', focus: companions.includes(o.n) || UI.zmpFocus === o.n });
+    });
+    const bubbles = UI.zmpLayers.char ? Object.keys(counts).filter(id => id !== sel).map(id => ({ area: id, n: counts[id], x: ZmMap.AREAS[id].c[0], y: ZmMap.AREAS[id].c[1] + 4 })) : [];
+    const markers = mapMarkers(st);
+    const dest = UI.zmpDest ? ZmMap.locate(UI.zmpDest) : null;
+    const route = me && dest ? ZmMap.routePts(me, dest) : null;
+    const svgHtml = ZmMap.svg({ view: UI.zmpView, aspect: UI._zmpAsp || 1.2, px: UI.zmpView.w / (UI._zmpWpx || 360), mapDef: E.MAP_DEF, sel, showSubs: sel || (UI.zmpView.w <= 520), me, avatars, bubbles, markers, route });
+
+    const chip = (attr, k, label, on) => `<button class="chip ${on ? 'on' : ''}" data-${attr}="${k}">${label}</button>`;
+    const filters = `<div class="zmp-bar">${[['all', '全部'], ['known', '已认识'], ['near', '同区']].map(([k, l]) => chip('zf', k, l, filt === k)).join('')}<span style="flex:1"></span>${[['char', '👥'], ['sched', '📅'], ['bounty', '🎯'], ['house', '🏠']].map(([k, l]) => chip('zl', k, l, UI.zmpLayers[k])).join('')}</div>`;
+    const wrap = `<div class="zmp-wrap" id="zmpWrap">${svgHtml}<div class="zmp-legend">${me ? '📍 ' + esc(areaDef(me.area)?.name || '') : '📍 位置不明'}${sel ? ' · 查看：' + esc(areaDef(sel).name) : ' · 点城区放大'}</div>
+      <div class="zmp-zoom"><button data-zz="in" title="放大">＋</button><button data-zz="out" title="缩小">－</button><button data-zz="reset" title="全图">⤢</button></div></div>`;
+
+    let panel = '';
+    if (UI.zmpDest) {
+      const opts = me && dest ? ZmMap.eta(me, dest, mapOwnedCars()) : [];
+      let mode = opts.find(o => o.key === UI.zmpMode && o.ok) || ZmMap.fastest(opts);
+      if (mode) UI.zmpMode = mode.key;
+      panel += `<div class="gsec zmp-panel"><div class="zmp-hd"><span>🧭</span><b>前往「${esc(UI.zmpDest)}」</b><button class="icon-btn" id="zmpCancel">✕</button></div>
+        <div class="note" style="margin:0">出发：${esc(st.地点 || '未知')}${!me ? '（当前位置不明，按默认路线估算不可用）' : ''}${!dest ? '<br>目的地未能在地图上定位，将直接发送前往指令。' : ''}</div>
+        ${opts.length ? `<div class="zmp-eta">${opts.map(o => `<button data-zeta="${esc(o.key)}" class="${mode && mode.key === o.key ? 'on' : ''}" ${o.ok ? '' : 'disabled'}><span>${esc(o.icon)}</span><b>${esc(o.label)}</b><small>${o.ok ? `约 ${o.min} 分钟${o.fare ? ' · ¥' + o.fare : (o.own ? ' · 自有' : ' · 免费')}` : esc(o.why)}</small></button>`).join('')}</div>` : ''}
+        <button class="btn main" id="zmpGo">🚀 出发${mode ? ` · ${esc(mode.label)} ${mode.min} 分钟` : ''}</button></div>`;
+    }
+    if (sel) {
+      const a = areaDef(sel);
+      const inArea = shown.filter(o => o.pos.area === sel).sort((x, y) => (y.c.已认识 ? 1 : 0) - (x.c.已认识 ? 1 : 0) || (y.c.好感 || 0) - (x.c.好感 || 0));
+      panel += `<div class="gsec zmp-panel"><div class="zmp-hd"><span>${a.icon}</span><b>${esc(a.name)}</b><button class="btn sub sm" data-zarea="">全图</button></div>
+        <div class="note" style="margin:0 0 6px">${esc(a.desc)}</div>
+        ${a.subs.map(s => { const here = inArea.filter(o => o.pos.sub === s.id); return `<div class="pl"><div class="t"><span>${esc(s.name)}${here.length ? ` <small>👥${here.length}</small>` : ''}</span><button class="btn main sm" data-zgo="${esc(a.name)}·${esc(s.name)}">🧭 前往</button></div><div class="dd">${esc(s.desc)}</div></div>`; }).join('')}
+        <h4 style="margin-top:8px">👥 在这一带的她们（${inArea.length}）</h4>
+        <div class="zmp-avs">${inArea.map(o => `<button data-zchar="${esc(o.n)}" class="${o.c.已认识 ? '' : 'unk'}">${avHtml(o.n)}<span>${o.c.已认识 ? esc(o.n) : '？' + esc(o.n)}</span></button>`).join('') || '<div class="empty">当前筛选下没有人在这里</div>'}</div></div>`;
+    } else {
+      panel += `<div class="gsec zmp-panel"><h4>🗾 七大城区</h4><div class="zmp-list">${E.MAP_DEF.map(a => `<div class="rowi"><span>${a.icon} <b>${esc(a.name)}</b> <small>👥${counts[a.id] || 0}${me && me.area === a.id ? ' · 📍你在这里' : ''}</small></span><button class="btn sub sm" data-zarea="${a.id}">查看</button></div>`).join('')}</div></div>`;
+    }
+    const pins = markers.filter(m => !m.key.startsWith('sale:'));
+    if (pins.length) panel += `<div class="gsec zmp-panel"><h4>📌 地图打点</h4><div class="zmp-list">${pins.map(m => `<div class="rowi"><span>${esc(m.icon)} ${esc(m.title)}<br><small>${esc(m.place)}</small></span><button class="btn sub sm" data-zmk="${esc(m.key)}">查看</button></div>`).join('')}</div></div>`;
+
+    page('🗺️ 2077 东京全图', '📍 你在：' + esc(st.地点 || '未知'), filters + wrap + panel, back);
+
+    const swallow = () => Date.now() - (UI._zmpSwallow || 0) < 350;
+    const selArea = id => { UI.zmpSel = ZmMap.AREAS[id] ? id : ''; UI.zmpView = UI.zmpSel ? ZmMap.areaView(id) : { x: 0, y: 0, w: 1000 }; render(); };
+    $v.querySelectorAll('[data-zf]').forEach(b => b.onclick = () => { UI.zmpFilt = b.dataset.zf; render(); });
+    $v.querySelectorAll('[data-zl]').forEach(b => b.onclick = () => { UI.zmpLayers[b.dataset.zl] = !UI.zmpLayers[b.dataset.zl]; render(); });
+    $v.querySelectorAll('[data-zarea]').forEach(b => b.onclick = () => { if (!swallow()) selArea(b.dataset.zarea); });
+    $v.querySelectorAll('[data-zbub]').forEach(b => b.onclick = () => { if (!swallow()) selArea(b.dataset.zbub); });
+    $v.querySelectorAll('[data-zsub]').forEach(b => b.onclick = () => {
+      if (swallow()) return;
+      const [aid, sid] = b.dataset.zsub.split('|'); const a = areaDef(aid), s = a && a.subs.find(x => x.id === sid);
+      if (!s) return;
+      UI.zmpSel = aid; UI.zmpDest = a.name + '·' + s.name; UI.zmpMode = ''; render();
+    });
+    $v.querySelectorAll('[data-zgo]').forEach(b => b.onclick = () => { UI.zmpDest = b.dataset.zgo; UI.zmpMode = ''; render(); try { $v.scrollTop = 0; } catch (e) { } });
+    $v.querySelectorAll('[data-zeta]').forEach(b => b.onclick = () => { UI.zmpMode = b.dataset.zeta; render(); });
+    $v.querySelectorAll('[data-zchar]').forEach(b => b.onclick = () => {
+      if (swallow()) return;
+      const n = b.dataset.zchar, c = st.角色[n];
+      if (!c) return;
+      if (c.已认识) { UI.girl = n; UI.girlFrom = 'map'; UI.view = 'girl'; render(); }
+      else askSheet(meetPrompt(n), `🗺️ 前往偶遇 ${n}`);
+    });
+    $v.querySelectorAll('[data-zmk]').forEach(b => b.onclick = () => {
+      if (swallow()) return;
+      const k = b.dataset.zmk, id = k.slice(k.indexOf(':') + 1);
+      if (k.startsWith('sched:')) openCalendar();
+      else if (k.startsWith('bounty:')) { UI.view = 'home'; UI.nav = 'home'; render(); }
+      else if (k.startsWith('house:')) { UI.houseId = id; UI.view = 'house'; render(); }
+      else if (k.startsWith('sale:')) { UI.nav = 'bag'; UI.view = 'bag'; UI.bagSeg = 'asset'; UI.estateFilt = 'house'; render(); }
+    });
+    $v.querySelectorAll('[data-zz]').forEach(b => b.onclick = () => {
+      const v = UI.zmpView, z = b.dataset.zz;
+      if (z === 'reset') { UI.zmpSel = ''; UI.zmpView = { x: 0, y: 0, w: 1000 }; }
+      else { const f = z === 'in' ? 1 / 1.4 : 1.4, nw = ZmMap.clampView({ x: 0, y: 0, w: v.w * f }).w; UI.zmpView = ZmMap.clampView({ x: v.x + (v.w - nw) / 2, y: v.y + (v.w - nw) / 2, w: nw }); }
+      render();
+    });
+    bindClick('zmpCancel', () => { UI.zmpDest = ''; UI.zmpMode = ''; render(); });
+    bindClick('zmpGo', () => {
+      const opts = me && dest ? ZmMap.eta(me, dest, mapOwnedCars()) : [];
+      const mode = opts.find(o => o.key === UI.zmpMode && o.ok) || ZmMap.fastest(opts);
+      const target = UI.zmpDest;
+      askSheet(mapDepartText(st, target, mode), '🚀 前往地点', () => { UI.zmpDest = ''; UI.zmpMode = ''; render(); });
+    });
+    bindMapGestures();
+  }
+
+  // 拖动 / 双指 / 滚轮缩放：直接改 viewBox，手势结束且缩放改变时才重渲染一次。
+  function bindMapGestures() {
+    const wrap = document.getElementById('zmpWrap'), svgEl = document.getElementById('zmpSvg');
+    if (!wrap || !svgEl || typeof wrap.addEventListener !== 'function' || typeof svgEl.setAttribute !== 'function') return;
+    const W = wrap.clientWidth || 360, H = wrap.clientHeight || 400;
+    const asp = H / W, first = !UI._zmpWpx || Math.abs((UI._zmpAsp || 0) - asp) > 0.01 || Math.abs(UI._zmpWpx - W) > 2;
+    UI._zmpWpx = W; UI._zmpAsp = asp;
+    if (first) { setTimeout(() => { if (UI.view === 'map') render(); }, 0); return; }
+    const apply = () => svgEl.setAttribute('viewBox', ZmMap.viewBox(UI.zmpView, asp));
+    const renderedW = UI.zmpView.w;
+    const rect = () => (wrap.getBoundingClientRect ? wrap.getBoundingClientRect() : { left: 0, top: 0, width: W, height: H });
+    const zoomAt = (f, cx, cy) => {
+      const r = rect(), v = UI.zmpView, fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+      const mx = v.x + fx * v.w, my = v.y + v.w * (0.5 - asp / 2 + fy * asp);
+      const nw = ZmMap.clampView({ x: 0, y: 0, w: v.w * f }).w;
+      UI.zmpView = ZmMap.clampView({ x: mx - fx * nw, y: my - nw * (0.5 - asp / 2 + fy * asp), w: nw });
+      apply();
+    };
+    const pan = (dx, dy) => { const r = rect(), k = UI.zmpView.w / r.width; UI.zmpView = ZmMap.clampView({ x: UI.zmpView.x - dx * k, y: UI.zmpView.y - dy * k, w: UI.zmpView.w }); apply(); };
+    const pts = new Map(); let moved = 0, last = null, lastDist = 0;
+    const centroid = () => { const a = [...pts.values()]; return { x: a.reduce((s, p) => s + p.x, 0) / a.length, y: a.reduce((s, p) => s + p.y, 0) / a.length }; };
+    const spanOf = () => { const a = [...pts.values()]; return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; };
+    const down = (id, x, y) => { pts.set(id, { x, y }); last = centroid(); lastDist = spanOf(); if (pts.size === 1) moved = 0; };
+    const move = (id, x, y) => {
+      if (!pts.has(id)) return;
+      pts.set(id, { x, y });
+      const c = centroid();
+      moved += Math.hypot(c.x - last.x, c.y - last.y);
+      if (moved > 6) wrap.classList.add('drag');
+      pan(c.x - last.x, c.y - last.y);
+      const d = spanOf();
+      if (pts.size > 1 && lastDist > 0 && d > 0) { zoomAt(lastDist / d, c.x, c.y); moved += 7; }
+      last = c; lastDist = d;
+    };
+    const up = id => {
+      if (!pts.delete(id)) return;
+      if (pts.size) { last = centroid(); lastDist = spanOf(); return; }
+      wrap.classList.remove('drag');
+      if (moved > 6) UI._zmpSwallow = Date.now();
+      if (Math.abs(UI.zmpView.w - renderedW) > 1) setTimeout(() => { if (UI.view === 'map') render(); }, 0);
+    };
+    if (typeof window.PointerEvent === 'function') {
+      wrap.addEventListener('pointerdown', e => down(e.pointerId, e.clientX, e.clientY));
+      wrap.addEventListener('pointermove', e => { if (pts.has(e.pointerId)) { e.preventDefault(); move(e.pointerId, e.clientX, e.clientY); } });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => wrap.addEventListener(t, e => up(e.pointerId)));
+    } else {
+      const each = (e, fn) => { for (const t of Array.from(e.changedTouches || [])) fn(t.identifier, t.clientX, t.clientY); };
+      wrap.addEventListener('touchstart', e => each(e, down), { passive: true });
+      wrap.addEventListener('touchmove', e => { e.preventDefault(); each(e, move); }, { passive: false });
+      wrap.addEventListener('touchend', e => each(e, id => up(id)));
+      wrap.addEventListener('touchcancel', e => each(e, id => up(id)));
+      wrap.addEventListener('mousedown', e => down('m', e.clientX, e.clientY));
+      wrap.addEventListener('mousemove', e => move('m', e.clientX, e.clientY));
+      ['mouseup', 'mouseleave'].forEach(t => wrap.addEventListener(t, () => up('m')));
+    }
+    let wheelT = 0;
+    wrap.addEventListener('wheel', e => {
+      e.preventDefault(); zoomAt(e.deltaY > 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
+      clearTimeout(wheelT); wheelT = setTimeout(() => { if (UI.view === 'map') render(); }, 260);
+    }, { passive: false });
   }
 
   /* 🎰 娱乐城 & 鸣神大社抽签（斗地主/21点独立牌桌 + 4款带完整物理/动效小游戏，兼容 no-anim 极简模式） */

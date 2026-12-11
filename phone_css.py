@@ -84,6 +84,106 @@ html.dk .shop-price strong{color:#ffb6cc}
 @keyframes shopGleam{0%,65%{transform:translateX(-115%)}100%{transform:translateX(115%)}}
 """
 
+PHONE_MAP_CSS = """
+/* 东京交互地图 */
+.zmp-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.zmp-bar .chip{min-height:32px}
+.zmp-wrap{position:relative;height:min(62vh,520px);touch-action:none;overflow:hidden;border-radius:16px;border:1px solid #ffd2df;background:#ffd8e4;user-select:none;-webkit-user-select:none}
+.zmp-svg{width:100%;height:100%;display:block;cursor:grab}
+.zmp-wrap.drag .zmp-svg{cursor:grabbing}
+.zmp-sea{fill:url(#zmpSeaL)}
+.zmp-land{fill:#fff;stroke:#f3b6c8;stroke-width:2}
+.zmp-river{fill:none;stroke:#ffc7d7;stroke-width:6;stroke-linecap:round}
+.zmp-contour{fill:none;stroke:#9ccfae;stroke-width:1.5;stroke-opacity:.6}
+.zmp-road{fill:none;stroke:#f6dbe4;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.zmp-rail{fill:none;stroke:#ff5f8f;stroke-width:2;stroke-dasharray:8 6;stroke-opacity:.55}
+.zmp-bridge{stroke:#c98aa1;stroke-width:7;stroke-linecap:round}
+.zmp-elev{stroke:#e0b04a;stroke-width:3;stroke-dasharray:3 4}
+.zmp-emo{font-size:14px}
+.zmp-area polygon{fill-opacity:.18;stroke-opacity:.6;stroke-width:2;cursor:pointer;transition:fill-opacity .15s}
+.zmp-area polygon{stroke:#ff5f8f}
+.zmp-area.on polygon{fill-opacity:.34;stroke-width:3}
+.zmp-alabel{font-size:12px;font-weight:800;fill:#3a2a33;paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
+.zmp-lm{font-size:10px;fill:#9b6a7e;paint-order:stroke;stroke:#fff;stroke-width:2.5px;pointer-events:none}
+.zmp-lmdot{fill:#c98aa1}
+.zmp-sub{cursor:pointer}
+.zmp-sub circle{fill:#fff;stroke:#ff5f8f;stroke-width:2}
+.zmp-slabel{font-size:10px;fill:#7a4a5e;paint-order:stroke;stroke:#fff;stroke-width:2.5px}
+.zmp-av{cursor:pointer}
+.zmp-av .zmp-ring{fill:none;stroke:#fff;stroke-width:2}
+.zmp-av.focus .zmp-ring{stroke:#ff5f8f;stroke-width:3}
+.zmp-av .zmp-init{font-size:11px;font-weight:800;fill:#fff;pointer-events:none}
+.zmp-ghost{fill:#b9a4ad}
+.zmp-av.unk{opacity:.82}
+.zmp-bub{cursor:pointer}
+.zmp-bub rect{fill:#ff5f8f;stroke:#fff;stroke-width:2}
+.zmp-bub text{font-size:11px;font-weight:800;fill:#fff}
+.zmp-mk{cursor:pointer}
+.zmp-mk circle{fill:#fff;stroke:#ff5f8f;stroke-width:2}
+.zmp-mk.sale circle{fill:none;stroke-dasharray:3 2}
+.zmp-mk.sale text{opacity:.7}
+.zmp-route{fill:none;stroke:#ff5f8f;stroke-width:4;stroke-dasharray:10 7;stroke-linecap:round;animation:zmpDash 1.2s linear infinite}
+.zmp-dest{fill:none;stroke:#ff5f8f;stroke-width:3}
+.zmp-medot{fill:#ff3d7f;stroke:#fff;stroke-width:2.5}
+.zmp-pulse{fill:#ff5f8f;opacity:.35;transform-box:fill-box;transform-origin:center;animation:zmpPulse 1.8s ease-out infinite}
+.zmp-melabel{font-size:10.5px;font-weight:800;fill:#ff3d7f;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.zmp-compass circle{fill:rgba(255,255,255,.8);stroke:#f3b6c8}
+.zmp-compass path{fill:#ff5f8f}
+.zmp-compass text,.zmp-scale text{font-size:14px;font-weight:800;fill:#9b6a7e}
+.zmp-scale line{stroke:#9b6a7e;stroke-width:3}
+.zmp-zoom{position:absolute;right:8px;bottom:8px;display:flex;flex-direction:column;gap:6px}
+.zmp-zoom button{width:34px;height:34px;border-radius:10px;border:1px solid #ffd2df;background:rgba(255,255,255,.92);color:#ff5f8f;font-size:17px;font-weight:800;cursor:pointer}
+.zmp-legend{position:absolute;left:8px;top:8px;font-size:10.5px;background:rgba(255,255,255,.88);border-radius:10px;padding:4px 8px;color:#7a4a5e;pointer-events:none}
+.zmp-panel{margin-top:10px}
+.zmp-panel .zmp-hd{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.zmp-panel .zmp-hd b{font-size:15px;color:#3a2a33;flex:1}
+.zmp-avs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.zmp-avs button{display:flex;flex-direction:column;align-items:center;gap:2px;width:56px;border:0;background:none;font:inherit;font-size:10.5px;color:#7a4a5e;cursor:pointer;padding:0}
+.zmp-avs .av{width:40px;height:40px;font-size:16px}
+.zmp-avs button.unk .av{filter:grayscale(1) brightness(.85)}
+.zmp-avs button span{max-width:56px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zmp-eta{display:grid;gap:6px;margin:6px 0}
+.zmp-eta button{display:flex;align-items:center;gap:8px;border:1px solid #ffd2df;background:#fff;border-radius:12px;padding:8px 10px;font:inherit;font-size:12.5px;color:#3a2a33;cursor:pointer;min-height:40px;text-align:left}
+.zmp-eta button b{flex:1}
+.zmp-eta button small{color:#9b6a7e}
+.zmp-eta button.on{border-color:#ff5f8f;background:#fff0f5}
+.zmp-eta button:disabled{opacity:.5;cursor:not-allowed}
+.zmp-list .rowi{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12.5px}
+.zmp-list .rowi span{flex:1;min-width:0}
+@keyframes zmpPulse{0%{transform:scale(.5);opacity:.5}100%{transform:scale(1.6);opacity:0}}
+@keyframes zmpDash{to{stroke-dashoffset:-34}}
+html.no-anim .zmp-pulse,html.no-anim .zmp-route{animation:none}
+html.dk .zmp-wrap{background:#1d1619;border-color:#693f4d}
+html.dk .zmp-sea{fill:url(#zmpSeaD)}
+html.dk .zmp-land{fill:#2b2224;stroke:#d9b36a;stroke-opacity:.55}
+html.dk .zmp-river{stroke:#3a2a30}
+html.dk .zmp-contour{stroke:#5f8a6c}
+html.dk .zmp-road{stroke:#3d3034}
+html.dk .zmp-rail{stroke:#ef8eab}
+html.dk .zmp-bridge{stroke:#d9b36a}
+html.dk .zmp-area polygon{stroke:#d9b36a}
+html.dk .zmp-alabel{fill:#f3e5ec;stroke:#1d1619}
+html.dk .zmp-lm{fill:#c4a3b0;stroke:#1d1619}
+html.dk .zmp-sub circle,html.dk .zmp-mk circle{fill:#3b2e36;stroke:#ef8eab}
+html.dk .zmp-mk.sale circle{fill:none}
+html.dk .zmp-slabel{fill:#e6cfd9;stroke:#1d1619}
+html.dk .zmp-av .zmp-ring{stroke:#d9b36a}
+html.dk .zmp-av.focus .zmp-ring{stroke:#ef8eab}
+html.dk .zmp-melabel{fill:#ef8eab;stroke:#1d1619}
+html.dk .zmp-medot{stroke:#1d1619}
+html.dk .zmp-compass circle{fill:rgba(43,34,36,.85);stroke:#d9b36a}
+html.dk .zmp-compass path{fill:#d9b36a}
+html.dk .zmp-compass text,html.dk .zmp-scale text{fill:#d9b36a}
+html.dk .zmp-scale line{stroke:#d9b36a}
+html.dk .zmp-zoom button{background:rgba(59,46,54,.92);border-color:#693f4d;color:#ef8eab}
+html.dk .zmp-legend{background:rgba(43,34,36,.88);color:#c4a3b0}
+html.dk .zmp-panel .zmp-hd b{color:#f3e5ec}
+html.dk .zmp-avs button{color:#c4a3b0}
+html.dk .zmp-eta button{background:#3b2e36;border-color:#693f4d;color:#eee7eb}
+html.dk .zmp-eta button small{color:#c4a3b0}
+html.dk .zmp-eta button.on{border-color:#ef8eab;background:#50303a}
+"""
+
 PHONE_CHAT_CSS = """
 .msg-col { min-width: 0; max-width: 82%; }
 .msg-col .bb { max-width: none; width: fit-content; }

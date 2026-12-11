@@ -4450,7 +4450,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 def build_phone_html():
     modules = []
     for filename in ("phone_salon_fx.js", "phone_ddz.js", "phone_bj.js",
-                     "phone_gomoku.js", "phone_holdem.js", "phone_oldmaid.js"):
+                     "phone_gomoku.js", "phone_holdem.js", "phone_oldmaid.js", "phone_map.js"):
         with open(os.path.join(HERE, filename), encoding="utf-8") as f:
             modules.append(f.read())
     ui_js = "\n".join([*modules, pui.PHONE_UI_JS])
@@ -4462,7 +4462,7 @@ def build_phone_html():
         '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">\n'
         '<meta name="color-scheme" content="light dark">\n'
         '<title>综漫东京 · 龙脉密约手机 v3</title>\n'
-        '<style>\n' + pcss.PHONE_CSS + pcss.PHONE_CALENDAR_CSS + pcss.PHONE_CHAT_CSS + pcss.PHONE_SHOP_CSS + '\n</style>\n'
+        '<style>\n' + pcss.PHONE_CSS + pcss.PHONE_CALENDAR_CSS + pcss.PHONE_CHAT_CSS + pcss.PHONE_SHOP_CSS + pcss.PHONE_MAP_CSS + '\n</style>\n'
         '<script>\n'
         '(function(){var de=document.documentElement,mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;\n'
         'function mode(){try{return localStorage.getItem("zm-theme-v3")||"auto";}catch(e){return "auto";}}\n'
