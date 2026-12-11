@@ -3458,6 +3458,7 @@ PHONE_UI_JS = r"""
     return `【🗺️ 寻访偶遇 · ${n}】\n目的地：${c.位置 || area.name}\n寻访对象：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}）\n性格印象：${d.voice}\n剧情方向：我今日动身前往「${c.位置 || area.name}」一带漫步巡访，机缘巧合下与 ${n} 初次相遇。请自然细腻地写出两人初见的氛围、她的第一反应与对纯血天朝来客的印象。\n（若两人正式搭话结识，请在正文末尾 <状态更新> 中写“认识+：${n}”，并更新当前地点。）`;
   }
   const hasMap = () => typeof ZmMap !== 'undefined';
+  const mapTierCls = t => { t = String(t || ''); return t.includes('纯血') ? 'pure' : t.includes('四阶') ? 'four' : t.includes('金') ? 'gold' : t.includes('银') ? 'silver' : t.includes('灰') ? 'gray' : 'none'; };
   function mapCharPos(n, c) {
     const d = E.CHAR_MAP[n] || {};
     const loc = (c && c.位置) || d.loc || '';
@@ -3523,7 +3524,7 @@ PHONE_UI_JS = r"""
     shown.forEach(o => {
       counts[o.pos.area] = (counts[o.pos.area] || 0) + 1;
       if (!UI.zmpLayers.char || o.pos.area !== sel) return;
-      avatars.push({ n: o.n, x: o.pos.x, y: o.pos.y, sub: o.pos.sub ? o.pos.area + '|' + o.pos.sub : '', known: !!o.c.已认识, color: colOf(o.n), img: o.c.已认识 ? characterImageUrl(o.n, 0, false) : '', focus: companions.includes(o.n) || UI.zmpFocus === o.n });
+      avatars.push({ n: o.n, x: o.pos.x, y: o.pos.y, sub: o.pos.sub ? o.pos.area + '|' + o.pos.sub : '', known: !!o.c.已认识, tier: mapTierCls(o.c.阶位), color: colOf(o.n), img: o.c.已认识 ? characterImageUrl(o.n, 0, false) : '', focus: companions.includes(o.n) || UI.zmpFocus === o.n });
     });
     const bubbles = UI.zmpLayers.char ? Object.keys(counts).filter(id => id !== sel).map(id => ({ area: id, n: counts[id], x: ZmMap.AREAS[id].c[0], y: ZmMap.AREAS[id].c[1] + 4 })) : [];
     const markers = mapMarkers(st);
@@ -3534,6 +3535,7 @@ PHONE_UI_JS = r"""
     const chip = (attr, k, label, on) => `<button class="chip ${on ? 'on' : ''}" data-${attr}="${k}">${label}</button>`;
     const filters = `<div class="zmp-bar">${[['all', '全部'], ['known', '已认识'], ['near', '同区']].map(([k, l]) => chip('zf', k, l, filt === k)).join('')}<span style="flex:1"></span>${[['char', '👥'], ['sched', '📅'], ['bounty', '🎯'], ['house', '🏠']].map(([k, l]) => chip('zl', k, l, UI.zmpLayers[k])).join('')}</div>`;
     const wrap = `<div class="zmp-wrap" id="zmpWrap">${svgHtml}<div class="zmp-legend">${me ? '📍 ' + esc(areaDef(me.area)?.name || '') : '📍 位置不明'}${sel ? ' · 查看：' + esc(areaDef(sel).name) : ' · 点城区放大'}</div>
+      <svg class="zmp-compass" viewBox="-20 -20 40 40" aria-hidden="true"><circle r="17"/><path class="cn" d="M0,-14 L5,0 L0,3 L-5,0Z"/><path class="cs" d="M0,14 L5,0 L0,3 L-5,0Z"/></svg>
       <div class="zmp-zoom"><button data-zz="in" title="放大">＋</button><button data-zz="out" title="缩小">－</button><button data-zz="reset" title="全图">⤢</button></div></div>`;
 
     let panel = '';

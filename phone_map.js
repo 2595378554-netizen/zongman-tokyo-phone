@@ -195,6 +195,35 @@ const ZmMap = (() => {
     return [r1(v.x), r1(v.y + v.w / 2 - h / 2), r1(v.w), r1(h)].join(' ');
   }
 
+  // 闭合多边形 → 平滑曲线（Catmull-Rom 转三次贝塞尔），让海岸线和城区边界更像手绘。
+  function smoothPath(pts, closed, t) {
+    const k = (t == null ? 0.5 : t) / 3, n = pts.length;
+    if (n < 3) return 'M' + pts.map(p => p.join(',')).join(' L');
+    const P = i => closed ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))];
+    let d = 'M' + pts[0][0] + ',' + pts[0][1];
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+      d += ' C' + r1(p1[0] + (p2[0] - p0[0]) * k) + ',' + r1(p1[1] + (p2[1] - p0[1]) * k) + ' '
+        + r1(p2[0] - (p3[0] - p1[0]) * k) + ',' + r1(p2[1] - (p3[1] - p1[1]) * k) + ' ' + p2[0] + ',' + p2[1];
+    }
+    return d + (closed ? 'Z' : '');
+  }
+
+  // 地标小插画（24×24 左右，原点在底部中心），颜色走 CSS 变量，两套主题自动换色。
+  const ICONS = {
+    torii: '<path class="ic-a" d="M-11,-15 Q0,-19 11,-15 L10,-12 L-10,-12Z"/><rect class="ic-a" x="-8" y="-12" width="2.6" height="12"/><rect class="ic-a" x="5.4" y="-12" width="2.6" height="12"/><rect class="ic-a" x="-9" y="-9" width="18" height="2"/>',
+    tower: '<path class="ic-a" d="M0,-24 L4,-6 L7,0 L-7,0 L-4,-6Z"/><path class="ic-w" d="M-3,-8 L3,-8 M-1.6,-15 L1.6,-15" stroke-width="1.4"/><circle class="ic-b" cx="0" cy="-24" r="1.4"/>',
+    clock: '<rect class="ic-a" x="-5" y="-20" width="10" height="20" rx="1"/><path class="ic-a" d="M-6,-20 L0,-26 L6,-20Z"/><circle class="ic-w" cx="0" cy="-13" r="3"/><rect class="ic-b" x="-11" y="-8" width="6" height="8"/><rect class="ic-b" x="5" y="-8" width="6" height="8"/>',
+    pagoda: '<path class="ic-a" d="M-10,-6 L10,-6 L7,-10 L-7,-10Z M-8,-13 L8,-13 L5,-17 L-5,-17Z M-6,-20 L6,-20 L3,-24 L-3,-24Z"/><rect class="ic-b" x="-5" y="-6" width="10" height="6"/><rect class="ic-b" x="-3.5" y="-13" width="7" height="3"/><rect class="ic-b" x="-2.5" y="-20" width="5" height="3"/>',
+    shield: '<path class="ic-a" d="M0,-24 L9,-20 L9,-11 Q9,-3 0,0 Q-9,-3 -9,-11 L-9,-20Z"/><path class="ic-w" d="M-4,-12 L-1,-9 L5,-16" stroke-width="2"/>',
+    flask: '<path class="ic-a" d="M-3,-22 L3,-22 L3,-14 L9,-2 Q10,0 7,0 L-7,0 Q-10,0 -9,-2 L-3,-14Z"/><path class="ic-w" d="M-6,-5 L6,-5" stroke-width="1.6"/><circle class="ic-b" cx="2" cy="-3" r="1.4"/>',
+    lantern: '<rect class="ic-b" x="-1" y="-24" width="2" height="4"/><ellipse class="ic-a" cx="0" cy="-12" rx="8" ry="9"/><path class="ic-w" d="M-8,-12 L8,-12 M-4,-20 Q-6,-12 -4,-4 M4,-20 Q6,-12 4,-4" stroke-width="1"/><rect class="ic-b" x="-3" y="-3.5" width="6" height="3.5"/>',
+    lighthouse: '<path class="ic-a" d="M-4,-20 L4,-20 L6,0 L-6,0Z"/><path class="ic-w" d="M-4.6,-13 L4.6,-13 M-5.4,-6 L5.4,-6" stroke-width="2.2"/><rect class="ic-b" x="-3" y="-24" width="6" height="4"/><path class="ic-glow" d="M3,-22 L14,-27 L14,-17Z"/>',
+    ship: '<path class="ic-a" d="M-12,-5 L12,-5 L8,0 L-9,0Z"/><rect class="ic-b" x="-6" y="-11" width="9" height="6"/><rect class="ic-a" x="-1" y="-16" width="3" height="5"/>'
+  };
+  const AREA_ICON = { shrine: 'torii', chinatown: 'lantern', bureau: 'shield', rhodes: 'flask', academy: 'clock', special_zone: 'pagoda', port: 'lighthouse' };
+  const icon = (name, tr, cls) => '<g class="zmp-ic ' + (cls || '') + '" transform="' + tr + '">' + (ICONS[name] || '') + '</g>';
+
   function curvePath(pts) {
     if (pts.length < 2) return '';
     let d = 'M' + pts[0][0] + ',' + pts[0][1];
@@ -207,15 +236,33 @@ const ZmMap = (() => {
   }
 
   function baseLayer(defs, at) {
-    const land = '<polygon class="zmp-land" points="' + ptsAttr(MAINLAND) + '"/>';
-    const islands = ['academy', 'special_zone'].map(id => '<polygon class="zmp-land" points="' + ptsAttr(AREAS[id].poly) + '"/>').join('');
-    const contours = [70, 50, 30].map((r, i) => '<ellipse class="zmp-contour" cx="130" cy="290" rx="' + (r * 1.4) + '" ry="' + r + '"' + (i === 2 ? ' style="stroke-opacity:.9"' : '') + '/>').join('');
-    const rivers = '<path class="zmp-river" d="M520,0 C540,120 600,200 610,300 S660,380 682,400"/><path class="zmp-river" d="M0,610 C150,570 300,610 470,650 S560,700 572,690"/>';
-    const roads = '<path class="zmp-road" d="M140,300 L430,390 L570,255 L690,372"/><path class="zmp-road" d="M430,390 L545,570 L628,566"/><path class="zmp-road" d="M545,570 L560,700 L625,840"/>';
-    const bridges = Object.keys(BRIDGES).map(id => { const [a, b] = BRIDGES[id]; return '<line class="zmp-bridge" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>'; }).join('');
-    const maglev = '<path class="zmp-rail" d="M430,390 L570,255 L690,372 L825,405 L775,620 L628,566 L545,570 Z"/><path class="zmp-rail" d="M545,570 L625,840"/><path class="zmp-rail" d="M430,390 L140,300"/>';
-    const elevator = '<line class="zmp-elev" x1="845" y1="392" x2="845" y2="250"/><g transform="' + at(845, 250) + '"><text class="zmp-emo" y="-2" text-anchor="middle">🏯</text><text class="zmp-lm" x="10" y="-4">群玉阁 · 轨道电梯</text></g>';
-    return defs + '<rect class="zmp-sea" x="-1200" y="-1200" width="3400" height="3400"/>' + land + islands + rivers + contours + roads + maglev + bridges + elevator;
+    const coast = smoothPath(MAINLAND.slice(2, -1), false, 0.6);
+    const landD = 'M-400,-400 L1400,-400 L1400,190 ' + coast.replace(/^M/, 'L') + ' L500,1400 L-400,1400Z';
+    const isl = id => smoothPath(AREAS[id].poly.map(p => [p[0] + (p[0] - AREAS[id].c[0]) * 0.18, p[1] + (p[1] - AREAS[id].c[1]) * 0.18]), true, 0.7);
+    // 浅滩（外描粗边）+ 陆地本体（纸纹滤镜）。
+    const shoal = '<path class="zmp-shoal" d="' + coast + '"/>' + ['academy', 'special_zone'].map(id => '<path class="zmp-shoal" d="' + isl(id) + '"/>').join('');
+    const land = '<path class="zmp-land" d="' + landD + '"/>' + ['academy', 'special_zone'].map(id => '<path class="zmp-land" d="' + isl(id) + '"/>').join('');
+    const waves = [[760, 180], [900, 300], [930, 520], [880, 760], [800, 900], [930, 900], [700, 960], [960, 660]].map(([x, y]) => '<path class="zmp-wave" d="M' + x + ',' + y + ' q8,-6 16,0 t16,0 t16,0"/>').join('');
+    const park = [[230, 560, 70, 40], [300, 220, 40, 26], [420, 700, 60, 34], [150, 820, 90, 50]].map(([x, y, rx, ry]) => '<ellipse class="zmp-park" cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '"/>').join('');
+    const blocks = [];
+    for (let y = 120; y < 960; y += 46) for (let x = 40; x < 740; x += 52) {
+      const jx = (x * 7 + y * 3) % 17, jy = (x * 5 + y * 11) % 13;
+      if (Math.hypot(x - 140, y - 300) < 120) continue;
+      blocks.push('<rect class="zmp-block" x="' + (x + jx) + '" y="' + (y + jy) + '" width="' + (24 + jx) + '" height="' + (16 + jy) + '" rx="3"/>');
+    }
+    const contours = [92, 70, 50, 30, 14].map(r => '<path class="zmp-contour" d="' + smoothPath([[130 - r * 1.5, 292], [130 - r * 0.6, 292 - r * 1.05], [130 + r * 0.8, 292 - r * 0.9], [130 + r * 1.45, 296], [130 + r * 0.5, 292 + r * 1.0], [130 - r * 0.9, 292 + r * 0.85]], true, 0.8) + '"/>').join('');
+    const rivers = '<path class="zmp-river" d="M520,-20 C540,120 600,200 610,300 S660,380 690,398"/><path class="zmp-river" d="M-20,610 C150,570 300,610 470,650 S560,700 585,700"/>';
+    const roadD = ['M140,300 C260,330 330,360 430,390 S520,300 570,255 S650,330 690,372', 'M430,390 C470,470 500,520 545,570 S600,570 628,566', 'M545,570 C552,640 556,690 575,740 S610,800 625,840', 'M140,300 C120,420 180,560 230,560'];
+    const roads = roadD.map(d => '<path class="zmp-road-c" d="' + d + '"/>').join('') + roadD.map(d => '<path class="zmp-road" d="' + d + '"/>').join('');
+    const bridges = Object.keys(BRIDGES).map(id => { const [a, b] = BRIDGES[id]; const L = 'x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"'; return '<line class="zmp-bridge-c" ' + L + '/><line class="zmp-bridge" ' + L + '/>'; }).join('');
+    const railD = 'M430,390 C480,330 530,280 570,255 C620,300 660,350 690,372 C740,380 790,395 825,405 C820,480 800,560 775,620 C720,600 670,575 628,566 C600,568 570,570 545,570 C500,500 460,440 430,390Z';
+    const maglev = '<path class="zmp-rail-c" d="' + railD + '"/><path class="zmp-rail" d="' + railD + '"/><path class="zmp-rail" d="M545,570 C560,680 590,770 625,840"/><path class="zmp-rail" d="M430,390 C330,350 230,320 140,300"/>'
+      + '<g class="zmp-train"><rect x="-9" y="-3.5" width="18" height="7" rx="3.5"/><animateMotion dur="26s" repeatCount="indefinite" rotate="auto" path="' + railD + '"/></g>';
+    const ships = '<g class="zmp-boat" transform="translate(860,780)">' + ICONS.ship + '<animateTransform attributeName="transform" type="translate" values="860,780;760,880;860,780" dur="60s" repeatCount="indefinite"/></g>'
+      + '<g class="zmp-boat" transform="translate(930,300) scale(.8)">' + ICONS.ship + '<animateTransform attributeName="transform" type="translate" values="930,300;920,460;930,300" dur="48s" repeatCount="indefinite"/></g>';
+    const elevator = '<line class="zmp-elev-glow" x1="845" y1="392" x2="845" y2="-400"/><line class="zmp-elev" x1="845" y1="392" x2="845" y2="-400"/><g transform="' + at(845, 330) + '"><text class="zmp-lm" x="8" y="0">轨道电梯</text></g>';
+    const vignette = '<rect class="zmp-vig" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpVig)"/>';
+    return defs + '<rect class="zmp-sea" x="-1200" y="-1200" width="3400" height="3400"/><rect class="zmp-seatex" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpWaves)"/>' + waves + ships + shoal + land + park + '<g class="zmp-blocks">' + blocks.join('') + '</g>' + rivers + contours + roads + maglev + bridges + elevator + vignette;
   }
 
   // opt: {view, aspect, mapDef, sel, showSubs, me, avatars, bubbles, markers, route}
@@ -226,25 +273,34 @@ const ZmMap = (() => {
     const px = Math.round((o.px > 0 ? o.px : view.w / 360) * 1000) / 1000;
     const at = (x, y) => 'translate(' + r1(x) + ',' + r1(y) + ') scale(' + px + ')';
     const defs = '<defs><linearGradient id="zmpSeaL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe3ec"/><stop offset="1" stop-color="#ffd0de"/></linearGradient>'
-      + '<linearGradient id="zmpSeaD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d1619"/><stop offset="1" stop-color="#151012"/></linearGradient>'
+      + '<linearGradient id="zmpSeaD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1530"/><stop offset="1" stop-color="#0d0a18"/></linearGradient>'
+      + '<pattern id="zmpWaves" width="40" height="22" patternUnits="userSpaceOnUse"><path class="zmp-wpat" d="M0,11 q10,-7 20,0 t20,0"/></pattern>'
+      + '<radialGradient id="zmpVig" cx=".5" cy=".5" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></radialGradient>'
+      + '<radialGradient id="zmpGlow"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+      + '<filter id="zmpShadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.4" flood-color="#5a1a33" flood-opacity=".35"/></filter>'
+      + '<filter id="zmpNeon" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
       + '<clipPath id="zmpClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>';
     const defMap = {};
     (o.mapDef || []).forEach(d => { defMap[d.id] = d; });
     const areas = Object.keys(AREAS).map(id => {
       const A = AREAS[id], d = defMap[id] || { name: id, icon: '' };
       const on = o.sel === id ? ' on' : '';
-      return '<g class="zmp-area' + on + '" data-zarea="' + id + '"><polygon points="' + ptsAttr(A.poly) + '" fill="' + A.color + '"/>'
-        + '<text class="zmp-alabel" transform="' + at(A.c[0], A.c[1] - 22 * px) + '" text-anchor="middle">' + esc(d.icon) + ' ' + esc(view.w > 600 ? A.short : d.name) + '</text></g>';
+      const label = view.w > 600 ? A.short : d.name;
+      const pw = label.length * 12 + 34;
+      const dd = smoothPath(A.poly, true, 0.55);
+      return '<g class="zmp-area' + on + '" data-zarea="' + id + '" style="--ac:' + A.color + '"><path class="zmp-aglow" d="' + dd + '"/><path class="zmp-afill" d="' + dd + '"/>'
+        + icon(AREA_ICON[id], at(A.c[0], A.c[1] - 34 * px), 'big')
+        + '<g class="zmp-alabel" transform="' + at(A.c[0], A.c[1] - 22 * px) + '"><rect x="' + (-pw / 2) + '" y="-9" width="' + pw + '" height="18" rx="9"/><circle class="zmp-adot" cx="' + (-pw / 2 + 9) + '" cy="0" r="3.5"/><text x="5" y="4" text-anchor="middle">' + esc(label) + '</text></g></g>';
     }).join('');
     const subs = o.showSubs ? Object.keys(SUBS).filter(id => o.showSubs === true || o.showSubs === SUBS[id].a).map(id => {
       const S = SUBS[id], d = defMap[S.a], sd = d && (d.subs || []).find(x => x.id === id);
-      return '<g class="zmp-sub" data-zsub="' + S.a + '|' + id + '" transform="' + at(S.p[0], S.p[1]) + '"><circle r="5"/>'
+      return '<g class="zmp-sub" data-zsub="' + S.a + '|' + id + '" transform="' + at(S.p[0], S.p[1]) + '"><circle class="zmp-hit" r="13"/><rect class="zmp-sdot" x="-4.5" y="-4.5" width="9" height="9" rx="2" transform="rotate(45)"/>'
         + '<text class="zmp-slabel" y="-9" text-anchor="middle">' + esc(sd ? sd.name : id) + '</text></g>';
     }).join('') : '';
-    const lms = view.w > 700 ? '' : LANDMARKS.map(l => '<g class="zmp-lmg" transform="' + at(l.p[0], l.p[1]) + '"><circle class="zmp-lmdot" r="2.5"/><text class="zmp-lm" x="5" y="3.5">' + esc(l.name) + '</text></g>').join('');
-    const route = o.route && o.route.length > 1 ? '<path class="zmp-route" d="' + curvePath(o.route) + '"/><g transform="' + at(o.route[o.route.length - 1][0], o.route[o.route.length - 1][1]) + '"><circle class="zmp-dest" r="8"/></g>' : '';
-    const markers = (o.markers || []).map(m => '<g class="zmp-mk ' + esc(m.cls || '') + '" data-zmk="' + esc(m.key) + '" transform="' + at(m.x + (m.dx || 0) * px, m.y + (m.dy || 0) * px) + '"><circle r="11"/><text class="zmp-emo" text-anchor="middle" y="4.5">' + esc(m.icon) + '</text></g>').join('');
-    const bubbles = (o.bubbles || []).map(b => '<g class="zmp-bub" data-zbub="' + esc(b.area) + '" transform="' + at(b.x, b.y) + '"><rect x="-21" y="-11" width="42" height="22" rx="11"/><text text-anchor="middle" y="4">👥' + b.n + '</text></g>').join('');
+    const lms = view.w > 700 ? icon('tower', at(492, 505), 'mini') : LANDMARKS.map(l => '<g class="zmp-lmg" transform="' + at(l.p[0], l.p[1]) + '">' + (l.id === 'tower' ? icon('tower', 'scale(.8)', 'mini') : '<circle class="zmp-lmdot" r="2.5"/>') + '<text class="zmp-lm" x="6" y="3.5">' + esc(l.name) + '</text></g>').join('');
+    const route = o.route && o.route.length > 1 ? '<path class="zmp-route-c" d="' + curvePath(o.route) + '"/><path class="zmp-route" d="' + curvePath(o.route) + '"/><g transform="' + at(o.route[o.route.length - 1][0], o.route[o.route.length - 1][1]) + '"><circle class="zmp-dest" r="8"/></g>' : '';
+    const markers = (o.markers || []).map(m => '<g class="zmp-mk ' + esc(m.cls || '') + '" data-zmk="' + esc(m.key) + '" transform="' + at(m.x + (m.dx || 0) * px, m.y + (m.dy || 0) * px) + '"><ellipse class="zmp-pinsh" cx="0" cy="1" rx="5" ry="2"/><path class="zmp-pin" d="M0,0 C-4,-7 -11,-11 -11,-19 A11,11 0 1 1 11,-19 C11,-11 4,-7 0,0Z"/><circle class="zmp-pinin" cx="0" cy="-19" r="8"/><text class="zmp-emo" text-anchor="middle" y="-14.5">' + esc(m.icon) + '</text></g>').join('');
+    const bubbles = (o.bubbles || []).map(b => '<g class="zmp-bub" data-zbub="' + esc(b.area) + '" transform="' + at(b.x, b.y) + '"><rect x="-21" y="-11" width="42" height="22" rx="11"/><circle class="zmp-bubic" cx="-10" cy="-2.5" r="3"/><path class="zmp-bubic" d="M-15.5,6 Q-10,-1 -4.5,6Z"/><text text-anchor="middle" x="5" y="4.2">' + b.n + '</text></g>').join('');
     // 同一锚点：已认识的逐个画头像，未认识的折叠成一个「?N」气泡（点击打开该子分区），整体在锚点下方环形错开。
     const groups = {};
     (o.avatars || []).forEach(a => { const k = a.x + ',' + a.y; (groups[k] = groups[k] || []).push(a); });
@@ -261,10 +317,11 @@ const ZmMap = (() => {
           ? '<circle r="' + R + '" fill="' + esc(a.color || '#ff8fb1') + '"/><text class="zmp-init" text-anchor="middle" y="4">' + esc((a.n || '?')[0]) + '</text>'
             + (a.img ? '<image href="' + esc(a.img) + '" x="-' + R + '" y="-' + R + '" width="' + (2 * R) + '" height="' + (2 * R) + '" clip-path="url(#zmpClip)" preserveAspectRatio="xMidYMin slice"/>' : '')
           : '<circle class="zmp-ghost" r="' + R + '"/><text class="zmp-init" text-anchor="middle" y="4">?</text>';
-        return '<g class="zmp-av' + (a.known ? '' : ' unk') + (a.focus ? ' focus' : '') + '" data-zchar="' + esc(a.n) + '" transform="' + tr + '">' + inner + '<circle class="zmp-ring" r="' + R + '"/></g>';
+        const tag = a.known && view.w < 300 ? '<g class="zmp-ntag"><rect x="' + (-(a.n.length * 5.5 + 8) / 2) + '" y="' + (R + 2) + '" width="' + (a.n.length * 5.5 + 8) + '" height="12" rx="6"/><text y="' + (R + 11) + '" text-anchor="middle">' + esc(a.n) + '</text></g>' : '';
+        return '<g class="zmp-av' + (a.known ? '' : ' unk') + (a.focus ? ' focus' : '') + (a.tier ? ' t-' + esc(a.tier) : '') + '" data-zchar="' + esc(a.n) + '" transform="' + tr + '"><circle class="zmp-halo" r="' + (R + 3.5) + '"/>' + inner + '<circle class="zmp-ring" r="' + R + '"/>' + tag + '</g>';
       }).join('');
     }).join('');
-    const me = o.me ? '<g class="zmp-me" transform="' + at(o.me.x, o.me.y) + '"><circle class="zmp-pulse" r="15"/><circle class="zmp-medot" r="6"/><text class="zmp-melabel" text-anchor="middle" y="-12">你在这里</text></g>' : '';
+    const me = o.me ? '<g class="zmp-me" transform="' + at(o.me.x, o.me.y) + '"><circle class="zmp-pulse" r="15"/><circle class="zmp-pulse p2" r="15"/><circle class="zmp-mehalo" r="10"/><circle class="zmp-medot" r="6"/><g class="zmp-metag"><rect x="12" y="-8" width="54" height="16" rx="8"/><path d="M12.5,-4 L8,0 L12.5,4Z"/><text text-anchor="middle" x="39" y="3.5">你在这里</text></g></g>' : '';
     return '<svg class="zmp-svg" id="zmpSvg" xmlns="http://www.w3.org/2000/svg" viewBox="' + viewBox(view, o.aspect) + '" preserveAspectRatio="xMidYMid meet">'
       + baseLayer(defs, at) + areas + lms + route + subs + markers + bubbles + avs + me + '</svg>';
   }
