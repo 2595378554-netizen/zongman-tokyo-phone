@@ -244,12 +244,6 @@ const ZmMap = (() => {
     const land = '<path class="zmp-land" d="' + landD + '"/>' + ['academy', 'special_zone'].map(id => '<path class="zmp-land" d="' + isl(id) + '"/>').join('');
     const waves = [[760, 180], [900, 300], [930, 520], [880, 760], [800, 900], [930, 900], [700, 960], [960, 660]].map(([x, y]) => '<path class="zmp-wave" d="M' + x + ',' + y + ' q8,-6 16,0 t16,0 t16,0"/>').join('');
     const park = [[230, 560, 70, 40], [300, 220, 40, 26], [420, 700, 60, 34], [150, 820, 90, 50]].map(([x, y, rx, ry]) => '<ellipse class="zmp-park" cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '"/>').join('');
-    const blocks = [];
-    for (let y = 120; y < 960; y += 46) for (let x = 40; x < 740; x += 52) {
-      const jx = (x * 7 + y * 3) % 17, jy = (x * 5 + y * 11) % 13;
-      if (Math.hypot(x - 140, y - 300) < 120) continue;
-      blocks.push('<rect class="zmp-block" x="' + (x + jx) + '" y="' + (y + jy) + '" width="' + (24 + jx) + '" height="' + (16 + jy) + '" rx="3"/>');
-    }
     const contours = [92, 70, 50, 30, 14].map(r => '<path class="zmp-contour" d="' + smoothPath([[130 - r * 1.5, 292], [130 - r * 0.6, 292 - r * 1.05], [130 + r * 0.8, 292 - r * 0.9], [130 + r * 1.45, 296], [130 + r * 0.5, 292 + r * 1.0], [130 - r * 0.9, 292 + r * 0.85]], true, 0.8) + '"/>').join('');
     const rivers = '<path class="zmp-river" d="M520,-20 C540,120 600,200 610,300 S660,380 690,398"/><path class="zmp-river" d="M-20,610 C150,570 300,610 470,650 S560,700 585,700"/>';
     const roadD = ['M140,300 C260,330 330,360 430,390 S520,300 570,255 S650,330 690,372', 'M430,390 C470,470 500,520 545,570 S600,570 628,566', 'M545,570 C552,640 556,690 575,740 S610,800 625,840', 'M140,300 C120,420 180,560 230,560'];
@@ -262,7 +256,7 @@ const ZmMap = (() => {
       + '<g class="zmp-boat" transform="translate(930,300) scale(.8)">' + ICONS.ship + '<animateTransform attributeName="transform" type="translate" values="930,300;920,460;930,300" dur="48s" repeatCount="indefinite"/></g>';
     const elevator = '<line class="zmp-elev-glow" x1="845" y1="392" x2="845" y2="-400"/><line class="zmp-elev" x1="845" y1="392" x2="845" y2="-400"/><g transform="' + at(845, 330) + '"><text class="zmp-lm" x="8" y="0">轨道电梯</text></g>';
     const vignette = '<rect class="zmp-vig" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpVig)"/>';
-    return defs + '<rect class="zmp-sea" x="-1200" y="-1200" width="3400" height="3400"/><rect class="zmp-seatex" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpWaves)"/>' + waves + ships + shoal + land + park + '<g class="zmp-blocks">' + blocks.join('') + '</g>' + rivers + contours + roads + maglev + bridges + elevator + vignette;
+    return defs + '<rect class="zmp-sea" x="-1200" y="-1200" width="3400" height="3400"/><rect class="zmp-seatex" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpWaves)"/>' + waves + ships + shoal + land + park + rivers + contours + roads + maglev + bridges + elevator + vignette;
   }
 
   // opt: {view, aspect, mapDef, sel, showSubs, me, avatars, bubbles, markers, route}

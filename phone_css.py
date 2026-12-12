@@ -101,7 +101,6 @@ position:relative;height:min(62vh,520px);touch-action:none;overflow:hidden;borde
 .zmp-shoal{fill:none;stroke:var(--shoal);stroke-width:26;stroke-linejoin:round}
 .zmp-land{fill:var(--land);stroke:var(--coast);stroke-width:2.5;stroke-linejoin:round;filter:url(#zmpShadow)}
 .zmp-park{fill:var(--park);opacity:.9}
-.zmp-block{fill:var(--block);opacity:.42}
 .zmp-river{fill:none;stroke:var(--sea2);stroke-width:7;stroke-linecap:round}
 .zmp-contour{fill:none;stroke:#8fcaa2;stroke-width:1.4;stroke-opacity:.75}
 .zmp-road-c{fill:none;stroke:var(--roadc);stroke-width:9;stroke-linecap:round}
@@ -189,7 +188,7 @@ position:relative;height:min(62vh,520px);touch-action:none;overflow:hidden;borde
 @keyframes zmpDash{to{stroke-dashoffset:-34}}
 @keyframes zmpFlow{to{stroke-dashoffset:-60}}
 @keyframes zmpTwinkle{0%,100%{opacity:.25}50%{opacity:.9}}
-html.no-anim .zmp-pulse,html.no-anim .zmp-route,html.no-anim .zmp-rail,html.no-anim .zmp-block{animation:none}
+html.no-anim .zmp-pulse,html.no-anim .zmp-route,html.no-anim .zmp-rail{animation:none}
 html.no-anim .zmp-train,html.no-anim .zmp-boat{display:none}
 html.dk .zmp-wrap{--sea1:#171226;--sea2:#0d0a18;--land:#2a2024;--land2:#2b2124;--coast:#d9b36a;--shoal:#2a1d22;--ink:#f6e7ee;--muted:#c9a7b5;--road:#3a2c31;--roadc:#16100f;--rail:#ef8eab;--pk:#ef8eab;--gold:#e8c27a;--park:#1f2a22;--block:#ef8eab;--chip:rgba(30,22,26,.92);--icA:#ef8eab;--icB:#4a3038;--icW:#ffe9f1;background:#0d0a18;border-color:#693f4d;box-shadow:inset 0 0 0 1px rgba(217,179,106,.18),0 6px 18px rgba(0,0,0,.4)}
 html.dk .zmp-sea{fill:url(#zmpSeaD)}
@@ -197,8 +196,6 @@ html.dk .zmp-seatex{opacity:.18}
 html.dk .zmp-wave{stroke:#d9b36a;opacity:.25}
 html.dk .zmp-boat .ic-a{fill:#3b2e36}html.dk .zmp-boat .ic-b{fill:#e8c27a}
 html.dk .zmp-land{stroke-opacity:.7;filter:none}
-html.dk .zmp-block{opacity:.12;animation:zmpTwinkle 4s ease-in-out infinite}
-html.dk .zmp-blocks rect:nth-child(3n){animation-delay:1.3s}html.dk .zmp-blocks rect:nth-child(5n){animation-delay:2.6s}
 html.dk .zmp-contour{stroke:#5f8a6c}
 html.dk .zmp-river{stroke:#3a5fa8;stroke-opacity:.55;filter:url(#zmpNeon)}
 html.dk .zmp-compass circle{fill:rgba(30,22,26,.85);stroke:#d9b36a}html.dk .zmp-compass .cn{fill:#d9b36a}html.dk .zmp-compass .cs{fill:#5a4650}
