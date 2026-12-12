@@ -85,7 +85,8 @@ PHONE_UI_JS = r"""
   /* ===== 全局 UI 状态 ===== */
   const UI = {
     view: 'home', nav: 'home', _lastNav: '', _lastPk: '', _prevV: 'home',
-    ffOpen: false, homeFolds: { recent: false },
+    hist: [], _keepHist: false, _rv: '', _rvId: '', _rvNav: 'home', _navDir: '', _wantScroll: null,
+    ffOpen: false, homeFolds: { recent: false, news: false, rec: true, bounty: false },
     dateFilt: 'ok', dateQ: '', multi: false, sel: [],
     blind: false, random: false, rec: null,
     bHours: 2, bPlace: '', bCall: '', bCar: '', bMirSpot: '',
@@ -96,9 +97,9 @@ PHONE_UI_JS = r"""
     fAmin: '', fAmax: '', fJob: '', fPer: '', fLook: '', fOth: '',
     smsTab: 'dm', smsQ: '', chatWith: '', chatDraft: {}, grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
     herFilt: 'known', herArea: 'all', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
-    bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', setBack: 'more', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
+    bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
-    mapArea: 'academy', zmpView: null, zmpSel: '', zmpFilt: 'all', zmpLayers: { char: true, sched: true, bounty: true, house: true }, zmpDest: '', zmpMode: '', zmpFocus: '', girlFrom: '', sgTab: 'slot', sgBet: 50, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
+    mapArea: 'academy', zmpView: null, zmpSel: '', zmpFilt: 'all', zmpLayers: { char: true, sched: true, bounty: true, house: true }, zmpDest: '', zmpMode: '', zmpFocus: '', sgTab: 'slot', sgBet: 50, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
     sgFx: {
       slot: { reels: ['🍒', '💎', '🐉'], win: '', hi: [0, 0, 0] },
       rou: { deg: 0, num: null, col: '', win: false },
@@ -539,6 +540,21 @@ PHONE_UI_JS = r"""
     d.querySelector('#askGo').onclick = () => fin(false);
   }
 
+  /* 通用确认弹层：花钱 / 不可撤销操作统一走这里（不发送到酒馆） */
+  function confirmSheet(title, desc, okLabel, onOk, danger) {
+    const old = document.getElementById('lr-cfm'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'lr-cfm';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.48);display:flex;align-items:flex-end;justify-content:center;padding:10px';
+    d.innerHTML = `<div class="gsec ask"><h4>${esc(title)}<button class="icon-btn" id="cfmX">✕</button></h4>
+      <div class="ask-pv">${esc(desc)}</div>
+      <div class="ops"><button class="btn sub" id="cfmNo">再想想</button><button class="btn ${danger ? 'bwarn' : 'main'}" id="cfmOk">${esc(okLabel || '确认')}</button></div></div>`;
+    document.body.appendChild(d);
+    const close = () => d.remove();
+    d.querySelector('#cfmX').onclick = close;
+    d.querySelector('#cfmNo').onclick = close;
+    d.querySelector('#cfmOk').onclick = () => { close(); onOk && onOk(); };
+  }
+
   /* ===== 页面容器与底部5格导航 ===== */
   const TOPV = ['home', 'date', 'sms', 'her', 'bag'];
   function updNav(st) {
@@ -554,18 +570,58 @@ PHONE_UI_JS = r"""
       + (+mom.unread || 0);
     const ib = (st.日程 || []).filter(x => !x.done).length;
     const herBd = Object.keys(st.角色 || {}).filter(n => st.角色[n].已认识 && E.pendingGate(st, n)).length;
-    const T = [['home', SVG_IC.home, '首页', ib], ['date', SVG_IC.date, '约会', 0], ['sms', SVG_IC.sms, '聊天', sm], ['her', SVG_IC.her, '她们', herBd], ['bag', SVG_IC.bag, '背包', 0]];
+    const T = [['home', SVG_IC.home, '首页', ib], ['date', SVG_IC.date, '约会', 0], ['sms', SVG_IC.sms, '聊天', sm], ['her', SVG_IC.her, '她们', herBd], ['bag', SVG_IC.bag, '行囊', 0]];
     const cur = UI.nav;
     const pop = UI._lastNav && UI._lastNav !== cur; UI._lastNav = cur;
     nav.innerHTML = T.map(([k, i, l, b]) => `<button data-nav="${k}" class="${cur === k ? ('on' + (pop ? ' pop' : '')) : ''}"><i>${i}</i>${l}${b ? `<em>${b > 9 ? '9+' : b}</em>` : ''}</button>`).join('');
-    nav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { UI.bizReturnNav = ''; UI.girlFrom = ''; UI.nav = b.dataset.nav; UI.view = b.dataset.nav; render(); try { $v.scrollTop = 0; } catch (e) { } });
+    nav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { UI.hist = []; UI._keepHist = false; UI.nav = b.dataset.nav; UI.view = b.dataset.nav; UI._wantScroll = 0; render(); });
+  }
+
+  /* ===== 统一导航栈：进入子页面自动入栈，返回键回到真正的上一页并恢复滚动位置 ===== */
+  const NAV_ID = { girl: 'girl', chat: 'chatWith', grp: 'grpWith', house: 'houseId', biz: 'bizId' };
+  function navId(view) { const f = NAV_ID[view]; return f ? String(UI[f] || '') : ''; }
+  function navTrack() {
+    const prev = UI._rv, cur = UI.view, curId = navId(cur);
+    if (!prev) return;
+    if (prev === cur && UI._rvId === curId) return;
+    if (UI._navDir === 'back') return;
+    if (TOPV.includes(cur) && UI._keepHist) {
+      UI._keepHist = false;
+      UI.hist.push({ view: prev, id: UI._rvId, nav: UI._rvNav, scroll: $v.scrollTop || 0 });
+      UI.nav = cur; UI._navDir = 'fwd';
+      if (UI._wantScroll == null) UI._wantScroll = 0;
+      return;
+    }
+    if (TOPV.includes(cur)) {
+      UI.hist = []; UI.nav = cur; UI._navDir = 'tab';
+      if (UI._wantScroll == null) UI._wantScroll = 0;
+      return;
+    }
+    const hit = UI.hist.findIndex(e => e.view === cur && (e.id || '') === curId);
+    if (hit >= 0) UI.hist.length = hit;
+    else {
+      UI.hist.push({ view: prev, id: UI._rvId, nav: UI._rvNav, scroll: $v.scrollTop || 0 });
+      if (UI.hist.length > 30) UI.hist.shift();
+    }
+    UI._navDir = 'fwd';
+    if (UI._wantScroll == null) UI._wantScroll = 0;
+  }
+  function goBack() {
+    const e = UI.hist.pop();
+    UI._navDir = 'back';
+    if (!e) { UI.view = TOPV.includes(UI.nav) ? UI.nav : 'home'; UI._wantScroll = 0; return render(); }
+    UI.view = e.view; if (e.nav) UI.nav = e.nav;
+    const f = NAV_ID[e.view]; if (f && e.id) UI[f] = e.id;
+    UI._wantScroll = e.scroll || 0;
+    render();
   }
 
   function page(title, sub, body, opt) {
     opt = opt || {};
     const pk = UI.view + '|' + UI.nav + '|' + title;
     const chg = pk !== UI._lastPk;
-    const animCls = !chg ? '' : (!TOPV.includes(UI.view) && TOPV.includes(UI._prevV) ? ' lr-fwd' : (TOPV.includes(UI.view) && !TOPV.includes(UI._prevV) ? ' lr-back' : ' lr-enter'));
+    if (!opt.back && !TOPV.includes(UI.view)) opt.back = goBack;
+    const animCls = !chg ? '' : (UI._navDir === 'back' ? ' lr-back' : UI._navDir === 'fwd' ? ' lr-fwd' : (!TOPV.includes(UI.view) && TOPV.includes(UI._prevV) ? ' lr-fwd' : (TOPV.includes(UI.view) && !TOPV.includes(UI._prevV) ? ' lr-back' : ' lr-enter')));
     UI._prevV = UI.view; UI._lastPk = pk;
     $v.innerHTML = `<div class="bar">${opt.back ? '<button class="icon-btn" id="back">‹</button>' : ''}<h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1>${opt.right || ''}</div>
       <div class="body${opt.smsBody ? ' sms-body' : ''}${animCls}">${body}<div class="toast" id="toast"></div></div>`;
@@ -703,6 +759,12 @@ PHONE_UI_JS = r"""
   }
 
   /* ==================== 1. 🏠 首页 ==================== */
+  function homeFold(key, title, count, summary, inner) {
+    const open = !!UI.homeFolds[key];
+    return `<div class="fold hfold ${open ? 'open' : ''}" data-hf-key="${key}">
+      <button class="fh" data-hfold="${key}"><span class="tri">▶</span><span class="ft">${title}</span><span class="fn">${count}</span><span class="fs">${esc(summary || '')}</span></button>
+      <div class="fb hfb">${inner}</div></div>`;
+  }
   function homeView(st) {
     const curXp = st.经验 || 0, prevReq = E.LV_XP[st.等级 - 1] || 0, nextReq = st.下一级 || prevReq;
     const pct = st.等级 >= 5 ? 100 : Math.min(100, Math.round(((curXp - prevReq) / Math.max(1, nextReq - prevReq)) * 100));
@@ -753,7 +815,7 @@ PHONE_UI_JS = r"""
       <button id="qaTwist"><i>🎲</i>意外/战情${newsItems.length ? `<em>${newsItems.length}</em>` : ''}</button>
       <button id="qaSg"><i>🎰</i>娱乐城</button>
       <button id="qaCal"><i>📆</i>日程${(st.日程 || []).filter(x => !x.done).length ? `<em>${(st.日程 || []).filter(x => !x.done).length}</em>` : ''}</button>
-      <button id="qaMore"><i>⚙️</i>更多</button>
+      <button id="qaBiz"><i>🏪</i>商铺</button>
     </div>`;
 
     const orderCard = st.订单 ? `<div class="ordercard">
@@ -779,8 +841,7 @@ PHONE_UI_JS = r"""
         <button class="btn main sm" data-go-sch="${index}">${overdue ? '补约' : '赴约'}</button></div></div>`;
     }).join('');
 
-    const recHtml = `<div class="ibh">💡 今日推荐 <span class="fn">${liveRecs.length}</span>
-      <button class="btn sub sm" id="recRe" style="margin-left:auto">🔄 换一批</button></div>
+    const recHtml = homeFold('rec', '💡 今日推荐', liveRecs.length, liveRecs.length ? liveRecs.map(({ it }) => it.who[0]).join('、') : '已处理完毕', `<div class="bops hf-ops"><button class="btn sub sm" id="recRe">🔄 换一批</button></div>
       ${liveRecs.length ? liveRecs.map(({ it, k }) => {
         const tr = REC_TIER[it.tier] || REC_TIER['中'];
         const n = it.who[0], c = st.角色[n] || {};
@@ -793,7 +854,7 @@ PHONE_UI_JS = r"""
           <div class="rcard-bd">📍 推荐地点：<b>${esc(it.place)}</b><div class="rcard-ln">✨ ${esc(it.cond)}</div></div>
           <div class="rcard-ft"><button class="btn main sm" style="flex:1" data-accrec="${k}">💗 接受推荐去下单</button><button class="btn sub sm" data-skiprec="${k}">换个</button></div>
         </div>`;
-      }).join('') : '<div class="ibempty">今日推荐已处理完毕，可点右上角「🔄 换一批」或去「约会」自由点单。</div>'}`;
+      }).join('') : '<div class="ibempty">今日推荐已处理完毕，可点右上角「🔄 换一批」或去「约会」自由点单。</div>'}`);
 
     const questsBoard = ensureDailyBounties(st, false);
     const activeBounty = st.当前悬赏 && !st.当前悬赏.done ? st.当前悬赏 : null;
@@ -810,8 +871,8 @@ PHONE_UI_JS = r"""
       <div class="bdesc">${esc(activeBounty.desc || activeBounty.title)}</div>
       <div class="bft">
         <button class="btn bmain" id="bActTurnin">✅ 交差验收</button>
-        <button class="btn sub" id="bActClaim">${UI.bountyConfirm === 'claim' ? '确认补领？' : '💰 补领'}</button>
-        <button class="btn bwarn" id="bActDrop">${UI.bountyConfirm === 'drop' ? '确认放弃？' : '放弃'}</button>
+        <button class="btn sub" id="bActClaim">💰 补领</button>
+        <button class="btn bwarn" id="bActDrop">放弃</button>
       </div>
     </div>` : '';
 
@@ -842,12 +903,13 @@ PHONE_UI_JS = r"""
       ...boardOpenBounties.map(({ it, k }) => renderBountyCard(it, `data-bacc="${k}"`, it.ai ? '✨ AI贴合剧情' : ''))
     ].join('');
     const bountyBusy = UI.aiBusy === 'bounty';
-    const bountyHtml = `<div class="ibh">📜 悬赏委托${st.悬赏完成数 ? ` <span class="fn">已办${st.悬赏完成数}</span>` : ''}
-      <div class="bops">
+    const bountyCnt = storyOpenBounties.length + boardOpenBounties.length;
+    const bountyHtml = homeFold('bounty', '📜 悬赏委托', bountyCnt, (activeBounty ? '🔒 已有进行中委托 · ' : '') + (st.悬赏完成数 ? `累计已办 ${st.悬赏完成数} 单` : '正经赚钱任务'), `
+      <div class="bops hf-ops">
         <button class="btn sub sm" id="bountyRe" ${bountyBusy ? 'disabled' : ''}>🔄 换一批</button>
         <button class="btn sub sm" id="bountyAi" ${bountyBusy ? 'disabled' : ''}>${bountyBusy ? '✨ 拟定中...' : '✨ AI刷单'}</button>
       </div></div>
-      ${bountyCardsHtml || '<div class="ibempty">当前公告板委托已处理完毕，可点右上角「🔄 换一批」或「✨ AI刷单」刷新正经悬赏。</div>'}`;
+      ${bountyCardsHtml || '<div class="ibempty">当前公告板委托已处理完毕，可点右上角「🔄 换一批」或「✨ AI刷单」刷新正经悬赏。</div>'}`);
 
     const rc = (st.最近 || []).slice(-8).reverse();
     const recentFold = rc.length ? `<div class="fold hf ${UI.homeFolds.recent ? 'open' : ''}">
@@ -858,12 +920,10 @@ PHONE_UI_JS = r"""
     const todayBar = outlook.length || payday.canClaim ? `<div class="home-cal">
       <button class="btn sub" id="homeCalOutlook">📅 今日历象${outlook.length ? ' · ' + esc(outlook.join(' · ')) : ' · 月度发薪'}</button>
       ${paydayButton(payday, 'homePayday')}</div>` : '';
-    const breakingHtml = tCfg.newsOn ? `<div class="bn-wrap">
-      <div class="ibh">📡 东京突发速报 <span class="fn">${newsItems.length}</span>
-        <div class="bops">
-          <button class="btn sub sm" id="bnRefresh">🔄 刷情报</button>
-          <button class="btn sub sm" id="bnHub">🎲 加料器</button>
-        </div>
+    const breakingHtml = tCfg.newsOn ? homeFold('news', '📡 东京突发速报', newsItems.length, newsItems[0] ? newsItems[0].title : '暂无未处理速报', `<div class="bn-wrap">
+      <div class="bops hf-ops">
+        <button class="btn sub sm" id="bnRefresh">🔄 刷情报</button>
+        <button class="btn sub sm" id="bnHub">🎲 加料器</button>
       </div>
       ${newsItems.length ? newsItems.map((it, idx) => {
         const kd = it.kind === 'combat' ? 'combat' : it.kind === 'duty' ? 'duty' : 'daily';
@@ -883,13 +943,20 @@ PHONE_UI_JS = r"""
           </div>
         </div>`;
       }).join('') : '<div class="ibempty">当前暂无未处理速报，可点右上角「🔄 刷情报」或去「🎲 意外/战情」随时抽一条突发事件。</div>'}
-    </div>` : '';
-    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + todayBar + orderCard + activeBountyCard + breakingHtml + gatesHtml + schDue + recHtml + bountyHtml + recentFold, {
+    </div>`) : '';
+    const todoCnt = (st.订单 ? 1 : 0) + gatesDue.length + appointments.due.length + appointments.overdue.length + (activeBounty ? 1 : 0);
+    const todoHtml = todoCnt ? `<div class="home-todo"><div class="ibh">📌 待办 <span class="fn">${todoCnt}</span><small class="todo-hint">先处理这些，剧情不会卡住</small></div>${orderCard + gatesHtml + schDue + activeBountyCard}</div>` : '';
+    page('🐉 龙脉密约', '综漫东京2077 · 你的专属掌控终端', hero + todoHtml + todayBar + recHtml + breakingHtml + bountyHtml + recentFold, {
       right: '<button class="icon-btn" id="topMore" title="更多">⚙️</button>'
     });
 
     document.getElementById('topMore').onclick = () => { UI.view = 'more'; render(); };
-    document.getElementById('qaMore').onclick = () => { UI.view = 'more'; render(); };
+    document.getElementById('qaBiz').onclick = () => gotoShops(true);
+    $v.querySelectorAll('[data-hfold]').forEach(b => b.onclick = () => {
+      const k = b.dataset.hfold; UI.homeFolds[k] = !UI.homeFolds[k];
+      const box = b.closest ? b.closest('.hfold') : null;
+      if (box && box.classList) box.classList.toggle('open', !!UI.homeFolds[k]); else render();
+    });
     document.getElementById('goMapPlc').onclick = () => { UI.view = 'map'; render(); };
     document.getElementById('qaMap').onclick = () => { UI.view = 'map'; render(); };
     document.getElementById('qaTwist').onclick = () => { UI.view = 'twist'; render(); };
@@ -987,32 +1054,22 @@ PHONE_UI_JS = r"""
     };
     const bClaim = document.getElementById('bActClaim');
     if (bClaim && activeBounty) bClaim.onclick = () => {
-      if (UI.bountyConfirm !== 'claim') {
-        UI.bountyConfirm = 'claim';
-        toast('💡 若正文已演完但 AI 漏写结算标签，再点一次「确认补领？」即可手动入账');
-        render();
-        return;
-      }
-      UI.bountyConfirm = '';
       const rew = activeBounty.reward || 2200;
+      confirmSheet('💰 手动补领赏金', `仅在正文已演完委托「${activeBounty.title}」、但 AI 漏写结算标签时使用。\n确认后将直接入账 ¥${fmtMoney(rew)} 与经验，并结束该委托。`, '确认补领', () => {
       window.zmLedger([`悬赏完成：${activeBounty.title}`]);
       floatMoney(rew, '悬赏赏金');
       showStamp('✅ 委托办结', true);
       toast(`✅ 委托已补领结算，赏金 ¥${fmtMoney(rew)} 与经验已到账！`);
       render();
+      });
     };
     const bDrop = document.getElementById('bActDrop');
     if (bDrop && activeBounty) bDrop.onclick = () => {
-      if (UI.bountyConfirm !== 'drop') {
-        UI.bountyConfirm = 'drop';
-        toast('⚠️ 再点一次「确认放弃？」将放弃当前委托并释放名额');
+      confirmSheet('🚫 放弃委托', `放弃「${activeBounty.title}」后不会获得任何赏金，名额会被释放，可以重新接单。`, '确认放弃', () => {
+        window.zmLedger([`悬赏放弃：${activeBounty.title}`]);
+        toast('🚫 已放弃当前悬赏委托，可重新接取新单');
         render();
-        return;
-      }
-      UI.bountyConfirm = '';
-      window.zmLedger([`悬赏放弃：${activeBounty.title}`]);
-      toast('🚫 已放弃当前悬赏委托，可重新接取新单');
-      render();
+      }, true);
     };
     $v.querySelectorAll('[data-bacc]').forEach(b => b.onclick = () => {
       const k = +b.dataset.bacc;
@@ -1101,7 +1158,7 @@ PHONE_UI_JS = r"""
       UI.multi = true; UI.sel = []; render();
     };
     const ds = document.getElementById('dateSearch');
-    if (ds) ds.oninput = e => { UI.dateQ = e.target.value.trim(); render(); const i = document.getElementById('dateSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+    if (ds) ds.oninput = e => { UI.dateQ = e.target.value.trim(); UI._wantScroll = $v.scrollTop || 0; render(); const i = document.getElementById('dateSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
     $v.querySelectorAll('[data-df]').forEach(b => b.onclick = () => { UI.dateFilt = b.dataset.df; render(); });
     const rc = document.getElementById('randCard'); if (rc) rc.onclick = () => { resetBookDraft(); UI.random = true; UI.sel = []; UI.view = 'book'; render(); };
     const bc = document.getElementById('blindCard'); if (bc) bc.onclick = () => {
@@ -1379,10 +1436,9 @@ PHONE_UI_JS = r"""
 
     const title = B ? '🎁 盲盒秘密指名' : R ? '🎲 随机邂逅匹配' : isCel ? '📜 呈递天朝私人拜帖' : (one ? `预约 ${names[0]}` : `多人同场（${names.length}人）`);
     const body = `${head}${step1}${step2}${step3}${step4}${step5}${step6}${step7}${step8}
-      <div class="total">${st.钱包 === '∞' ? '合计：¥0（真龙黑卡免单）' : `合计经费：¥${fmtMoney(total)}`}</div>
-      <div class="actions"><button class="btn sub" id="bkBack2">返回</button><button class="btn main" id="bkGo">${isCel ? '📜 生成拜帖回执' : '💗 生成预约回执'}</button></div>`;
+      <div class="bk-dock"><div class="bk-sum"><b>${st.钱包 === '∞' ? '合计：¥0（真龙黑卡免单）' : `合计经费：¥${fmtMoney(total)}`}</b>${st.钱包 !== '∞' && total > st.钱包 ? '<span style="color:#d0342c">余额不足</span>' : `${UI.bHours || 1} 小时`}</div><button class="btn main" id="bkGo">${isCel ? '📜 生成拜帖回执' : '💗 生成预约回执'}</button></div>`;
 
-    page(title, `当前权限 Lv${st.等级} · 余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, body, { back: () => { UI.view = 'date'; UI.nav = 'date'; render(); } });
+    page(title, `当前权限 Lv${st.等级} · 余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, body, { back: goBack });
 
     const syncInputs = () => {
       const g = id => { const el = document.getElementById(id); return el ? el.value : null; };
@@ -1398,7 +1454,6 @@ PHONE_UI_JS = r"""
       if (g('fPer') !== null) UI.fPer = g('fPer');
       if (g('fLook') !== null) UI.fLook = g('fLook');
     };
-    document.getElementById('bkBack2').onclick = () => { UI.view = 'date'; UI.nav = 'date'; render(); };
     $v.querySelectorAll('[data-hrs]').forEach(b => b.onclick = () => { syncInputs(); UI.bHours = +b.dataset.hrs; render(); });
     bizBind('bizroom', room => { syncInputs(); UI.bPlace = room; UI.pmOn = false; UI.pmAdds = []; if (cpInfo(UI.cpSel).prem) UI.cpSel = ''; render(); });
     $v.querySelectorAll('[data-plc]').forEach(b => b.onclick = () => { syncInputs(); UI.bPlace = b.dataset.plc; render(); });
@@ -1683,13 +1738,13 @@ PHONE_UI_JS = r"""
         }).join('') : '<div class="empty">暂无已结识好友。请先在剧情中相遇，或去「👥 她们 → 🗺️ 寻访」查看各区偶遇线索。</div>');
     }
     page('💬 聊天', '仅限已结识好友 · 群聊 · 朋友圈', tabs + body, { right: '<button class="icon-btn" id="goSmsSet" title="AI接口设置">⚙️</button>' });
-    document.getElementById('goSmsSet').onclick = () => { UI.setBack = 'sms'; UI.view = 'smsset'; render(); };
+    document.getElementById('goSmsSet').onclick = () => { UI.view = 'smsset'; render(); };
     $v.querySelectorAll('[data-smst]').forEach(b => b.onclick = () => {
       UI.smsTab = b.dataset.smst;
       if (UI.smsTab === 'mom' && window.zmMomRead) window.zmMomRead();
       render();
     });
-    const sq = document.getElementById('smsQ'); if (sq) sq.oninput = e => { UI.smsQ = e.target.value.trim(); render(); const i = document.getElementById('smsQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+    const sq = document.getElementById('smsQ'); if (sq) sq.oninput = e => { UI.smsQ = e.target.value.trim(); UI._wantScroll = $v.scrollTop || 0; render(); const i = document.getElementById('smsQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
     const sr = document.getElementById('smsRandBtn'); if (sr) sr.onclick = async () => { toast('📡 正在接通好友来信…'); const r = await window.zmSmsAuto(); if (!r.ok) toast(r.err || '暂无已结识好友'); };
     $v.querySelectorAll('[data-chat]').forEach(el => el.onclick = () => { UI.chatWith = el.dataset.chat; window.zmSmsRead(UI.chatWith); UI.view = 'chat'; render(); });
     $v.querySelectorAll('[data-gid]').forEach(el => el.onclick = () => { UI.grpWith = el.dataset.gid; if (window.zmGrpRead) window.zmGrpRead(UI.grpWith); UI.view = 'grp'; render(); });
@@ -1726,7 +1781,7 @@ PHONE_UI_JS = r"""
       render();
     };
     const mapi = document.getElementById('momApiBtn');
-    if (mapi) mapi.onclick = () => { UI.setBack = 'sms'; UI.view = 'smsset'; render(); };
+    if (mapi) mapi.onclick = () => { UI.view = 'smsset'; render(); };
     $v.querySelectorAll('[data-mfilt]').forEach(b => b.onclick = () => { UI.momFilt = b.dataset.mfilt; render(); });
     $v.querySelectorAll('[data-mlike]').forEach(b => b.onclick = () => { window.zmMomLike(b.dataset.mlike); render(); });
     $v.querySelectorAll('[data-mdel]').forEach(b => b.onclick = () => { window.zmMomDel(b.dataset.mdel); toast('已删除该动态'); render(); });
@@ -1919,7 +1974,7 @@ PHONE_UI_JS = r"""
         <button class="btn sub sm" id="cProf">档案</button>
       </div>
       <div class="sendrow"><input id="cInp" value="${esc(UI.chatDraft[n] || '')}" placeholder="输入加密私信…"><button class="btn main sm" id="cSend" ${pend ? 'disabled' : ''}>发送</button></div>`;
-    page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}${capTag}`, body, { smsBody: true, back: () => { UI.chatMemoOpen = false; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<button class="${memoBtnCls}" id="cMemoBtn" type="button" title="查看/编辑聊天记忆摘要与正文同步">${memoBtnTxt}</button>` });
+    page(esc(n), `${esc(c.关系)} · ${esc(c.阶位)} · ♥${c.好感}${capTag}`, body, { smsBody: true, back: () => { UI.chatMemoOpen = false; goBack(); }, right: `<button class="${memoBtnCls}" id="cMemoBtn" type="button" title="查看/编辑聊天记忆摘要与正文同步">${memoBtnTxt}</button>` });
     const mb = document.getElementById('msgBox'); if (mb) mb.scrollTop = scrollTop ?? mb.scrollHeight;
     bindMessageActions('dm', n, list);
     const cmBtn = document.getElementById('cMemoBtn');
@@ -2004,7 +2059,7 @@ PHONE_UI_JS = r"""
         <input id="gInp" value="${esc(UI.grpDraft || '')}" placeholder="在地方频道发言（点 @ 可点名熟人）…">
         <button class="btn main sm" id="gSend">发送</button>
       </div>`;
-    page(esc(g.name), `群内已识 ${knownMems.length} 人（本区共 ${g.members.length} 人） · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpMemoOpen = false; UI.grpDraft = ''; UI.view = 'sms'; UI.nav = 'sms'; render(); }, right: `<div class="bar-acts"><button class="${gMemoCls}" id="gMemoBtn" type="button" title="群聊记忆摘要与正文同步">${mInfo.busy ? '⏳' : (mInfo.pin ? '📌' : '📝')}</button><button class="btn main sm" id="gGen">✨ 刷群聊</button></div>` });
+    page(esc(g.name), `群内已识 ${knownMems.length} 人（本区共 ${g.members.length} 人） · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpMemoOpen = false; UI.grpDraft = ''; goBack(); }, right: `<div class="bar-acts"><button class="${gMemoCls}" id="gMemoBtn" type="button" title="群聊记忆摘要与正文同步">${mInfo.busy ? '⏳' : (mInfo.pin ? '📌' : '📝')}</button><button class="btn main sm" id="gGen">✨ 刷群聊</button></div>` });
     const gb = document.getElementById('gBox'); if (gb) gb.scrollTop = scrollTop ?? gb.scrollHeight;
     bindMessageActions('grp', g.id, list);
     const gmBtn = document.getElementById('gMemoBtn');
@@ -2173,7 +2228,7 @@ PHONE_UI_JS = r"""
       ${cards ? `<div class="her-grid">${cards}</div>` : `<div class="empty">${emptyTxt}</div>`}`;
     page('👥 她们', '立绘羁绊墙 · 里程碑养成 · 城区寻访', body);
 
-    const hq = document.getElementById('herQ'); if (hq) hq.oninput = e => { UI.herQ = e.target.value.trim(); render(); const i = document.getElementById('herQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+    const hq = document.getElementById('herQ'); if (hq) hq.oninput = e => { UI.herQ = e.target.value.trim(); UI._wantScroll = $v.scrollTop || 0; render(); const i = document.getElementById('herQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
     $v.querySelectorAll('[data-hf]').forEach(b => b.onclick = () => { UI.herFilt = b.dataset.hf; render(); });
     $v.querySelectorAll('[data-ha]').forEach(b => b.onclick = () => { UI.herArea = b.dataset.ha; render(); });
     $v.querySelectorAll('[data-girl]').forEach(el => el.onclick = () => { UI.girl = el.dataset.girl; UI.gOpen = ''; UI.view = 'girl'; render(); });
@@ -2183,10 +2238,10 @@ PHONE_UI_JS = r"""
     const n = UI.girl, c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { series: '综漫', role: '', voice: '' };
     const known = !!c.已认识;
     const area = charAreaInfo(n, c);
-    const girlBack = () => { UI.view = UI.girlFrom === 'map' ? 'map' : UI.nav; UI.girlFrom = ''; render(); };
+    const girlBack = goBack;
     const bindGirlMap = () => bindClick('gaMap', () => {
       const p = hasMap() ? mapCharPos(n, c) : null;
-      UI.zmpSel = p ? p.area : ''; UI.zmpFocus = n; UI.zmpView = p ? ZmMap.areaView(p.area) : null; UI.girlFrom = ''; UI.view = 'map'; render();
+      UI.zmpSel = p ? p.area : ''; UI.zmpFocus = n; UI.zmpView = p ? ZmMap.areaView(p.area) : null; UI.view = 'map'; render();
     });
     const portThumb = `<div class="gh-port">${characterImgTag(n, true) || `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#fff;background:${d.color || '#ff8fb1'}">${esc(n[0] || '?')}</div>`}</div>`;
 
@@ -2717,16 +2772,14 @@ PHONE_UI_JS = r"""
             ${bumps === 2 && !closed ? '<div class="shop-risk">⚠ 第 3 轮高危 · 流拍将折价回收</div>' : ''}
             <div class="lr-auc-log">${(it.logs || []).map(l => `<div><b>${esc(l.who)}</b>：${esc(l.msg)}</div>`).join('')}</div>
             <div class="ops"><button class="btn sub sm" data-aucbump="${idx}" ${closed ? 'disabled' : ''}>${closed ? '🔒 竞价结束' : `⚡ 抬价竞拍 (${bumps}/${maxB})`}</button><button class="btn main sm" data-aucclaim="${idx}">💰 结拍收款 ¥${fmtMoney(it.bid)}</button></div></div>`;
-          }).join('') : '<div class="empty">暂无寄售物品。去「🎒 背包 → 物品」对任意藏品点「🕶️ 卖」即可上架！</div>');
+          }).join('') : '<div class="empty">暂无寄售物品。去「行囊 → 🎒 背包」对任意藏品点「🕶️ 卖」即可上架！</div>');
       } else {
         pane = shopPane(st, apiLabel);
       }
       main = `<div class="fbar">${ttabs.map(([k, l]) => `<button class="fchip ${(UI.tradeTab || 'shop') === k ? 'on' : ''}" data-ttab="${k}">${l}</button>`).join('')}</div>${pane}`;
     }
 
-    const shopBack = UI.bizReturnNav && UI.bagSeg === 'asset' && UI.estateFilt === 'shop' ? { back: () => {
-      UI.view = 'more'; UI.nav = UI.bizReturnNav; UI.bizReturnNav = ''; render();
-    } } : {};
+    const shopBack = UI.hist.length ? { back: goBack } : {};
     page('🎒 龙脉行囊', `余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, `<div class="seg">${SEG.map(([k, l, n]) => `<button data-seg="${k}" class="${UI.bagSeg === k ? 'on' : ''}">${l}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>${main}`, shopBack);
 
     $v.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {
@@ -2739,8 +2792,8 @@ PHONE_UI_JS = r"""
     $v.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { UI.tradeTab = b.dataset.ttab; shop.detail = ''; shop.receipt = null; render(); });
     $v.querySelectorAll('[data-gai]').forEach(b => b.onclick = () => { UI.gachaAI = b.dataset.gai === '1'; render(); });
     $v.querySelectorAll('[data-gogacha]').forEach(b => b.onclick = () => { UI.bagSeg = 'trade'; UI.tradeTab = 'gacha'; render(); });
-    const goAiS = document.getElementById('goAiSetS'); if (goAiS) goAiS.onclick = () => { UI.setBack = 'bag'; UI.view = 'smsset'; render(); };
-    const goAiG = document.getElementById('goAiSetG'); if (goAiG) goAiG.onclick = () => { UI.setBack = 'bag'; UI.view = 'smsset'; render(); };
+    const goAiS = document.getElementById('goAiSetS'); if (goAiS) goAiS.onclick = () => { UI.view = 'smsset'; render(); };
+    const goAiG = document.getElementById('goAiSetG'); if (goAiG) goAiG.onclick = () => { UI.view = 'smsset'; render(); };
     const ggb = document.getElementById('goGiftBag'); if (ggb) ggb.onclick = () => { UI.bagSeg = 'bag'; UI.bagSub = 'items'; UI.itemFilt = 'gift'; render(); };
 
     // 资产绑定（8大区私宅 + 6类载具 + 自定义口胡不动产）
@@ -3074,7 +3127,7 @@ PHONE_UI_JS = r"""
         <div class="ops"><button class="btn main sm" id="hHide">🙈 藏猫猫偷情</button><button class="btn sub sm" id="hShow">🔥 多人齐聚修罗场</button></div>` : '<div class="note">暂无可邀请的已结识角色</div>'}</div>
       <div class="acard"><div class="anm">🔑 备用钥匙管理（配钥匙修罗场）</div><div class="adesc">把这套私宅的备用钥匙配给她，她会随时上门等你，撞见别人将触发高危争宠修罗场！</div>
         <div class="chips" style="margin-top:6px">${known.slice(0, 16).map(n => `<button class="chip ${ks.includes(n) ? 'on' : ''}" data-keyg="${esc(n)}">${ks.includes(n) ? '🔑 ' : ''}${esc(n)}</button>`).join('') || '<span class="note">暂无可选角色</span>'}</div></div>`;
-    page(`${h.icon} ${esc(h.id)}`, h.tag, body, { back: () => { UI.view = 'bag'; UI.nav = 'bag'; UI.bagSeg = 'asset'; render(); } });
+    page(`${h.icon} ${esc(h.id)}`, h.tag, body, { back: goBack });
     document.getElementById('hHome').onclick = () => askSheet(`【🏠 回到私宅 · 安全屋日常】\n地点：${h.id}\n常驻/有钥匙成员：${regulars.length ? regulars.join('、') : '独自回家（或偶遇恰好来访的佳人）'}\n（请写出回到私宅后的私密互动与温馨/旖旎氛围）`, '🏠 回家看看');
     document.getElementById('hWard').onclick = () => askSheet(`【👗 私宅衣帽间 · 专属换装秀】\n地点：${h.id}私人衣帽间\n在场对象：${regulars.length ? regulars.join('、') : '今日同行的她'}\n（我挑选收藏的高定穿搭让她当面一件件试穿给我看）`, '👗 私宅换装');
     const gVal = () => document.getElementById('hGuest') && document.getElementById('hGuest').value;
@@ -3105,8 +3158,8 @@ PHONE_UI_JS = r"""
     toast(result.err || [message, ...awards.map(a => '🏆 ' + a)].filter(Boolean).join(' · '));
     return result.ok;
   }
-  function gotoShops() {
-    Object.assign(UI, { nav: 'bag', view: 'bag', bagSeg: 'asset', estateFilt: 'shop' });
+  function gotoShops(keepBack) {
+    Object.assign(UI, { nav: 'bag', view: 'bag', bagSeg: 'asset', estateFilt: 'shop', _keepHist: !!keepBack });
     render();
   }
   function gotoBiz(id) {
@@ -3239,7 +3292,7 @@ PHONE_UI_JS = r"""
         <section class="biz-card"><h3>近期营业日报</h3>${b.logs.filter(l => l.shopId === s.id).slice(0, 5).map(l =>
           `<p>${esc(l.day)} · ${esc(l.event)} · <b>+${bizMoney(l.net)}</b></p>`).join('') || '<p>首次营业后将在这里留下日报。</p>'}</section>`;
     }
-    page('🏪 商铺经营台', esc(slot.name), '<div class="biz">' + heading + tabs + content + '</div>', { back: gotoShops });
+    page('🏪 商铺经营台', esc(slot.name), '<div class="biz">' + heading + tabs + content + '</div>', { back: goBack });
     const search = document.getElementById('bizStaffSearch');
     if (search) search.oninput = () => {
       const query = search.value.trim().toLocaleLowerCase();
@@ -3277,11 +3330,7 @@ PHONE_UI_JS = r"""
       ? `✨ 新版 v${up.cachedVer || up.ver} 已下载 · 点此刷新酒馆生效`
       : `当前 v${up.ver}${up.build ? ' (' + up.build + ')' : ''} · 手动拉取最新版`;
     const rows = [
-      ['twist', '意外与战情中心', '动态天气 · 突发遭遇战 · 紧急公干 · 剧情加料器'],
-      ['cal', '日程表', '剧情月历 · 节日 · 赴约管理'],
-      ['map', '东京全图', `7大城区 · 22子分区 · ${rosterCount}角色定位与传送`],
       ['biz', '我的商铺', shops.length ? `已拥 ${shops.length}/3 家店 · ${shops.filter(s => !s.settledDays[st.calendarDate]).length} 家今日待营业` : (window.zmBizCanFreeStarter(st) ? '🎉 星汉首店待免费挂牌开业！' : '盘下星汉街铺面 · 排班经营与客流互动')],
-      ['sg', '地下娱乐城 & 抽签', '斗地主 / 21点 / 五子棋 / 德州扑克 / 抽鬼牌 · 拉霸、轮盘、骰子与求签'],
       ['ach', '成就中心', E.ACHIEVEMENTS_DEF.length + '项隐藏成就与人民币赏金'],
       ['wallet', '钱包明细', '查看近期每一笔人民币收支流水'],
       ['me', '我的龙脉资料', 'Lv1～Lv5 完整权限阶梯与战绩统计'],
@@ -3294,7 +3343,7 @@ PHONE_UI_JS = r"""
       const tc = MICO_TINT[k] || ['#fff0f5', '#ff5f8f', 'rgba(255,95,143,.16)', '#ff9ec0'];
       return `<button class="mrow" data-m="${k}"><i class="mico" style="--mc:${tc[0]};--mcf:${tc[1]};--mcd:${tc[2]};--mcfd:${tc[3]}">${SVG_IC[k] || '✨'}</i><span>${l}<small>${s}</small></span><b class="go">›</b></button>`;
     }).join('');
-    page('⚙️ 更多功能', `综漫东京2077 · 龙脉终端 OS v${up.ver}`, body, { back: () => { UI.view = UI.nav; render(); } });
+    page('⚙️ 更多功能', `综漫东京2077 · 龙脉终端 OS v${up.ver}`, body, { back: goBack });
     $v.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
       const k = b.dataset.m;
       if (k === 'theme') {
@@ -3303,7 +3352,7 @@ PHONE_UI_JS = r"""
         if (window.__zmSetTheme) window.__zmSetTheme(nx);
         return render();
       }
-      if (k === 'biz') { UI.bizReturnNav = UI.nav; return gotoShops(); }
+      if (k === 'biz') return gotoShops(true);
       if (k === 'cal') return openCalendar();
       UI.view = k; render();
     });
@@ -3394,7 +3443,7 @@ PHONE_UI_JS = r"""
     </div>`;
 
     page('🎲 意外与战情中心', '动态天气 · 突发遭遇战 · 紧急公干 · 剧情加料', ctxBar + flavGrid + draftCard + settingsCard, {
-      back: () => { UI.view = 'home'; UI.nav = 'home'; render(); }
+      back: goBack
     });
 
     bindClick('twWxBtn', () => openWeatherSheet(st));
@@ -3510,7 +3559,7 @@ PHONE_UI_JS = r"""
   }
 
   function mapView(st) {
-    const back = { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } };
+    const back = { back: goBack };
     if (!hasMap()) { UI.view = 'home'; UI.nav = 'home'; render(); return; }
     if (!UI.zmpView) UI.zmpView = { x: 0, y: 0, w: 1000 };
     const me = mapPlayerPos(st);
@@ -3582,7 +3631,7 @@ PHONE_UI_JS = r"""
       if (swallow()) return;
       const n = b.dataset.zchar, c = st.角色[n];
       if (!c) return;
-      if (c.已认识) { UI.girl = n; UI.girlFrom = 'map'; UI.view = 'girl'; render(); }
+      if (c.已认识) { UI.girl = n; UI.view = 'girl'; render(); }
       else askSheet(meetPrompt(n), `🗺️ 前往偶遇 ${n}`);
     });
     $v.querySelectorAll('[data-zmk]').forEach(b => b.onclick = () => {
@@ -3591,7 +3640,7 @@ PHONE_UI_JS = r"""
       if (k.startsWith('sched:')) openCalendar();
       else if (k.startsWith('bounty:')) { UI.view = 'home'; UI.nav = 'home'; render(); }
       else if (k.startsWith('house:')) { UI.houseId = id; UI.view = 'house'; render(); }
-      else if (k.startsWith('sale:')) { UI.nav = 'bag'; UI.view = 'bag'; UI.bagSeg = 'asset'; UI.estateFilt = 'house'; render(); }
+      else if (k.startsWith('sale:')) { UI._keepHist = true; UI.nav = 'bag'; UI.view = 'bag'; UI.bagSeg = 'asset'; UI.estateFilt = 'house'; render(); }
     });
     $v.querySelectorAll('[data-zz]').forEach(b => b.onclick = () => {
       const v = UI.zmpView, z = b.dataset.zz;
@@ -3812,7 +3861,7 @@ PHONE_UI_JS = r"""
       roster: salonRoster,
       context: salonContext,
       storyTrigger: (text, title) => askSheet(text, title),
-      back: () => { UI.view = 'sg'; render(); }
+      back: goBack
     });
   }
   function ddzView() {
@@ -4041,7 +4090,7 @@ PHONE_UI_JS = r"""
       <div class="sg-quick-tabs">${quickTabs.map(([k, l]) => `<button class="btn ${UI.sgTab === k ? 'main' : 'sub'}" data-sgt="${k}">${l}</button>`).join('')}</div>`;
 
     page('🎰 翡翠沙龙娱乐城', 'VIP 棋牌对弈 · 快捷消遣 & 御神签', `${vipHtml}${quickHtml}${gameHtml}`, {
-      back: () => { sgFlushPending(); UI.view = 'home'; UI.nav = 'home'; render(); }
+      back: () => { sgFlushPending(); goBack(); }
     });
 
     $v.querySelectorAll('[data-sgt]').forEach(b => b.onclick = () => {
@@ -4670,7 +4719,7 @@ PHONE_UI_JS = r"""
         ${unknownBirthdays.length ? `<details class="cal-bday-unk"><summary>同日还有 ${unknownBirthdays.length} 位未结识角色过生日</summary>
           <p>${unknownBirthdays.map(esc).join('、')}</p></details>` : ''}
       </section>${details}${renderCalendarMemories(memories, true)}`;
-    page('📅 密约日程表', '剧情月历与约定', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    page('📅 密约日程表', '剧情月历与约定', body, { back: goBack });
 
     const moveMonth = (offset, focusId) => {
       const date = new Date(+monthStart);
@@ -4790,7 +4839,7 @@ PHONE_UI_JS = r"""
       return `<div class="ach-card t-${a.tier} ${ok ? '' : 'lk'}"><span class="ach-tag t-${a.tier}">${a.tier} · ¥${fmtMoney(a.reward)} · +${a.xp || 15}XP</span>
         <b style="font-size:13px">${ok ? '🏆 ' : '🔒 '}${esc(a.name)}</b><small style="font-size:11px;color:#8a6a78">${esc(a.desc)}</small></div>`;
     }).join('');
-    page('🏆 成就中心', `已解锁 ${got.length}/${E.ACHIEVEMENTS_DEF.length} 项`, `<div class="ach-grid">${cards}</div>`, { back: () => { UI.view = 'more'; render(); } });
+    page('🏆 成就中心', `已解锁 ${got.length}/${E.ACHIEVEMENTS_DEF.length} 项`, `<div class="ach-grid">${cards}</div>`, { back: goBack });
   }
 
   function walletView(st) {
@@ -4810,7 +4859,7 @@ PHONE_UI_JS = r"""
         <div class="note" style="margin:0">🎰 今日翡翠沙龙 VIP 兑付（Lv${cap.lv}）：已净赢 ¥${fmtMoney(Math.max(0, cap.net))} / ¥${fmtMoney(cap.cap)}（剩余 ¥${fmtMoney(cap.left)}）</div>
       </div>
       <div class="item">${logs.length ? logs.map(x => `<div class="rowi"><div class="ri2"><b class="${x.d >= 0 ? 'plus' : 'minus'}">${x.d >= 0 ? '+' : '-'}¥${fmtMoney(Math.abs(x.d))}</b><span class="nmx">${esc(x.why || '收支记录')}</span></div></div>`).join('') : '<div class="empty">暂无收支记录</div>'}</div>`;
-    page('💰 钱包明细', '每一笔人民币进出流水与资产估值', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    page('💰 钱包明细', '每一笔人民币进出流水与资产估值', body, { back: goBack });
   }
 
   function meView(st) {
@@ -4822,7 +4871,7 @@ PHONE_UI_JS = r"""
       <div class="gsec"><h4>✨ 龙脉经验获取途径（自由 RP 与玩法全覆盖）</h4>
         <div class="note" style="margin:0">正文有效推进 +${E.TURN_XP || 4}XP/轮 ｜ 首次结识新角色 +${E.KNOWN_XP || 8}XP ｜ 日程赴约 +${E.APPT_XP || 15}XP ｜ 每日签到 +18XP ｜ 里程碑突破 +${E.BREAKTHROUGH_XP || 30}XP ｜ 约会结算 +10~50XP（隐藏任务 +15XP）｜ 悬赏与突发战情 +20~85XP ｜ 解锁成就 +15~60XP</div>
       </div>`;
-    page('👤 我的龙脉资料', '成长路线与已解锁特权', body, { back: () => { UI.view = 'home'; UI.nav = 'home'; render(); } });
+    page('👤 我的龙脉资料', '成长路线与已解锁特权', body, { back: goBack });
   }
 
   function smsSetView() {
@@ -4927,7 +4976,7 @@ PHONE_UI_JS = r"""
         <button class="btn main" id="autoTestBtn" style="flex:1.2">⚡ 立即试触发一次</button>
       </div>
     </div>`;
-    page('💬 AI 接口设置', '控制私聊、群聊、朋友圈、后台自动活跃与商店/盲盒 AI 脑洞', body, { back: () => { const bk = UI.setBack || 'more'; UI.setBack = 'more'; UI.view = bk; render(); } });
+    page('💬 AI 接口设置', '控制私聊、群聊、朋友圈、后台自动活跃与商店/盲盒 AI 脑洞', body, { back: goBack });
     document.getElementById('cfgSrc').onchange = e => {
       const v = e.target.value;
       document.getElementById('cfgBox').style.display = v === 'follow' ? 'none' : 'block';
@@ -5090,7 +5139,7 @@ PHONE_UI_JS = r"""
         <button class="ccard" id="cRepair"><b>🛠️ 补写最新楼层</b><small>AI漏写状态更新时点此</small></button>
       </div>
     </div>`;
-    page('🔑 金手指与节奏设置', '随时调整好感节奏，体验慢热养成或无双爽玩', body, { back: () => { UI.view = 'more'; render(); } });
+    page('🔑 金手指与节奏设置', '随时调整好感节奏，体验慢热养成或无双爽玩', body, { back: goBack });
     $v.querySelectorAll('[data-fcap]').forEach(b => b.onclick = () => {
       const v = +b.dataset.fcap;
       window.zmCheatSave({ favCap: v });
@@ -5194,7 +5243,7 @@ PHONE_UI_JS = r"""
     </div>
     ${resHtml}`;
 
-    page('🔄 检查更新', '手动拉取最新版 · 绕过酒馆与 CDN 缓存滞后', body, { back: () => { UI.view = 'more'; render(); } });
+    page('🔄 检查更新', '手动拉取最新版 · 绕过酒馆与 CDN 缓存滞后', body, { back: goBack });
 
     const reloadBtn = document.getElementById('updReload');
     if (reloadBtn) reloadBtn.onclick = () => {
@@ -5266,6 +5315,7 @@ PHONE_UI_JS = r"""
     autoAchieves(st);
     const tb = document.getElementById('thbtn');
     if (tb && window.__zmThemeMode) tb.innerHTML = SVG_IC['th_' + window.__zmThemeMode()] || SVG_IC.th_auto;
+    navTrack();
 
     if (UI.view === 'home') homeView(st);
     else if (UI.view === 'date') dateView(st);
@@ -5297,6 +5347,8 @@ PHONE_UI_JS = r"""
     else homeView(st);
 
     updNav(st);
+    UI._rv = UI.view; UI._rvId = navId(UI.view); UI._rvNav = UI.nav; UI._navDir = '';
+    if (UI._wantScroll != null) { const y = UI._wantScroll; UI._wantScroll = null; try { $v.scrollTop = y; } catch (e) { } }
   }
 
   window.__ZM_refresh = render;
