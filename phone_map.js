@@ -102,6 +102,65 @@ const ZmMap = (() => {
     { id: 'seawalk', name: '临海漫步道', a: 'port', p: [575, 740], k: ['临海漫步道', '漫步道'] }
   ];
 
+  // 按昼夜插画量取的可点击轮廓、城区落点和住宅。全部使用与 FRAME 相同的世界坐标。
+  const DISTRICTS = {
+    academy: {
+      c:[770,618], home:[842,557],
+      poly:[[642,566],[670,536],[745,511],[807,495],[876,528],[906,568],[919,632],[890,679],[812,720],[725,717],[629,674],[619,624]]
+    },
+    bureau: {
+      c:[555,207], home:[491,121],
+      poly:[[417,140],[470,78],[519,115],[590,115],[626,78],[681,148],[689,224],[641,282],[540,284],[460,265],[413,221]]
+    },
+    shrine: {
+      c:[152,294], home:[108,175],
+      poly:[[-10,194],[87,146],[188,151],[247,219],[234,314],[173,369],[76,371],[-12,329]]
+    },
+    chinatown: {
+      c:[405,386], home:[398,292],
+      poly:[[260,324],[306,278],[404,243],[484,284],[555,364],[542,425],[449,468],[355,482],[263,440]]
+    },
+    rhodes: {
+      c:[498,559], home:[483,590],
+      poly:[[368,552],[427,468],[482,477],[565,442],[635,483],[636,535],[599,567],[574,623],[528,652],[450,625],[380,593]]
+    },
+    special_zone: {
+      c:[817,377], home:[778,379],
+      poly:[[707,364],[763,337],[845,309],[913,347],[934,395],[908,445],[830,474],[750,458],[706,422]]
+    },
+    port: {
+      c:[595,826], home:[624,771],
+      poly:[[459,832],[503,780],[604,741],[693,761],[764,824],[738,851],[671,885],[589,897],[506,877]]
+    }
+  };
+  // 子地点钉在各自楼体、殿堂或栈桥上。学园校医室在操场北侧的独栋教学楼。
+  const SITES = {
+    academy_seminar:[766,596], academy_trinity:[738,540], academy_torch:[806,544],
+    academy_mmr:[855,600], academy_normal:[711,647], academy_anime:[679,585],
+    bureau_hq:[555,184], bureau_sec6:[627,133], bureau_vault:[645,222],
+    bureau_ops:[471,133], bureau_anime:[471,222],
+    shrine_narukami:[155,200], shrine_mountain:[34,204], shrine_chapel:[117,343],
+    ct_theater:[369,444], ct_maid:[481,423], ct_akiba:[437,355], ct_salon:[292,409],
+    rhodes_med:[588,525], rhodes_lab:[515,515], rhodes_lib:[523,608],
+    sz_jade:[836,348], sz_embassy:[877,403],
+    port_donghuang:[545,805], port_dock:[704,837], port_shrine:[556,867]
+  };
+  const PLACES = { shinjuku:[327,315], shibuya:[383,377], ginza:[496,169], tower:[430,535], seawalk:[640,810] };
+
+  // 仅在绘制时统一转换旧坐标。角色、玩家、图钉和路线端点与按钮使用同一个落点。
+  const anchors = new Map();
+  for (const [id, s] of Object.entries(SUBS)) anchors.set(s.p.join(), SITES[id]);
+  for (const l of LANDMARKS) anchors.set(l.p.join(), PLACES[l.id]);
+  for (const [id, a] of Object.entries(AREAS)) {
+    anchors.set(a.c.join(), DISTRICTS[id].c);
+    anchors.set([a.c[0],a.c[1]+26].join(), DISTRICTS[id].home);
+  }
+  const artPoint = p => anchors.get(p.join()) || p;
+  function artPosition(pos) {
+    const [x,y] = artPoint([pos.x,pos.y]);
+    return { ...pos, x, y };
+  }
+
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const r1 = n => Math.round(n * 10) / 10;
   const ptsAttr = pts => pts.map(p => p[0] + ',' + p[1]).join(' ');
@@ -211,12 +270,12 @@ const ZmMap = (() => {
     return (opts || []).filter(o => o.ok).sort((a, b) => a.min - b.min || a.fare - b.fare)[0] || null;
   }
 
-  // 城区视野：包围盒放大 1.6 倍，居中。
+  // 插画按实际轮廓取景，示意图保留原视野。
   function areaView(id) {
-    const A = AREAS[id];
+    const A = ART ? DISTRICTS[id] : AREAS[id];
     if (!A) return { x: 0, y: 0, w: SIZE };
     const b = bbox(A.poly);
-    const w = Math.max(280, Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.6);
+    const w = Math.max(280, Math.max(b.x1 - b.x0, b.y1 - b.y0) * (ART ? 1.16 : 1.6));
     return clampView({ x: (b.x0 + b.x1) / 2 - w / 2, y: (b.y0 + b.y1) / 2 - w / 2, w });
   }
   function clampView(v, aspect) {
@@ -336,18 +395,18 @@ const ZmMap = (() => {
     const expanded = o.showSubs && view.w < 610;
     const bounds = viewBox(view, o.aspect).split(' ').map(Number);
     const reserve = (x, y, w, h) => rects.push([x, y, (w/2 + 2) * px, (h/2 + 2) * px]);
-    const near = (x, y, w, h) => {
+    const near = (x, y, w, h, keepVisible = true) => {
       // 优先保持原坐标，之后寻找最近的空位。
       let best = [x, y], score = Infinity;
       const test = (cx, cy, distance) => {
         const margin = Math.min(cx - bounds[0] - w * px / 2, bounds[0] + bounds[2] - cx - w * px / 2,
           cy - bounds[1] - h * px / 2, bounds[1] + bounds[3] - cy - h * px / 2);
-        const cost = distance + Math.min(50, Math.max(0, 3 - margin / px)) * 2;
+        const cost = distance + (keepVisible ? Math.min(50, Math.max(0, 3 - margin / px)) * 2 : 0);
         if (cost >= score || rects.some(([a,b,r,s]) => Math.abs(cx-a) < r + w*px/2 && Math.abs(cy-b) < s + h*px/2)) return;
         best = [cx,cy]; score = cost;
       };
       test(x,y,0);
-      for (let r=10;r<=120 && score>r;r+=10) {
+      for (let r=10;r<=180 && score>r;r+=10) {
         for (let i=0;i<16;i++) {
           const a = i * Math.PI / 8;
           test(x+Math.cos(a)*r*px,y+Math.sin(a)*r*px,r);
@@ -361,18 +420,22 @@ const ZmMap = (() => {
       links.push('<path class="zmp-lead" d="M'+r1(x)+','+r1(y)+'L'+r1(a)+','+r1(b)+'"/>');
     };
     const names = Object.keys(AREAS);
-    const hits = names.map(id => '<path class="zmp-region" data-zarea="'+id+'" d="'+smoothPath(AREAS[id].poly,true,.55)+'"/>').join('');
-    if (o.me) reserve(o.me.x,o.me.y,17,17);
+    const hits = names.map(id => '<path class="zmp-region" data-zarea="'+id+'" d="'+smoothPath(DISTRICTS[id].poly,true,.55)+'"/>').join('');
+    if (o.me) reserve(o.me.x,o.me.y,13,13);
     if (expanded) {
-      for (const [id,S] of Object.entries(SUBS)) {
-        if (o.showSubs!==true && S.a!==o.showSubs) continue;
-        const [x,y]=S.p, name=SHORT[id] || id;
+      const spots = Object.entries(SUBS).filter(([,s]) => o.showSubs===true || s.a===o.showSubs);
+      // 先给每个固定落点留位，避免另一个标签、头像或任务图钉盖住点击入口。
+      for (const [id] of spots) reserve(...SITES[id],13,13);
+      for (const [id,S] of spots) {
+        const [x,y]=SITES[id], name=SHORT[id] || id;
         const full = (defMap[S.a]?.subs || []).find(s=>s.id===id)?.name || name;
         const w = name.length * 12 + 16;
-        const [a,b]=near(x,y-17*px,w,23);
+        // 建筑已拖出视野时，标签随它移走，避免吸附在屏幕边缘指向别处。
+        const visible = x>=bounds[0] && x<=bounds[0]+bounds[2] && y>=bounds[1] && y<=bounds[1]+bounds[3];
+        const [a,b]=near(x,y-21*px,w,23,visible);
         connect(x,y,a,b);
         tags.push('<g class="zmp-spot" data-zsub="'+S.a+'|'+id+'"><title>'+esc(full)+'</title>'
-          +'<g transform="'+at(x,y)+'"><circle r="10" fill="transparent"/><circle r="4.5" class="zmp-pearl"/></g>'
+          +'<g transform="'+at(x,y)+'"><circle r="12" fill="transparent"/><circle r="4.5" class="zmp-pearl"/></g>'
           +'<g transform="'+at(a,b)+'"><rect class="zmp-tag-bg" x="'+(-w/2)+'" y="-11" width="'+w+'" height="22" rx="7"/><text y="4" text-anchor="middle">'+esc(name)+'</text></g></g>');
       }
     }
@@ -400,7 +463,7 @@ const ZmMap = (() => {
     if (view.w < 520) {
       for (const l of LANDMARKS) {
         if (o.sel && l.a !== o.sel) continue;
-        const [x,y]=l.p, [a,b]=near(x,y,l.name.length*11+12,16);
+        const [x,y]=PLACES[l.id], [a,b]=near(x,y,l.name.length*11+12,16);
         tags.push('<text class="zmp-place" transform="'+at(a,b)+'" text-anchor="middle" y="3.5">'+esc(l.name)+'</text>');
       }
     }
@@ -421,13 +484,19 @@ const ZmMap = (() => {
   const PIER = [[643,371],[729,398],[595,562],[662,589]];
   function artRoute(pts) {
     const source = [...BRIDGES.special_zone,...BRIDGES.academy];
-    return pts.map(p=>PIER[source.indexOf(p)] || p);
+    return pts.map(p=>PIER[source.indexOf(p)] || artPoint(p));
   }
 
   // opt: {view, aspect, mapDef, sel, showSubs, me, avatars, bubbles, markers, route}
   // 点状符号按屏幕像素绘制：px = 每屏幕像素对应的地图单位（按 360px 宽估算），缩放后保持大小不变。
   function svg(opt) {
-    const o = opt || {};
+    const o = { ...opt };
+    if (ART) {
+      if (o.me) o.me = artPosition(o.me);
+      if (o.avatars) o.avatars = o.avatars.map(artPosition);
+      if (o.markers) o.markers = o.markers.map(artPosition);
+      if (o.route) o.route = artRoute(o.route);
+    }
     const view = o.view || { x: 0, y: 0, w: SIZE };
     const px = Math.round((o.px > 0 ? o.px : view.w / 360) * 1000) / 1000;
     const at = (x, y) => 'translate(' + r1(x) + ',' + r1(y) + ') scale(' + px + ')';
@@ -458,8 +527,8 @@ const ZmMap = (() => {
         + '<text class="zmp-slabel" y="-9" text-anchor="middle">' + esc(sd ? sd.name : id) + '</text></g>';
     }).join('') : '';
     const lms = layout ? '' : view.w > 700 ? icon('tower', at(492, 505), 'mini') : LANDMARKS.map(l => '<g class="zmp-lmg" transform="' + at(l.p[0], l.p[1]) + '">' + (l.id === 'tower' ? icon('tower', 'scale(.8)', 'mini') : '<circle class="zmp-lmdot" r="2.5"/>') + '<text class="zmp-lm" x="6" y="3.5">' + esc(l.name) + '</text></g>').join('');
-    const points = ART && o.route ? artRoute(o.route) : o.route;
-    const route = o.route && o.route.length > 1 ? '<path class="zmp-route-c" d="' + curvePath(points) + '"/><path class="zmp-route" d="' + curvePath(points) + '"/><g transform="' + at(o.route[o.route.length - 1][0], o.route[o.route.length - 1][1]) + '"><circle class="zmp-dest" r="8"/></g>' : '';
+    const points = o.route;
+    const route = points && points.length > 1 ? '<path class="zmp-route-c" d="' + curvePath(points) + '"/><path class="zmp-route" d="' + curvePath(points) + '"/><g transform="' + at(...points[points.length - 1]) + '"><circle class="zmp-dest" r="8"/></g>' : '';
     const markers = (o.markers || []).filter(m => !layout || !layout.attached.has(m)).map(m => {
       const tr = layout ? layout.pin(m) : at(m.x + (m.dx || 0) * px, m.y + (m.dy || 0) * px);
       return '<g class="zmp-mk ' + esc(m.cls || '') + '" data-zmk="' + esc(m.key) + '" transform="' + tr + '">' + stampPin(m) + '</g>';
