@@ -3601,13 +3601,47 @@ PHONE_UI_JS = r"""
       }
       const idx = (first + attempts++) % ZM_MAP_ART.length;
       el.onload = () => {
+        if (!el.isConnected) return;
         mapMirror.set(key, idx);
         el.classList.add('loaded');
+        if (key === 'day' || key === 'night') syncMapDetails(el.ownerSVGElement);
       };
       el.onerror = loadNext;
       el.setAttribute(svg ? 'href' : 'src', ZM_MAP_ART[idx] + encodeURIComponent(key) + '.webp');
     }
     loadNext();
+  }
+  // 底图加载成功才叠加近景，离线时始终保留原来的矢量回退。
+  function syncMapDetails(svg) {
+    if (!svg || !svg.isConnected || UI.view !== 'map') return;
+    const mode = UI.zmpLight || 'auto';
+    const light = mode === 'auto' ? (document.documentElement.classList.contains('dk') ? 'night' : 'day') : mode;
+    const base = svg.querySelector('[data-paint="' + light + '"]');
+    const wanted = base && base.classList.contains('loaded') ? ZmMap.detailLayers(UI.zmpView) : [];
+    const current = new Map();
+    svg.querySelectorAll('[data-detail]').forEach(el => current.set(el.dataset.paint, el));
+    for (const tile of wanted) {
+      const key = tile.id + '-' + light;
+      let el = current.get(key);
+      if (!el) {
+        el = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+        el.setAttribute('class', 'zmp-art ' + light);
+        el.setAttribute('preserveAspectRatio', 'none');
+        for (const attr of ['x','y','width','height']) el.setAttribute(attr, tile[attr]);
+        el.dataset.detail = tile.id;
+        el.dataset.paint = key;
+        base.after(el);
+        loadMapImage(el);
+      }
+      el.setAttribute('opacity', tile.opacity);
+      current.delete(key);
+    }
+    current.forEach(el => el.remove());
+  }
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (UI.view === 'map' && (!UI.zmpLight || UI.zmpLight === 'auto')) syncMapDetails(document.getElementById('zmpSvg'));
+    }).observe(document.documentElement, { attributes:true, attributeFilter:['class'] });
   }
   const mapTierCls = t => { t = String(t || ''); return t.includes('纯血') ? 'pure' : t.includes('四阶') ? 'four' : t.includes('金') ? 'gold' : t.includes('银') ? 'silver' : t.includes('灰') ? 'gray' : 'none'; };
   function mapCharPos(n, c) {
@@ -3786,7 +3820,12 @@ PHONE_UI_JS = r"""
     const asp = H / W, first = !UI._zmpWpx || Math.abs((UI._zmpAsp || 0) - asp) > 0.01 || Math.abs(UI._zmpWpx - W) > 2;
     UI._zmpWpx = W; UI._zmpAsp = asp;
     if (first) { setTimeout(() => { if (UI.view === 'map') render(); }, 0); return; }
-    const apply = () => svgEl.setAttribute('viewBox', ZmMap.viewBox(UI.zmpView, asp));
+    let detailTimer;
+    const apply = () => {
+      svgEl.setAttribute('viewBox', ZmMap.viewBox(UI.zmpView, asp));
+      clearTimeout(detailTimer);
+      detailTimer = setTimeout(() => syncMapDetails(svgEl), 90);
+    };
     const renderedW = UI.zmpView.w;
     const rect = () => (wrap.getBoundingClientRect ? wrap.getBoundingClientRect() : { left: 0, top: 0, width: W, height: H });
     const zoomAt = (f, cx, cy) => {

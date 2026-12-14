@@ -5,6 +5,26 @@ const ZmMap = (() => {
   const ART = typeof ZM_MAP_ART !== 'undefined' ? ZM_MAP_ART : null;
   // 插画按原 1000 × 1000 世界坐标出血。仅修正显示位置，地点、距离、时间共用原逻辑。
   const FRAME = { x: -76, y: -268, w: 1152, h: 1536 };
+  // 高清层沿用同一底图坐标。矩形为日景原稿上的像素范围，昼夜共用。
+  const DETAILS = {
+    shrine: [0,472,588,588], bureau: [668,433,600,450], chinatown: [400,742,600,450],
+    rhodes: [578,1022,584,438], special_zone: [1056,790,576,432],
+    port: [734,1416,640,480], academy: [980,1104,624,468]
+  };
+  function detailLayers(v) {
+    if (!ART || !v || v.w >= 580) return [];
+    const k = FRAME.w / 1752, cx = v.x + v.w / 2, cy = v.y + v.w / 2;
+    const zoom = Math.min(1, (580 - v.w) / 116);
+    const layers = [];
+    for (const [id, [left, top, width, height]] of Object.entries(DETAILS)) {
+      const x = FRAME.x + left*k, y = FRAME.y + top*k, w = width*k, h = height*k;
+      // 只按视野中心选区，允许拖动穿过城区边界，不受上次点选的标签限制。
+      const dist = Math.max(Math.abs((cx-x)/w - .5), Math.abs((cy-y)/h - .5));
+      const opacity = zoom * Math.min(1, (.49-dist)/.15);
+      if (opacity > 0) layers.push({ id, x, y, width:w, height:h, opacity });
+    }
+    return layers;
+  }
   const CAPTIONS = {
     shrine: [168, 365], bureau: [556, 286], chinatown: [328, 467],
     special_zone: [823, 480], rhodes: [481, 651], academy: [785, 731], port: [603, 934]
@@ -470,5 +490,5 @@ const ZmMap = (() => {
       + baseLayer(defs, at) + areas + lms + route + (layout ? layout.links.join('') : '') + subs + markers + bubbles + avs + me + '</svg>';
   }
 
-  return { SIZE, KM_PER_UNIT, AREAS, SUBS, LANDMARKS, BRIDGES, locate, detectArea, spread, eta, fastest, routePts, areaView, clampView, viewBox, svg, landOf };
+  return { SIZE, KM_PER_UNIT, AREAS, SUBS, LANDMARKS, BRIDGES, locate, detectArea, spread, eta, fastest, routePts, areaView, clampView, viewBox, detailLayers, svg, landOf };
 })();

@@ -16,7 +16,7 @@ import phone_regex as pregex
 GITHUB_REPO = "2595378554-netizen/zongman-tokyo-phone"
 GITHUB_BRANCH = "main"
 # 地图单独走图片缓存。换图时先提交 maps/，再将版本锁定到该次提交。
-MAP_ART_REV = "30b88acfa3aaa6b77cfa9d89f01cc7765a7f0761"
+MAP_ART_REV = "febe96d61bbd9d6440ebe0ff7a2ded5b6a0dc546"
 MAP_ART_BASES = [
     f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@{MAP_ART_REV}/maps/",
     f"https://fastly.jsdelivr.net/gh/{GITHUB_REPO}@{MAP_ART_REV}/maps/",
@@ -1647,7 +1647,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.4';
+  const ZM_VER = '3.9.5';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;

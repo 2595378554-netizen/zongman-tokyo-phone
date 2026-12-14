@@ -241,6 +241,8 @@ html.dk .zmp-art.night{display:inline}
 .zmp-wrap.scenic .zmp-svg > :not(.zmp-art,.zmp-sketch,defs),.zmp-wrap.scenic :is(.zmp-legend,.zmp-compass){display:none}
 .zmp-sketch{pointer-events:none}
 .zmp-art:not(.loaded),.zmp-stamp:not(.loaded){opacity:0}
+.zmp-art[data-detail]{transition:opacity .18s ease-out}
+html.no-anim .zmp-art[data-detail]{transition:none}
 .zmp-svg:has(.zmp-art.day.loaded):has(.zmp-art.night.loaded) .zmp-sketch{display:none}
 .zmp-stamp{width:42px;height:42px;object-fit:contain;vertical-align:middle}
 .zmp-region{fill:transparent;cursor:pointer}
