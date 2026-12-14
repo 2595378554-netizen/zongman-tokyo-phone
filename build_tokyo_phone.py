@@ -611,11 +611,25 @@ const ZM_ENGINE = (function () {
     !x.done && x.who === who && x.day === day && x.slot === slot && x.place === place && x.what === what;
 
   const CHAR_MAP = {};
+  const CHAR_NORM = {};
+  const ALIAS_NORM = {};
+  const normNameKey = s => T(s)
+    .replace(/^[+＋@＠「『《【\[（("'"*·•\s]+|[」』》】\]）)"'"*\s]+$/g, '')
+    .replace(/[\s·・•‧.．_-]+/g, '')
+    .toUpperCase();
+  const CHAR_SUFFIX_RE = /(?:小姐|女士|姑娘|学姐|学妹|前辈|同学|老师|大人|殿下|部长|会长|课长|队长|医生|博士|阁下|主母|大祭司|祭司|圣女|师尊|姐姐|妹妹|酱|桑)$/;
+  const MALE_OR_NOISE_RE = /(?:先生|少爷|公子|大叔|大哥|兄弟|哥哥|弟弟|老板|经理|主任|局长|警官|警部|男子|男性|男人|男主|路人|陌生人|保镖|司机|侍者|管家)$|^(?:男|大叔|帅哥|男人|男子)/;
+
   CHARS_DEF.forEach(x => {
     CHAR_MAP[x[0]] = {
       name: x[0], loc: x[1], tier: x[2], series: x[3], role: x[4],
       fav0: x[5], known0: !!x[6], color: x[7], voice: x[8], reqLv: x[9], rate: x[10]
     };
+    CHAR_NORM[normNameKey(x[0])] = x[0];
+  });
+  Object.keys(NAME_ALIAS).forEach(k => {
+    const tgt = NAME_ALIAS[k];
+    if (CHAR_MAP[tgt]) ALIAS_NORM[normNameKey(k)] = tgt;
   });
 
   function levelOf(xp) {
@@ -625,18 +639,36 @@ const ZM_ENGINE = (function () {
   }
 
   function canonName(st, raw) {
-    let n = baseName(raw).replace(/^[+＋@＠]/, '');
-    if (!n || /^(无|暂无|没有|大家|众人|路人|陌生人)$/.test(n)) return '';
-    // 旧楼层可以重放自定义角色状态，但不能重新建档已移除的角色。
+    let n = baseName(raw).replace(/^[+＋@＠「『《【\[*·•\s]+|[」』》】\]*\s]+$/g, '').trim();
+    if (!n || /^(无|暂无|没有|大家|众人|路人|陌生人|全员|所有人|全体)$/.test(n)) return '';
+    // 严格白名单：仅放行内置 136 位固定角色，拦截已移除角色、错字分身、男性角色与口胡路人。
     if (/^(?:[禅禪]院)?真希$/.test(n)) return '';
-    if (NAME_ALIAS[n]) return NAME_ALIAS[n];
     if (CHAR_MAP[n]) return n;
-    const C = (st && st.角色) || {};
-    if (C[n]) return n;
+    if (NAME_ALIAS[n] && CHAR_MAP[NAME_ALIAS[n]]) return NAME_ALIAS[n];
+    const nk = normNameKey(n);
+    if (!nk) return '';
+    if (CHAR_NORM[nk]) return CHAR_NORM[nk];
+    if (ALIAS_NORM[nk]) return ALIAS_NORM[nk];
+
+    const stripped = n.replace(CHAR_SUFFIX_RE, '').trim();
+    if (stripped && stripped !== n) {
+      if (CHAR_MAP[stripped]) return stripped;
+      if (NAME_ALIAS[stripped] && CHAR_MAP[NAME_ALIAS[stripped]]) return NAME_ALIAS[stripped];
+      const sk = normNameKey(stripped);
+      if (CHAR_NORM[sk]) return CHAR_NORM[sk];
+      if (ALIAS_NORM[sk]) return ALIAS_NORM[sk];
+    }
+
+    if (MALE_OR_NOISE_RE.test(n)) return '';
+    const probe = normNameKey(stripped || n);
+    if (probe.length < 3) return '';
     const keys = Object.keys(CHAR_MAP);
-    const suf = keys.filter(k => (k.length >= 2 && n.endsWith(k)) || (n.length >= 2 && k.endsWith(n)));
-    if (suf.length === 1) return suf[0];
-    return n;
+    const byFull = keys.filter(k => {
+      const kn = normNameKey(k);
+      return kn.length >= 3 && probe.length > kn.length && probe.endsWith(kn);
+    });
+    if (byFull.length === 1) return byFull[0];
+    return '';
   }
 
   function initial(opts) {
@@ -692,16 +724,13 @@ const ZM_ENGINE = (function () {
   }
 
   function ensureChar(st, n) {
+    if (!n || !CHAR_MAP[n]) return null;
     if (!st.角色[n]) {
       const d = CHAR_MAP[n];
-      st.角色[n] = d ? {
+      st.角色[n] = {
         关系: d.role, 好感: 0, 溢出好感: 0, 阶段: '①', 突破: 0, 阶位: d.tier,
         位置: d.loc, 已认识: d.known0, 学伴: false, 签证: d.tier === '纯血天朝',
         醋意: 0, 约会次数: 0, 需求等级: d.reqLv, 时薪: d.rate
-      } : {
-        关系: '初识', 好感: 0, 溢出好感: 0, 阶段: '①', 突破: 0, 阶位: '未入会',
-        位置: st.地点 || '东京', 已认识: false, 学伴: false, 签证: false,
-        醋意: 0, 约会次数: 0, 需求等级: 1, 时薪: 200
       };
     }
     return st.角色[n];
@@ -734,6 +763,7 @@ const ZM_ENGINE = (function () {
     const n = canonName(st, rawName);
     if (!n) return false;
     const c = ensureChar(st, n);
+    if (!c) return false;
     markKnown(st, n, c, log, false);
     const b = c.突破 || 0;
     if (b >= 4) return false;
@@ -861,9 +891,10 @@ const ZM_ENGINE = (function () {
 
   function applyChar(st, rawName, val, log, favTouched) {
     const n = canonName(st, rawName);
-    if (!n || n.length > 14) return;
+    if (!n || !CHAR_MAP[n]) return;
     if (!st.角色[n] && !/好感|阶段|关系|阶位|位置|认识|学伴|伴读|签证|醋意|危险/.test(String(val))) return;
     const c = ensureChar(st, n);
+    if (!c) return;
     markKnown(st, n, c, log, false);
     const previousJealousy = c.醋意;
     String(val).split(/[｜|；;，,]/).map(T).filter(Boolean).forEach(tok => {
@@ -1034,15 +1065,26 @@ const ZM_ENGINE = (function () {
     if (key === '认识') {
       splitList(val).forEach(x => {
         const cn = canonName(st, x);
-        if (cn) markKnown(st, cn, ensureChar(st, cn), log, true);
+        const c = cn && ensureChar(st, cn);
+        if (c) markKnown(st, cn, c, log, true);
       });
       return;
     }
 
     if (key === '同行') {
       const previous = st.同行.slice();
-      if (op === '-') splitList(val).forEach(x => { const cn = canonName(st, x); st.同行 = st.同行.filter(y => y !== cn); });
-      else splitList(val).forEach(x => { const cn = canonName(st, x); if (cn) { markKnown(st, cn, ensureChar(st, cn), log, false); if (op !== '+') st.同行 = []; if (!st.同行.includes(cn)) st.同行.push(cn); } });
+      if (op === '-') {
+        splitList(val).forEach(x => { const cn = canonName(st, x); if (cn) st.同行 = st.同行.filter(y => y !== cn); });
+      } else if (/^(无|暂无|没有|空|独行)$/.test(val)) {
+        if (op !== '+') st.同行 = [];
+      } else {
+        const names = splitList(val).map(x => canonName(st, x)).filter(Boolean);
+        if (names.length && op !== '+') st.同行 = [];
+        names.forEach(cn => {
+          const c = ensureChar(st, cn);
+          if (c) { markKnown(st, cn, c, log, false); if (!st.同行.includes(cn)) st.同行.push(cn); }
+        });
+      }
       previous.filter(n => !st.同行.includes(n)).forEach(n => log.push(`结束同行 · ${n}`));
       st.同行.filter(n => !previous.includes(n)).forEach(n => log.push(`开始同行 · ${n}`));
       return;
@@ -1052,7 +1094,7 @@ const ZM_ENGINE = (function () {
       splitList(val).forEach(x => {
         const off = op === '-' || /取消|解除/.test(x);
         const cn = canonName(st, x.replace(/^(?:委任|成为|解除|取消)\s*/, '')); if (!cn) return;
-        const c = ensureChar(st, cn); markKnown(st, cn, c, log, false);
+        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false);
         if (off) {
           if (c.学伴) log.push(`📚 解除 ${cn} 的专属学伴身份`);
           c.学伴 = false; st.学伴 = st.学伴.filter(y => y !== cn);
@@ -1068,7 +1110,7 @@ const ZM_ENGINE = (function () {
       splitList(val).forEach(x => {
         const off = op === '-' || /取消|收回|撤销/.test(x);
         const cn = canonName(st, x.replace(/^(?:赐予|签发|收回|取消|撤销)\s*/, '')); if (!cn) return;
-        const c = ensureChar(st, cn); markKnown(st, cn, c, log, false);
+        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false);
         if (c.阶位 === '纯血天朝') { c.签证 = true; return; }
         const nextV = !off;
         if (c.签证 !== nextV) log.push(nextV ? `🛸 已为 ${cn} 签发浮空神州通行签证` : `🛸 已收回 ${cn} 的浮空神州签证`);
@@ -1080,7 +1122,7 @@ const ZM_ENGINE = (function () {
     if (key === '撞见') {
       splitList(val).forEach(x => {
         const cn = canonName(st, x); if (!cn) return;
-        const c = ensureChar(st, cn); markKnown(st, cn, c, log, false);
+        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false);
         c.醋意 = Math.min(5, (c.醋意 || 0) + 1);
         st.撞见记录.push({ who: cn, date: st.日期, place: st.地点 });
         log.push(`⚡ 被 ${cn} 撞见（醋意 ${c.醋意}/5）`);
@@ -1335,7 +1377,7 @@ const ZM_ENGINE = (function () {
     const rate = rateM ? rateM[1].toUpperCase() : 'A';
     const whoList = whoM ? splitList(whoM[1]).map(x => canonName(st, x)).filter(Boolean) : [];
     const whoLabel = whoList.join('、') || '本次密约';
-    whoList.forEach(n => { const c = ensureChar(st, n); markKnown(st, n, c, log, false); c.约会次数 = (c.约会次数 || 0) + 1; });
+    whoList.forEach(n => { const c = ensureChar(st, n); if (!c) return; markKnown(st, n, c, log, false); c.约会次数 = (c.约会次数 || 0) + 1; });
 
     // 防吞兜底：若 AI 仅在 <约会结算> 写了「好感：原值→新值」却漏在 <状态更新> 写，自动补录
     if (favM && whoList.length) {
@@ -1347,8 +1389,9 @@ const ZM_ENGINE = (function () {
       else if (sgnM) fallbackDelta = normSign(sgnM[1]) === '-' ? -(+sgnM[2]) : (+sgnM[2]);
       if (fallbackDelta !== 0) {
         whoList.forEach(n => {
-          if (!favTouched || !favTouched.has(n)) {
-            applyFavDelta(st, n, ensureChar(st, n), fallbackDelta, false, log, '约会结算补录');
+          const c = ensureChar(st, n);
+          if (c && (!favTouched || !favTouched.has(n))) {
+            applyFavDelta(st, n, c, fallbackDelta, false, log, '约会结算补录');
             if (favTouched) favTouched.add(n);
           }
         });
@@ -1359,7 +1402,8 @@ const ZM_ENGINE = (function () {
     const favBonus = SETTLE_FAV[rate] || 0;
     if (favBonus > 0 && whoList.length) {
       whoList.forEach(n => {
-        applyFavDelta(st, n, ensureChar(st, n), favBonus, true, log, `约会保底[${rate}]`);
+        const c = ensureChar(st, n);
+        if (c) applyFavDelta(st, n, c, favBonus, true, log, `约会保底[${rate}]`);
       });
     }
 
@@ -1544,7 +1588,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.2';
+  const ZM_VER = '3.9.3';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -1575,10 +1619,10 @@ HOST_JS = r"""
 <状态更新>
 时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点
 钱包：-金额（消费缘由） 或 +金额（来源）
-认识+：新结识的角色名
-同行+：开始伴行的角色名（或 同行-：离开的角色名）
+认识+：新结识的收录女角色标准全名（仅登记终端内置的136位可攻略女性，勿写男性角色、路人NPC或自造称呼）
+同行+：开始伴行的角色名（或 同行-：离开的角色名；仅限已收录女角色）
 学伴+：成为专属学伴的角色名（或 学伴-：解除学伴的角色名；已在状态栏【专属学伴】名单中后勿重复写）
-角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→新地点
+角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→新地点（角色名务必用已收录女角色标准全名，严禁登记男性或路人）
 突破：完成25/50/75/100里程碑突破的角色名（仅限专属突破剧情结束时写）
 撞见：撞见此次约会的熟人角色名（触发吃醋修罗场用，绝非NTR）
 物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；真正消耗/送出/丢失再写 物品-：名称）
@@ -4744,7 +4788,7 @@ def main():
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
                 "position": 4, "role": 0, "depth": 1, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的角色名\n同行+：角色名（或 同行-：角色名）\n学伴+：角色名（或 学伴-：角色名；委任或解除专属学伴时写，已在状态栏【专属学伴】名单中后勿重复写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复写钱包+营业额）\n不动产+：RP剧情中购置/获赠的房产、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的136位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；委任或解除专属学伴时写，已在状态栏【专属学伴】名单中后勿重复写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名，严禁登记男性或路人）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复写钱包+营业额）\n不动产+：RP剧情中购置/获赠的房产、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }
