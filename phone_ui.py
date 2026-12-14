@@ -89,7 +89,7 @@ PHONE_UI_JS = r"""
     ffOpen: false, homeFolds: { recent: false, news: false, rec: true, bounty: false },
     dateFilt: 'ok', dateQ: '', multi: false, sel: [],
     blind: false, random: false, rec: null,
-    bHours: 2, bPlace: '', bCall: '', bCar: '', bMirSpot: '',
+    bHours: 2, bPlace: '', bCall: '', bCar: '', bMirSpot: '', bForms: {},
     oMode: 'set', oSel: '默认约会装', oCustom: '', mixTab: '上衣', mixSel: {},
     aSel: [], aCustom: '', mOpen: { 'o:Lv1 · 好看日常': true, 'a:Lv1 · 亲密接触': true, 'a:Lv1 · 擦边动手': true },
     pmOn: false, pmVenue: '', pmCustom: '', pmTier: 4000, pmAdds: [], pmAddC: '', cpSel: '',
@@ -155,6 +155,44 @@ PHONE_UI_JS = r"""
     return (E.COUPONS_DEF || []).find(c => c.k.some(k => String(name).includes(k))) || { k: [], i: '🎟', g: 'any', d: '使用后按券面效果执行' };
   }
   function colOf(n) { return (E.CHAR_MAP[n] && E.CHAR_MAP[n].color) || '#d4547f'; }
+  function charFormObj(n, overrideId) {
+    if (!E || typeof E.currentCharForm !== 'function') return null;
+    const st = typeof window.zmState === 'function' ? window.zmState() : null;
+    return E.currentCharForm(st, n, overrideId);
+  }
+  function charImgKey(n, preferPortrait, formId) {
+    const f = charFormObj(n, formId);
+    if (!f || !f.imgKey || !E) return n;
+    const map = preferPortrait ? E.PORTRAIT_MAP : E.AVATAR_MAP;
+    if (map && map[f.imgKey]) return f.imgKey;
+    return n;
+  }
+  function charFormHasArt(f, portrait) {
+    if (!f || !f.imgKey || !E) return false;
+    const map = portrait ? E.PORTRAIT_MAP : E.AVATAR_MAP;
+    return !!(map && map[f.imgKey]);
+  }
+  function setCharForm(n, formId) {
+    if (!E || typeof E.resolveCharForm !== 'function') return;
+    const f = E.resolveCharForm(n, formId);
+    if (!f) return;
+    window.zmLedger([`${n}：形态→${f.name}`]);
+    toast(`✨ ${n} 已切换为「${f.name}（${f.height}）」`);
+    render();
+  }
+  function formSwitchHtml(n, activeId, mode) {
+    if (!E || typeof E.getCharForms !== 'function') return '';
+    const cfg = E.getCharForms(n);
+    if (!cfg || !Array.isArray(cfg.forms) || cfg.forms.length < 2) return '';
+    const cur = charFormObj(n, activeId) || cfg.forms[0];
+    const attr = mode === 'book' ? 'data-bform' : 'data-cform';
+    const missingOwn = !charFormHasArt(cur, true);
+    return `<div class="form-sw">
+      <div class="form-sw-hd"><span>✨ 双形态切换${mode === 'book' ? ' · ' + esc(n) : ''}</span><small>${esc(cur.badge || cur.name)} · ${esc(cur.height || '')}</small></div>
+      <div class="form-sw-row">${cfg.forms.map(f => `<button type="button" class="form-btn ${f.id === cur.id ? 'on' : ''}" ${attr}="${esc(n)}|${esc(f.id)}"><b>${esc(f.name)}</b><small>${esc(f.short || f.height || '')}</small></button>`).join('')}</div>
+      ${missingOwn ? `<div class="form-note">🖼️ 该形态暂未放入专属立绘（<code>portraits/${esc(cur.imgKey)}.webp</code>），当前先回退显示默认立绘，放图构建后自动切换。</div>` : ''}
+    </div>`;
+  }
   function characterImageUrl(n, idx, portrait) {
     if (!E) return '';
     const files = portrait ? E.PORTRAIT_MAP : E.AVATAR_MAP;
@@ -180,14 +218,15 @@ PHONE_UI_JS = r"""
     }
     if (img.parentElement) img.parentElement.classList.add('img-fail');
   };
-  function characterImgTag(n, preferPortrait = false) {
-    const portrait = !!(preferPortrait && E && E.PORTRAIT_MAP[n]);
-    const u = characterImageUrl(n, 0, portrait);
+  function characterImgTag(n, preferPortrait = false, formId = '') {
+    const key = charImgKey(n, preferPortrait, formId);
+    const portrait = !!(preferPortrait && E && E.PORTRAIT_MAP[key]);
+    const u = characterImageUrl(key, 0, portrait);
     if (!u) return '';
-    return `<img src="${esc(u)}" loading="lazy" decoding="async" data-nm="${esc(n)}" data-portrait="${portrait ? 1 : 0}" data-try="0" onerror="window.__zmImgErr(this)" alt="${esc(n)}">`;
+    return `<img src="${esc(u)}" loading="lazy" decoding="async" data-nm="${esc(key)}" data-portrait="${portrait ? 1 : 0}" data-try="0" onerror="window.__zmImgErr(this)" alt="${esc(n)}">`;
   }
-  function avHtml(n, extra) {
-    const img = characterImgTag(n), ex = extra ? (' ' + extra) : '';
+  function avHtml(n, extra, formId) {
+    const img = characterImgTag(n, false, formId), ex = extra ? (' ' + extra) : '';
     if (img) return `<div class="av"${ex} style="background:${colOf(n)}">${img}<span class="av-fb">${esc((n || '?')[0])}</span></div>`;
     return `<div class="av"${ex} style="background:${colOf(n)}">${esc((n || '?')[0])}</div>`;
   }
@@ -1086,7 +1125,7 @@ PHONE_UI_JS = r"""
   /* ==================== 2. 💘 专属预约墙 ==================== */
   function resetBookDraft() {
     UI.blind = false; UI.random = false; UI.rec = null;
-    UI.bHours = 2; UI.bPlace = ''; UI.bCall = ''; UI.bCar = ''; UI.bMirSpot = '';
+    UI.bHours = 2; UI.bPlace = ''; UI.bCall = ''; UI.bCar = ''; UI.bMirSpot = ''; UI.bForms = {};
     UI.oMode = 'set'; UI.oSel = '默认约会装'; UI.oCustom = ''; UI.mixSel = {};
     UI.aSel = []; UI.aCustom = ''; UI.pmOn = false; UI.pmVenue = ''; UI.pmCustom = ''; UI.pmAdds = []; UI.pmAddC = ''; UI.cpSel = '';
   }
@@ -1119,9 +1158,10 @@ PHONE_UI_JS = r"""
       const ok = lvOk(st, c.需求等级 || 1), isCel = c.阶位 === '纯血天朝', isAtt = !!c.学伴, isSel = UI.multi && UI.sel.includes(n);
       const badge = !ok ? `<span class="fbadge lk">🔒 Lv${c.需求等级}</span>` : isAtt ? '<span class="fbadge hm">📚 专属学伴</span>' : isCel ? '<span class="fbadge cel">📜 私人拜帖</span>' : c.好感 >= 60 ? '<span class="fbadge hot">常约指名</span>' : '<span class="fbadge">本日可约</span>';
       const pImg = characterImgTag(n, true);
+      const cf = charFormObj(n);
       return `<div class="card fcard ${ok ? '' : 'lk'} ${isSel ? 'sel' : ''}" data-pick="${esc(n)}">
         <div class="ck">✓</div>
-        <div class="fphoto ${pImg ? '' : 'fphoto-txt'}" style="background:linear-gradient(145deg,${d.color},#1d1526)">${badge}${pImg}
+        <div class="fphoto ${pImg ? '' : 'fphoto-txt'}" style="background:linear-gradient(145deg,${d.color},#1d1526)">${badge}${cf ? `<span class="form-pill">${esc(cf.short || '双形态')}</span>` : ''}${pImg}
           <div class="finit" ${pImg ? 'style="display:none"' : ''}>${esc(n[0])}</div>
           <div class="fgrad"><div class="fname">${esc(n)}</div><div class="fsub">${esc(d.series)} · ${esc(c.位置.split('·')[0])}</div></div>
         </div>
@@ -1270,24 +1310,29 @@ PHONE_UI_JS = r"""
     } else if (one) {
       const n = names[0], c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { color: '#666', series: '', role: '', voice: '' };
       const isAtt = !!c.学伴;
+      const cf = charFormObj(n, UI.bForms && UI.bForms[n]);
       const tone = isAtt ? '📚 你的专属学伴，随时随地贴身侍候' : c.好感 >= 70 ? '防线已近瓦解，私下对你极度顺从' : c.好感 >= 35 ? '芳心已有隐秘动摇，越界时嘴硬心软' : '尚存礼教与矜持，但难抗纯血龙脉威压';
-      const bImg = characterImgTag(n, true);
+      const bImg = characterImgTag(n, true, cf ? cf.id : '');
+      const fSw = formSwitchHtml(n, cf ? cf.id : '', 'book');
       head = `<div class="bhero">
         <div class="bhero-img" style="background:linear-gradient(145deg,${d.color},#1b1424)">${bImg ? `${bImg}<span class="av-fb">${esc(n[0])}</span>` : esc(n[0])}</div>
         <div class="bhero-info">
           <div><div class="bhero-nm">${esc(n)} <span class="fbadge ${isAtt ? 'hm' : isCel ? 'cel' : 'hot'}" style="position:static">${isAtt ? '📚 学伴' : isCel ? '📜 拜帖' : '指名中'}</span></div>
-            <div class="bhero-sub">${esc(d.series)} · ${esc(c.关系)}</div>
-            <div class="tags" style="margin-top:4px"><span class="tag">${esc(c.阶位)}</span><span class="tag">防线${esc(c.阶段)}</span></div>
+            <div class="bhero-sub">${esc(d.series)} · ${esc(cf ? (cf.role || c.关系) : c.关系)}</div>
+            <div class="tags" style="margin-top:4px"><span class="tag">${esc(c.阶位)}</span><span class="tag">防线${esc(c.阶段)}</span>${cf ? `<span class="tag">${esc(cf.badge || cf.name)}</span>` : ''}</div>
           </div>
           <div><div class="bhero-rate">${isCel ? '天朝私宴拜帖 · 免时薪' : `基本料金：60分 ¥${fmtMoney(c.时薪)}`} ｜ ♥ ${c.好感}/100</div>
             <div class="jfav" style="margin-top:4px"><i style="width:${Math.min(100, c.好感)}%"></i></div>
           </div>
         </div>
       </div>
-      <div class="sysprof"><b>📡 龙脉终端侧写 · 专属档案</b>${esc(n)}：好感 ${c.好感}/100 · 防线${esc(c.阶段)}（${esc(E.STAGE_LABEL[c.阶段] || '')}）${c.醋意 ? ' · 醋意' + '★'.repeat(c.醋意) : ''}｜${tone}<br>💬 ${esc(d.voice)}</div>`;
+      ${fSw}
+      <div class="sysprof"><b>📡 龙脉终端侧写 · 专属档案</b>${esc(n)}${cf ? `【${esc(cf.name)}·${esc(cf.height)}】` : ''}：好感 ${c.好感}/100 · 防线${esc(c.阶段)}（${esc(E.STAGE_LABEL[c.阶段] || '')}）${c.醋意 ? ' · 醋意' + '★'.repeat(c.醋意) : ''}｜${tone}<br>💬 ${esc(cf && cf.voice ? cf.voice : d.voice)}</div>`;
     } else {
-      head = `<div class="avs">${names.map(n => avHtml(n)).join('')}</div>
-        <div class="sysprof"><b>👯 多人同场指名（${names.length}位）</b>${names.map(n => `${esc(n)}(${esc(st.角色[n].阶位)}·♥${st.角色[n].好感})`).join(' ｜ ')}</div>`;
+      const multiForms = names.map(n => formSwitchHtml(n, UI.bForms && UI.bForms[n], 'book')).filter(Boolean).join('');
+      head = `<div class="avs">${names.map(n => avHtml(n, '', UI.bForms && UI.bForms[n])).join('')}</div>
+        ${multiForms}
+        <div class="sysprof"><b>👯 多人同场指名（${names.length}位）</b>${names.map(n => { const cf = charFormObj(n, UI.bForms && UI.bForms[n]); return `${esc(n)}${cf ? `[${esc(cf.name)}]` : ''}(${esc(st.角色[n].阶位)}·♥${st.角色[n].好感})`; }).join(' ｜ ')}</div>`;
     }
 
     // STEP 1: 时长套餐
@@ -1454,6 +1499,14 @@ PHONE_UI_JS = r"""
       if (g('fPer') !== null) UI.fPer = g('fPer');
       if (g('fLook') !== null) UI.fLook = g('fLook');
     };
+    $v.querySelectorAll('[data-bform]').forEach(b => b.onclick = () => {
+      syncInputs();
+      const [nm, fid] = String(b.dataset.bform || '').split('|');
+      if (nm && fid) {
+        UI.bForms = Object.assign({}, UI.bForms, { [nm]: fid });
+        render();
+      }
+    });
     $v.querySelectorAll('[data-hrs]').forEach(b => b.onclick = () => { syncInputs(); UI.bHours = +b.dataset.hrs; render(); });
     bizBind('bizroom', room => { syncInputs(); UI.bPlace = room; UI.pmOn = false; UI.pmAdds = []; if (cpInfo(UI.cpSel).prem) UI.cpSel = ''; render(); });
     $v.querySelectorAll('[data-plc]').forEach(b => b.onclick = () => { syncInputs(); UI.bPlace = b.dataset.plc; render(); });
@@ -1528,9 +1581,18 @@ PHONE_UI_JS = r"""
             : '（请严格贴合她当前好感与防线阶段演绎心理拉扯与礼教反差，严禁无铺垫白给。）';
         const wxNowOrder = E.getWeather(st.calendarDate, st.天气, st.时刻);
         const wxOrderCue = E.getWeatherHintForOrder ? E.getWeatherHintForOrder(wxNowOrder, finalPlace, outfitDesc) : '';
+        const chosenForms = {};
+        if (!B && !R) {
+          tgtNames.forEach(n => {
+            const cf = charFormObj(n, UI.bForms && UI.bForms[n]);
+            if (cf) chosenForms[n] = `${cf.name}（${cf.height}）`;
+          });
+        }
+        const formEntries = Object.entries(chosenForms);
         const lines = [
           headLine,
           `对象：${tgtLine}`,
+          ...(formEntries.length ? [`指定形态：${formEntries.map(([k, v]) => `${k}→${v}`).join('、')}（请严格按该形态的体型、外观与语感演绎）`] : []),
           ...(hiddenRoll ? [hiddenRoll] : []),
           `时长：${UI.bHours}小时${UI.rec ? `（今日推荐·${REC_TIER[UI.rec.tier].nm}）` : ''}`,
           `地点：${finalPlace}${UI.pmOn || hasPremCp || isBizRoom() ? '（💎全程高级包场，绝不撞见熟人，结算保底A评且好感额外加成）' : ''}`,
@@ -1544,7 +1606,7 @@ PHONE_UI_JS = r"""
           ...(UI.rec ? [`推荐条件：${UI.rec.cond}`] : []),
           `（我在龙脉手机按下了【立即预约】，我们按约会面。）${paceNote}`
         ];
-        return { txt: lines.join('\n'), tgtNames, finalPlace, actNames, twist: rolledTwist };
+        return { txt: lines.join('\n'), tgtNames, finalPlace, actNames, twist: rolledTwist, forms: chosenForms };
       };
       previewReceipt(st, buildReceipt, { total, isCel, B, R, prem: !!(UI.pmOn || hasPremCp || isBizRoom()) });
     };
@@ -1573,9 +1635,13 @@ PHONE_UI_JS = r"""
           who: cur.tgtNames, hours: UI.bHours, place: cur.finalPlace,
           outfit: UI.oMode === 'mix' ? '6部位自由混搭' : UI.oSel,
           acts: cur.actNames, prem: meta.prem, stealth: UI.cpSel.includes('隐匿'), invite: meta.isCel,
+          ...(cur.forms && Object.keys(cur.forms).length ? { forms: cur.forms } : {}),
           ...(cur.twist ? { twist: `${cur.twist.icon} ${cur.twist.title}：${cur.twist.desc.slice(0, 72)}` } : {})
         };
         const lns = [`订单：${JSON.stringify(ord)}`, `地点：${cur.finalPlace}`];
+        if (cur.forms) {
+          Object.entries(cur.forms).forEach(([nm, fv]) => lns.push(`${nm}：形态→${fv}`));
+        }
         if (!meta.R) lns.push(`同行：${cur.tgtNames.join('、')}`);
         if (meta.total > 0 && st.钱包 !== '∞') lns.push(`钱包：-${meta.total}（${meta.isCel ? '天朝私宴筹备' : '龙脉密约下单'}）`);
         if (UI.cpSel) lns.push(`优惠券-：${UI.cpSel}`);
@@ -2178,16 +2244,18 @@ PHONE_UI_JS = r"""
       const area = charAreaInfo(n, c);
       const shortLoc = String(c.位置 || area.name).split('·')[0];
       const pic = characterImgTag(n, true) || `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:#fff;background:${d.color || '#ff8fb1'}">${esc(n[0] || '?')}</div>`;
+      const cf = charFormObj(n);
       if (!known) {
         return `<div class="hcard locked" data-girl="${esc(n)}">
           <div class="hcard-pic">${pic}<div class="hcard-scrim"></div>
-            <div class="hcard-top"><span class="hcard-pill lock">🔒 未结识</span><span class="hcard-pill">${esc(c.阶位 || '')}</span></div>
-            <div class="hcard-ov"><div class="hcard-nm">${esc(n)}</div><div class="hcard-sub">${esc(d.series || '综漫')} · ${esc(c.关系 || '')}</div></div>
+            <div class="hcard-top"><span class="hcard-pill lock">🔒 未结识</span><span class="hcard-pill">${esc(cf ? (cf.short || '双形态') : (c.阶位 || ''))}</span></div>
+            <div class="hcard-ov"><div class="hcard-nm">${esc(n)}</div><div class="hcard-sub">${esc(d.series || '综漫')} · ${esc(cf ? (cf.name || c.关系) : (c.关系 || ''))}</div></div>
           </div>
           <div class="hcard-ft"><div class="hcard-clue"><span>${area.icon} ${esc(shortLoc)}</span><b>偶遇线索 ›</b></div></div>
         </div>`;
       }
       const flags = [];
+      if (cf) flags.push(`<span>✦${esc(cf.short || '双形态')}</span>`);
       if (c.学伴) flags.push('<span>📚学伴</span>');
       if (c.签证 && c.阶位 !== '纯血天朝') flags.push('<span>🛸签证</span>');
       if (c.醋意) flags.push(`<span class="jea">⚡${'★'.repeat(c.醋意)}</span>`);
@@ -2243,15 +2311,24 @@ PHONE_UI_JS = r"""
       const p = hasMap() ? mapCharPos(n, c) : null;
       UI.zmpSel = p ? p.area : ''; UI.zmpFocus = n; UI.zmpView = p ? ZmMap.areaView(p.area) : null; UI.view = 'map'; render();
     });
-    const portThumb = `<div class="gh-port">${characterImgTag(n, true) || `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#fff;background:${d.color || '#ff8fb1'}">${esc(n[0] || '?')}</div>`}</div>`;
+    const cf = charFormObj(n);
+    const fSw = formSwitchHtml(n, cf ? cf.id : '', 'girl');
+    const bindGirlForms = () => {
+      $v.querySelectorAll('[data-cform]').forEach(b => b.onclick = () => {
+        const [nm, fid] = String(b.dataset.cform || '').split('|');
+        if (nm && fid) setCharForm(nm, fid);
+      });
+    };
+    const portThumb = `<div class="gh-port">${characterImgTag(n, true, cf ? cf.id : '') || `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#fff;background:${d.color || '#ff8fb1'}">${esc(n[0] || '?')}</div>`}</div>`;
 
     if (!known) {
       const body = `<div class="gh locked">${portThumb}
           <div class="tx"><div class="nm">${esc(n)} <span class="tag">${esc(d.series)}</span></div>
-            <div class="meta"><span class="tag">🔒 尚未结识</span><span>${esc(c.阶位)}</span><span>${esc(c.关系)}</span></div>
+            <div class="meta"><span class="tag">🔒 尚未结识</span><span>${esc(c.阶位)}</span><span>${esc(cf ? (cf.role || c.关系) : c.关系)}</span></div>
             <div class="note" style="margin:6px 0 0">${area.icon} 常驻：<b>${esc(c.位置 || area.name)}</b></div>
           </div>
         </div>
+        ${fSw}
         <div class="gact">
           <button class="btn main" id="gaMeet">🗺️ 前往「${esc(area.name)}」偶遇她</button>
         </div>
@@ -2260,11 +2337,12 @@ PHONE_UI_JS = r"""
         </div>
         <div class="gsec"><h4>📖 人物传闻与线索</h4>
           <div class="ln"><b>常驻地点：</b>${esc(c.位置 || area.name)} <button class="linkbtn" id="gaMap">🗺️ 在地图上看</button></div>
-          <div class="ln"><b>身份阶位：</b>${esc(c.关系)} · ${esc(c.阶位)}</div>
-          <div class="ln"><b>外界印象：</b>${esc(d.voice)}</div>
+          <div class="ln"><b>身份阶位：</b>${esc(cf ? (cf.role || c.关系) : c.关系)} · ${esc(c.阶位)}</div>
+          <div class="ln"><b>外界印象：</b>${esc(cf && cf.voice ? cf.voice : d.voice)}</div>
         </div>`;
       page(esc(n), `🔒 未结识 · ${esc(c.位置 || area.name)}`, body, { back: girlBack });
       bindGirlMap();
+      bindGirlForms();
       document.getElementById('gaMeet').onclick = () => {
         askSheet(meetPrompt(n), `🗺️ 前往偶遇 ${n}`);
       };
@@ -2335,11 +2413,12 @@ PHONE_UI_JS = r"""
 
     const body = `<div class="gh">${portThumb}
         <div class="tx"><div class="nm">${esc(n)} <span class="tag">${esc(d.series)}</span></div>
-          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}·${esc(E.STAGE_LABEL[c.阶段] || '')}</span>${c.学伴 ? '<span class="tag">📚 专属学伴</span>' : ''}${c.签证 && !isCel ? '<span class="tag">🛸 神州签证</span>' : ''}${c.醋意 ? `<span class="dg">醋意${'★'.repeat(c.醋意)}</span>` : ''}</div>
+          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}·${esc(E.STAGE_LABEL[c.阶段] || '')}</span>${cf ? `<span class="tag">${esc(cf.badge || cf.name)}</span>` : ''}${c.学伴 ? '<span class="tag">📚 专属学伴</span>' : ''}${c.签证 && !isCel ? '<span class="tag">🛸 神州签证</span>' : ''}${c.醋意 ? `<span class="dg">醋意${'★'.repeat(c.醋意)}</span>` : ''}</div>
           <div class="gauge"><i style="width:${Math.min(100, c.好感)}%"></i></div>
         </div>
         <div class="fv">${c.好感}<small>好感</small></div>
       </div>
+      ${fSw}
       <div class="gact">
         <button class="btn main" id="gaBook" ${okLv ? '' : 'disabled'}>${okLv ? (isCel ? '📜 呈递拜帖' : '💗 指名约会') : `🔒 需Lv${c.需求等级}`}</button>
         <button class="btn sub" id="gaSms">💬 私聊</button>
@@ -2349,13 +2428,14 @@ PHONE_UI_JS = r"""
       ${gateCard}
       ${mileBar}
       <div class="gsec"><h4>📖 人物档案与人设</h4>
-        <div class="ln"><b>身份关系：</b>${esc(c.关系)} · <b>常驻地点：</b>${esc(c.位置)} <button class="linkbtn" id="gaMap">🗺️ 在地图上看</button></div>
-        <div class="ln"><b>性格口癖：</b>${esc(d.voice)}</div>
+        <div class="ln"><b>身份关系：</b>${esc(cf ? (cf.role || c.关系) : c.关系)} · <b>常驻地点：</b>${esc(c.位置)} <button class="linkbtn" id="gaMap">🗺️ 在地图上看</button></div>
+        <div class="ln"><b>性格口癖：</b>${esc(cf && cf.voice ? cf.voice : d.voice)}</div>
         ${privSection}
       </div>`;
 
     page(esc(n), `${esc(c.阶位)} · ${esc(c.位置)}`, body, { back: girlBack });
     bindGirlMap();
+    bindGirlForms();
 
     document.getElementById('gaBook').onclick = () => { resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render(); };
     document.getElementById('gaSms').onclick = () => { UI.chatWith = n; window.zmSmsRead(n); UI.view = 'chat'; render(); };

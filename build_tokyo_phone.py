@@ -33,6 +33,7 @@ ENGINE_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机引擎 v3（5级权限/6部位混搭/55+侍奉/盲盒/资产/拍卖/娱乐城） ===== */
 const ZM_ENGINE = (function () {
   const CHARS_DEF = __CHARS_JSON__;
+  const CHAR_FORMS = __CHAR_FORMS_JSON__;
   const CHAR_BIRTHDAYS = __BIRTHDAYS_JSON__;
   const NAME_ALIAS = __ALIAS_JSON__;
   const MAP_DEF = __MAP_JSON__;
@@ -632,6 +633,41 @@ const ZM_ENGINE = (function () {
     if (CHAR_MAP[tgt]) ALIAS_NORM[normNameKey(k)] = tgt;
   });
 
+  function getCharForms(n) {
+    return (n && CHAR_FORMS && CHAR_FORMS[n]) || null;
+  }
+
+  function resolveCharForm(n, raw) {
+    const cfg = getCharForms(n);
+    if (!cfg || !Array.isArray(cfg.forms) || !cfg.forms.length) return null;
+    const s = T(raw);
+    if (!s) return cfg.forms.find(f => f.id === cfg.default) || cfg.forms[0];
+    const low = s.toLowerCase();
+    for (const f of cfg.forms) {
+      if (f.id === s || f.id.toLowerCase() === low || f.name === s || f.short === s || f.imgKey === s) return f;
+    }
+    for (const f of cfg.forms) {
+      const kws = Array.isArray(f.match) ? f.match : [];
+      if (kws.some(k => low.includes(String(k).toLowerCase()))) return f;
+    }
+    return null;
+  }
+
+  function currentCharForm(st, n, overrideId) {
+    const cfg = getCharForms(n);
+    if (!cfg || !Array.isArray(cfg.forms) || !cfg.forms.length) return null;
+    if (overrideId) {
+      const ov = resolveCharForm(n, overrideId);
+      if (ov) return ov;
+    }
+    const c = st && st.角色 && st.角色[n];
+    if (c && c.形态) {
+      const hit = resolveCharForm(n, c.形态);
+      if (hit) return hit;
+    }
+    return cfg.forms.find(f => f.id === cfg.default) || cfg.forms[0];
+  }
+
   function levelOf(xp) {
     let lv = 1;
     for (let i = 0; i < LV_XP.length; i++) if ((+xp || 0) >= LV_XP[i]) lv = i + 1;
@@ -677,7 +713,8 @@ const ZM_ENGINE = (function () {
       角色[x[0]] = {
         关系: x[4], 好感: 0, 溢出好感: 0, 阶段: '①', 突破: 0, 阶位: x[2], 位置: x[1],
         已认识: !!x[6], 学伴: false, 签证: x[2] === '纯血天朝',
-        醋意: 0, 约会次数: 0, 需求等级: x[9], 时薪: x[10]
+        醋意: 0, 约会次数: 0, 需求等级: x[9], 时薪: x[10],
+        ...(CHAR_FORMS[x[0]] ? { 形态: CHAR_FORMS[x[0]].default } : {})
       };
     });
     const cap = (opts && typeof opts.favCap === 'number') ? opts.favCap : DEFAULT_FAV_CAP;
@@ -954,6 +991,13 @@ const ZM_ENGINE = (function () {
       } else if ((m = tok.match(/^(?:位置|地点)\s*(?:->|→|[=：:\-－—])?\s*(.+)$/))) {
         const v = T(m[1].split(/→|->/).pop());
         if (v) c.位置 = v;
+      } else if ((m = tok.match(/^(?:当前)?(?:形态|体型|切换(?:为|成)?)\s*(?:->|→|[=：:\-－—])?\s*(.+)$/))) {
+        const v = T(m[1].split(/→|->/).pop());
+        const hit = resolveCharForm(n, v);
+        if (hit && c.形态 !== hit.id) {
+          c.形态 = hit.id;
+          log.push(`✨ ${n} 切换形态→「${hit.name}（${hit.height}）」`);
+        }
       } else if (/^(?:(?:浮空神州|神州)?签证)/.test(tok)) {
         if (c.阶位 !== '纯血天朝') {
           const nextV = !/取消|无|收回/.test(tok);
@@ -1504,6 +1548,8 @@ const ZM_ENGINE = (function () {
       const dayUsed = (st.每日好感 && st.每日好感[n]) || 0;
       const favTag = pg ? `好感${c.好感}[💌待触发${pg.at}突破]` : (st.好感上限 > 0 && dayUsed >= st.好感上限 ? `好感${c.好感}[今日已达上限+${st.好感上限}]` : `好感${c.好感}`);
       const tags = [c.阶位, `防线${c.阶段}(${STAGE_LABEL[c.阶段] || ''})`, favTag];
+      const cf = currentCharForm(st, n);
+      if (cf) tags.push(`当前形态:${cf.name}(${cf.height})`);
       if (c.醋意) tags.push(`醋意★${c.醋意}`);
       if (c.学伴) tags.push('专属学伴');
       if (c.签证 && c.阶位 !== '纯血天朝') tags.push('神州签证');
@@ -1531,7 +1577,10 @@ const ZM_ENGINE = (function () {
     if (st.订单) {
       const o = st.订单;
       const whoStr = Array.isArray(o.who) ? o.who.join('、') : (o.who || '未知');
-      lines.push(`· 🔥【进行中的密约订单】：对象「${whoStr}」｜时长 ${o.hours || 2}小时｜场地「${o.place || '自定'}」${o.prem ? '（💎高级包场免撞人）' : ''}${o.stealth ? '（隐匿令免撞人）' : ''}｜穿搭「${o.outfit || '默认'}」｜侍奉与玩法：${(o.acts && o.acts.length) ? o.acts.join('、') : '自然相处'}`);
+      const formStr = o.forms && typeof o.forms === 'object'
+        ? Object.entries(o.forms).map(([k, v]) => `${k}:${v}`).join('、')
+        : '';
+      lines.push(`· 🔥【进行中的密约订单】：对象「${whoStr}」${formStr ? `｜指定形态「${formStr}」` : ''}｜时长 ${o.hours || 2}小时｜场地「${o.place || '自定'}」${o.prem ? '（💎高级包场免撞人）' : ''}${o.stealth ? '（隐匿令免撞人）' : ''}｜穿搭「${o.outfit || '默认'}」｜侍奉与玩法：${(o.acts && o.acts.length) ? o.acts.join('、') : '自然相处'}`);
       if (o.twist) lines.push(`  ※ 本场暗骰插曲：${o.twist}（请在约会推进中自然引爆并演绎）`);
       lines.push(`  ※ 约会提示：请严格按玩家下单的服装（含6部位混搭与真空/不穿要求）及侍奉玩法推进剧情；途中可偶发1条<隐藏任务>；结束时在正文末尾<状态更新>前输出 <约会结算>（系统将按 S/A/B/C 自动发放赏金、经验与特权券），并在<状态更新>里写“订单：无”。`);
       if (!o.prem && !o.stealth) lines.push(`  ※ 撞见与醋意：非包场约会可能被附近熟人撞见引发吃醋修罗场（绝不NTR玩家）；若被撞见请在<状态更新>里写“撞见：角色名”。`);
@@ -1559,7 +1608,7 @@ const ZM_ENGINE = (function () {
   }
 
   return {
-    CHARS_DEF, CHAR_MAP, CHARS: CHAR_MAP, NAME_ALIAS, MAP_DEF, SHOP_DEF, GROUPS_DEF,
+    CHARS_DEF, CHAR_MAP, CHARS: CHAR_MAP, CHAR_FORMS, getCharForms, resolveCharForm, currentCharForm, NAME_ALIAS, MAP_DEF, SHOP_DEF, GROUPS_DEF,
     CALL_NAMES, MENU_ACTS_GROUPS, MENU_OUTFITS_GROUPS, MIX_PARTS, MIX_IC, MIX_DEF_TEXT,
     COMMON_PLACES, PREM_VENUES, PREM_ADDS, COUPONS_DEF, SHOP_COUPON_POOL,
     SHOP_CATALOG, SHOP_HALLS, GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
@@ -4547,13 +4596,30 @@ def scan_character_images(directory, bases, revision):
     os.makedirs(image_dir, exist_ok=True)
     valid_names = {c[0] for c in td.CHARS_RAW}
     alias_map = dict(td.NAME_ALIAS)
+    form_key_map = {}
+    for ch_name, cfg in getattr(td, "CHAR_FORMS", {}).items():
+        for f in cfg.get("forms", []):
+            ik = f.get("imgKey")
+            if not ik:
+                continue
+            if ik != ch_name:
+                form_key_map[ik] = ik
+                for al in f.get("imgAliases", []):
+                    if al and al not in valid_names:
+                        form_key_map[al] = ik
     exts = (".webp", ".jpg", ".jpeg", ".png")
     found = {}
+    form_found = {}
     for fn in sorted(os.listdir(image_dir)):
         low = fn.lower()
         if not any(low.endswith(e) for e in exts):
             continue
         stem = os.path.splitext(fn)[0].strip()
+        if stem in form_key_map:
+            fk = form_key_map[stem]
+            if fk not in form_found or low.endswith(".webp"):
+                form_found[fk] = fn
+            continue
         canon = stem if stem in valid_names else alias_map.get(stem)
         if canon and canon in valid_names:
             # Prefer .webp if multiple formats exist for the same character
@@ -4566,14 +4632,17 @@ def scan_character_images(directory, bases, revision):
         "count": len(found),
         "total_chars": len(valid_names),
         "files": found,
+        "form_files": form_found,
     }
     with open(os.path.join(image_dir, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
-    for fn in sorted(found.values()):
+    combined = dict(found)
+    combined.update(form_found)
+    for fn in sorted(combined.values()):
         revision.update(f"{directory}/{fn}\0".encode("utf-8"))
         with open(os.path.join(image_dir, fn), "rb") as f:
             revision.update(f.read())
-    return found
+    return combined
 
 
 def build_online_loader():
@@ -4687,6 +4756,7 @@ def main():
     engine_filled = (
         ENGINE_JS
         .replace("__CHARS_JSON__", js_json(CHARS_COMPACT))
+        .replace("__CHAR_FORMS_JSON__", js_json(td.CHAR_FORMS))
         .replace("__BIRTHDAYS_JSON__", js_json(td.CHAR_BIRTHDAYS))
         .replace("__ALIAS_JSON__", js_json(td.NAME_ALIAS))
         .replace("__MAP_JSON__", js_json(td.MAP_AREAS))
@@ -4788,7 +4858,7 @@ def main():
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
                 "position": 4, "role": 0, "depth": 1, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的136位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；委任或解除专属学伴时写，已在状态栏【专属学伴】名单中后勿重复写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名，严禁登记男性或路人）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复写钱包+营业额）\n不动产+：RP剧情中购置/获赠的房产、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的136位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；委任或解除专属学伴时写，已在状态栏【专属学伴】名单中后勿重复写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜形态→形态名（仅限双形态角色切换体型时）｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名，严禁登记男性或路人）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复写钱包+营业额）\n不动产+：RP剧情中购置/获赠的房产、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }
