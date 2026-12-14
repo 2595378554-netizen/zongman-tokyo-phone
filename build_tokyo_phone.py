@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -24,15 +25,6 @@ MAP_ART_BASES = [
     f"https://gcore.jsdelivr.net/gh/{GITHUB_REPO}@{MAP_ART_REV}/maps/",
     f"https://testingcf.jsdelivr.net/gh/{GITHUB_REPO}@{MAP_ART_REV}/maps/",
 ]
-ASSET_BASES = [
-    f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
-    f"https://fastly.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
-    f"https://gcore.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
-    f"https://testingcf.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
-    f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}/",
-]
-AVATAR_BASES = [base + "avatars/" for base in ASSET_BASES]
-PORTRAIT_BASES = [base + "portraits/" for base in ASSET_BASES]
 
 CHARS_COMPACT = [
     [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]]
@@ -1647,7 +1639,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.5';
+  const ZM_VER = '3.9.6';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -4608,7 +4600,45 @@ def js_json(obj):
     )
 
 
-def scan_character_images(directory, bases, revision):
+ART_EXTS = (".webp", ".jpg", ".jpeg", ".png")
+
+
+def character_art_ref():
+    """头像与立绘锁定到实际改图的提交，忽略构建生成的清单和脚本。"""
+    paths = [f":(icase){folder}/*{ext}" for folder in ("avatars", "portraits") for ext in ART_EXTS]
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=HERE, stderr=subprocess.DEVNULL, timeout=10
+        ).strip().decode("ascii", "replace")
+
+    if os.path.exists(os.path.join(HERE, ".git")):
+        try:
+            if not git("status", "--porcelain", "--untracked-files=all", "--", *paths):
+                ref = git("log", "-1", "--format=%H", "--", *paths)
+                if re.fullmatch(r"[0-9a-f]{40}", ref):
+                    return ref
+            # 本地图片尚未提交时允许同批发布，测试版仍从 dev 取图。
+            return "dev" if git("branch", "--show-current") == "dev" else GITHUB_BRANCH
+        except (OSError, subprocess.SubprocessError) as exc:
+            print("无法读取角色图片提交，使用已有清单", exc, file=sys.stderr)
+    # 源码压缩包没有 Git 历史，优先沿用上次构建记录的图片版本。
+    try:
+        with open(os.path.join(HERE, "avatars", "manifest.json"), encoding="utf-8") as f:
+            ref = json.load(f).get("branch")
+        if isinstance(ref, str) and re.fullmatch(r"[0-9a-f]{40}|dev|main", ref):
+            return ref
+    except (OSError, ValueError):
+        pass
+    return GITHUB_BRANCH
+
+
+def scan_character_images(directory, ref, revision):
+    bases = [
+        f"https://{mirror}.jsdelivr.net/gh/{GITHUB_REPO}@{ref}/{directory}/"
+        for mirror in ("cdn", "fastly", "gcore", "testingcf")
+    ]
+    bases.append(f"https://raw.githubusercontent.com/{GITHUB_REPO}/{ref}/{directory}/")
     image_dir = os.path.join(HERE, directory)
     os.makedirs(image_dir, exist_ok=True)
     valid_names = {c[0] for c in td.CHARS_RAW}
@@ -4624,12 +4654,11 @@ def scan_character_images(directory, bases, revision):
                 for al in f.get("imgAliases", []):
                     if al and al not in valid_names:
                         form_key_map[al] = ik
-    exts = (".webp", ".jpg", ".jpeg", ".png")
     found = {}
     form_found = {}
     for fn in sorted(os.listdir(image_dir)):
         low = fn.lower()
-        if not any(low.endswith(e) for e in exts):
+        if not low.endswith(ART_EXTS):
             continue
         stem = os.path.splitext(fn)[0].strip()
         if stem in form_key_map:
@@ -4644,7 +4673,7 @@ def scan_character_images(directory, bases, revision):
                 found[canon] = fn
     manifest = {
         "repo": GITHUB_REPO,
-        "branch": GITHUB_BRANCH,
+        "branch": ref,
         "bases": bases,
         "count": len(found),
         "total_chars": len(valid_names),
@@ -4659,7 +4688,7 @@ def scan_character_images(directory, bases, revision):
         revision.update(f"{directory}/{fn}\0".encode("utf-8"))
         with open(os.path.join(image_dir, fn), "rb") as f:
             revision.update(f.read())
-    return combined
+    return combined, bases
 
 
 def build_online_loader():
@@ -4768,8 +4797,9 @@ def build_online_loader():
 
 def main():
     revision = hashlib.sha256()
-    avatar_map = scan_character_images("avatars", AVATAR_BASES, revision)
-    portrait_map = scan_character_images("portraits", PORTRAIT_BASES, revision)
+    ref = character_art_ref()
+    avatar_map, avatar_bases = scan_character_images("avatars", ref, revision)
+    portrait_map, portrait_bases = scan_character_images("portraits", ref, revision)
     engine_filled = (
         ENGINE_JS
         .replace("__CHARS_JSON__", js_json(CHARS_COMPACT))
@@ -4812,9 +4842,9 @@ def main():
         .replace("__TWIST_POOL_JSON__", js_json(td.TWIST_POOL))
         .replace("__ACTION_FATE_DICE_JSON__", js_json(td.ACTION_FATE_DICE))
         .replace("__BREAKING_NEWS_POOL_JSON__", js_json(td.BREAKING_NEWS_POOL))
-        .replace("__AVATAR_BASES_JSON__", js_json(AVATAR_BASES))
+        .replace("__AVATAR_BASES_JSON__", js_json(avatar_bases))
         .replace("__AVATAR_MAP_JSON__", js_json(avatar_map))
-        .replace("__PORTRAIT_BASES_JSON__", js_json(PORTRAIT_BASES))
+        .replace("__PORTRAIT_BASES_JSON__", js_json(portrait_bases))
         .replace("__PORTRAIT_MAP_JSON__", js_json(portrait_map))
         .replace("__ART_REVISION_JSON__", js_json(revision.hexdigest()[:12]))
     )

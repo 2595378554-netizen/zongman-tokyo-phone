@@ -1,12 +1,12 @@
 {
   "repo": "2595378554-netizen/zongman-tokyo-phone",
-  "branch": "main",
+  "branch": "0795c454df197f543e8223e1a75d04c7ace62f2a",
   "bases": [
-    "https://cdn.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/portraits/",
-    "https://fastly.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/portraits/",
-    "https://gcore.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/portraits/",
-    "https://testingcf.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/portraits/",
-    "https://raw.githubusercontent.com/2595378554-netizen/zongman-tokyo-phone/main/portraits/"
+    "https://cdn.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@0795c454df197f543e8223e1a75d04c7ace62f2a/portraits/",
+    "https://fastly.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@0795c454df197f543e8223e1a75d04c7ace62f2a/portraits/",
+    "https://gcore.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@0795c454df197f543e8223e1a75d04c7ace62f2a/portraits/",
+    "https://testingcf.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@0795c454df197f543e8223e1a75d04c7ace62f2a/portraits/",
+    "https://raw.githubusercontent.com/2595378554-netizen/zongman-tokyo-phone/0795c454df197f543e8223e1a75d04c7ace62f2a/portraits/"
   ],
   "count": 154,
   "total_chars": 154,

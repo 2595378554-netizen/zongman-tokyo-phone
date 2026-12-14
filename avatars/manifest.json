@@ -1,12 +1,12 @@
 {
   "repo": "2595378554-netizen/zongman-tokyo-phone",
-  "branch": "main",
+  "branch": "0795c454df197f543e8223e1a75d04c7ace62f2a",
   "bases": [
-    "https://cdn.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
-    "https://fastly.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
-    "https://gcore.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
-    "https://testingcf.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@main/avatars/",
-    "https://raw.githubusercontent.com/2595378554-netizen/zongman-tokyo-phone/main/avatars/"
+    "https://cdn.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@0795c454df197f543e8223e1a75d04c7ace62f2a/avatars/",
+    "https://fastly.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@0795c454df197f543e8223e1a75d04c7ace62f2a/avatars/",
+    "https://gcore.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@0795c454df197f543e8223e1a75d04c7ace62f2a/avatars/",
+    "https://testingcf.jsdelivr.net/gh/2595378554-netizen/zongman-tokyo-phone@0795c454df197f543e8223e1a75d04c7ace62f2a/avatars/",
+    "https://raw.githubusercontent.com/2595378554-netizen/zongman-tokyo-phone/0795c454df197f543e8223e1a75d04c7ace62f2a/avatars/"
   ],
   "count": 154,
   "total_chars": 154,
