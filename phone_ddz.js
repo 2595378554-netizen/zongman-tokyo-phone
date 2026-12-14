@@ -816,7 +816,7 @@ function mountDdz(host,options){
         <p>叫分 ${Number(game.bid)||1} · 对家结算倍数 ${R.multipliers(game).map(n=>"×"+n).join("、")}</p>
         <p>本局 ${Number(game.delta)} 分 × ${money(stake)}${capTag} · 钱包 ${money(balance())}</p>${quotes}`;
       const outcome=game.delta>0?"win":"lose";
-      if(names.slice(1).some(n=>!fx.isNpc(n))) body+=`<button class="story" data-do="story">${fx.storyLabel(outcome)}</button>`;
+      if(names.slice(1).some(n=>!fx.isNpc(n))) body+=fx.wagerBar(pickedWager)+`<button class="story" data-do="story">${fx.storyLabel(outcome)}</button>`;
       else body+='<p class="story-hint">邀请熟悉的角色同桌即可在结算时触发牌桌彩头剧情</p>';
       actions=button("close","回看牌桌")+button("next","再来一局","primary");
     }
@@ -831,7 +831,14 @@ function mountDdz(host,options){
     autoPass=$("auto").checked;
     if(persist()) schedule();
   };
+  let pickedWager="";
   root.addEventListener("click",event=>{
+    const wb=event.target.closest("[data-wager]");
+    if(wb && wb.dataset && "wager" in wb.dataset){
+      pickedWager=wb.dataset.wager||"";
+      modal.querySelectorAll("[data-wager]").forEach(x=>x.setAttribute("aria-pressed",String((x.dataset.wager||"")===pickedWager)));
+      return;
+    }
     const target=event.target.closest("[data-do]");
     if(!target || target.disabled) return;
     const action=target.dataset.do;
@@ -864,10 +871,12 @@ function mountDdz(host,options){
           highlights:R.highlights(game,stake),
           cash:game.blackCard?game.delta*stake:game.cash,
           blackCard:!!game.blackCard,
-          folded:game.forfeited?"forfeit":""
+          folded:game.forfeited?"forfeit":"",
+          wager:pickedWager
         });
       }
       if(action==="next"){
+        pickedWager="";
         round++;game=null;selected.clear();
         const [left,right]=fx.resolvePair(options,[names[2],names[1]]);
         names=["你",right,left];

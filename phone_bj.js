@@ -537,7 +537,7 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
       body+="<p>当前钱包 "+money(balance())+"</p>";
       if(r.reshuffled) body+="<p>余牌不足 65 张，已洗入新靴。</p>";
       const outcome=r.net>0?"win":r.net<0?"lose":"push";
-      if(!fx.isNpc(r.dealerName)) body+=`<button class="story" data-action="story">${fx.storyLabel(outcome)}</button>`;
+      if(!fx.isNpc(r.dealerName)) body+=(outcome!=="push"?fx.wagerBar(pickedWager):"")+`<button class="story" data-action="story">${fx.storyLabel(outcome)}</button>`;
       else body+='<p class="story-hint">邀请熟悉的角色担任荷官即可在结算时触发牌桌彩头剧情</p>';
       actions=button("close","回看牌桌")+button("lobby","换筹码")+button("deal","再来一把",true,!R.enough(balance(),state.stake));
     }
@@ -546,7 +546,14 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
     modal.scrollTop=0;
   }
   modal.addEventListener("close",()=>{if(!paused && !modal.open) clock.resume();});
+  let pickedWager="";
   root.addEventListener("click",event=>{
+    const wb=event.target.closest("[data-wager]");
+    if(wb && wb.dataset && "wager" in wb.dataset){
+      pickedWager=wb.dataset.wager||"";
+      modal.querySelectorAll("[data-wager]").forEach(x=>x.setAttribute("aria-pressed",String((x.dataset.wager||"")===pickedWager)));
+      return;
+    }
     const target=event.target.closest("button");
     if(!target){
       if(state.handState?.phase==="dealer" && event.target.closest("#felt")) act("skip");
@@ -567,12 +574,14 @@ main.hot:after{content:"";position:absolute;inset:1px;border:2px solid #f6cd75;b
           highlights:r.highlights || [],
           cash:r.blackCard?r.net:r.cashDelta,
           blackCard:!!r.blackCard,
-          folded:r.fold || ""
+          folded:r.fold || "",
+          wager:pickedWager
         });
       }
       return;
     }
     if(action==="lobby" && state.handState?.phase==="end"){
+      pickedWager="";
       state.handState=null;
       state.dealerName=fx.resolveDealer(options,state.dealerName);
       if(journal.write(state)){render();speak("welcome");}

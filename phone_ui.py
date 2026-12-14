@@ -46,6 +46,8 @@ PHONE_UI_JS = r"""
 
   /* ===== 原生 SVG 图标套件（与原版一致） ===== */
   const SVG_IC = {
+    backup: '<svg class="lric" viewBox="0 0 24 24" aria-hidden="true"><path class="du" d="M5 4h11l3 3v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4z"/><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4zM8 4v5h7V4M8 21v-7h8v7"/></svg>',
+    charlink: '<svg class="lric" viewBox="0 0 24 24" aria-hidden="true"><circle class="du" cx="9" cy="8" r="3.5"/><path d="M14 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20"/><circle cx="9" cy="8" r="3.5"/><path d="M15 9h6M18 6l3 3-3 3"/></svg>',
     biz: '<svg class="lric" viewBox="0 0 24 24" aria-hidden="true"><path class="du" d="M4 10h16v11H4z"/><path d="M3 10l2-6h14l2 6a3 3 0 0 1-4 2 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-4-2zM5 13v8h14v-8M9 21v-6h5v6"/></svg>',
     home: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h3.5v-6.5h5V21H18a1 1 0 0 0 1-1V9.5"/></svg>',
     date: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M12 21s-7-4.5-9-9.5C1.5 7.5 4.5 4 8 4c2 0 3.4 1.1 4 2.4C12.6 5.1 14 4 16 4c3.5 0 6.5 3.5 5 7.5-2 5-9 9.5-9 9.5z"/><path d="M12 20.5s-7-4.4-8.8-9.1C1.8 7.6 4.6 4.5 8 4.5c1.9 0 3.3 1 4 2.3.7-1.3 2.1-2.3 4-2.3 3.4 0 6.2 3.1 4.8 6.9-1.8 4.7-8.8 9.1-8.8 9.1z"/></svg>',
@@ -77,6 +79,8 @@ PHONE_UI_JS = r"""
     me: ['#fff0f6', '#ec4899', 'rgba(236,72,153,.18)', '#f9a8d4'],
     smsset: ['#f3f4f6', '#4b5563', 'rgba(156,163,175,.18)', '#d1d5db'],
     theme: ['#eef2ff', '#6366f1', 'rgba(99,102,241,.18)', '#a5b4fc'],
+    charlink: ['#fdf2f8', '#db2777', 'rgba(219,39,119,.18)', '#f9a8d4'],
+    backup: ['#eff6ff', '#2563eb', 'rgba(37,99,235,.18)', '#93c5fd'],
     update: ['#ecfdf5', '#059669', 'rgba(16,185,129,.18)', '#6ee7b7'],
     twist: ['#fef2f2', '#dc2626', 'rgba(220,38,38,.18)', '#fca5a5'],
     cheat: ['#fff7ed', '#ea580c', 'rgba(234,88,12,.18)', '#fdba74']
@@ -1330,8 +1334,10 @@ PHONE_UI_JS = r"""
       <div class="sysprof"><b>📡 龙脉终端侧写 · 专属档案</b>${esc(n)}${cf ? `【${esc(cf.name)}·${esc(cf.height)}】` : ''}：好感 ${c.好感}/100 · 防线${esc(c.阶段)}（${esc(E.STAGE_LABEL[c.阶段] || '')}）${c.醋意 ? ' · 醋意' + '★'.repeat(c.醋意) : ''}｜${tone}<br>💬 ${esc(cf && cf.voice ? cf.voice : d.voice)}</div>`;
     } else {
       const multiForms = names.map(n => formSwitchHtml(n, UI.bForms && UI.bForms[n], 'book')).filter(Boolean).join('');
+      const bonds = E.matchBonds ? E.matchBonds(names) : [];
+      const bondHtml = bonds.map(b => `<div class="bond-card"><div class="bond-hd"><strong>✨ 羁绊共鸣 · ${esc(b.name)}</strong><span class="bond-tag">${esc(b.tag)}</span></div><div class="bond-cue">${esc(b.cue)}</div></div>`).join('');
       head = `<div class="avs">${names.map(n => avHtml(n, '', UI.bForms && UI.bForms[n])).join('')}</div>
-        ${multiForms}
+        ${multiForms}${bondHtml}
         <div class="sysprof"><b>👯 多人同场指名（${names.length}位）</b>${names.map(n => { const cf = charFormObj(n, UI.bForms && UI.bForms[n]); return `${esc(n)}${cf ? `[${esc(cf.name)}]` : ''}(${esc(st.角色[n].阶位)}·♥${st.角色[n].好感})`; }).join(' ｜ ')}</div>`;
     }
 
@@ -1589,10 +1595,12 @@ PHONE_UI_JS = r"""
           });
         }
         const formEntries = Object.entries(chosenForms);
+        const matchedBonds = (!B && !R && E.matchBonds) ? E.matchBonds(tgtNames) : [];
         const lines = [
           headLine,
           `对象：${tgtLine}`,
           ...(formEntries.length ? [`指定形态：${formEntries.map(([k, v]) => `${k}→${v}`).join('、')}（请严格按该形态的体型、外观与语感演绎）`] : []),
+          ...(matchedBonds.length ? [`羁绊共鸣：${matchedBonds.map(b => `【${b.name}】${b.cue}`).join('；')}`] : []),
           ...(hiddenRoll ? [hiddenRoll] : []),
           `时长：${UI.bHours}小时${UI.rec ? `（今日推荐·${REC_TIER[UI.rec.tier].nm}）` : ''}`,
           `地点：${finalPlace}${UI.pmOn || hasPremCp || isBizRoom() ? '（💎全程高级包场，绝不撞见熟人，结算保底A评且好感额外加成）' : ''}`,
@@ -1606,7 +1614,7 @@ PHONE_UI_JS = r"""
           ...(UI.rec ? [`推荐条件：${UI.rec.cond}`] : []),
           `（我在龙脉手机按下了【立即预约】，我们按约会面。）${paceNote}`
         ];
-        return { txt: lines.join('\n'), tgtNames, finalPlace, actNames, twist: rolledTwist, forms: chosenForms };
+        return { txt: lines.join('\n'), tgtNames, finalPlace, actNames, twist: rolledTwist, forms: chosenForms, bonds: matchedBonds };
       };
       previewReceipt(st, buildReceipt, { total, isCel, B, R, prem: !!(UI.pmOn || hasPremCp || isBizRoom()) });
     };
@@ -1636,6 +1644,7 @@ PHONE_UI_JS = r"""
           outfit: UI.oMode === 'mix' ? '6部位自由混搭' : UI.oSel,
           acts: cur.actNames, prem: meta.prem, stealth: UI.cpSel.includes('隐匿'), invite: meta.isCel,
           ...(cur.forms && Object.keys(cur.forms).length ? { forms: cur.forms } : {}),
+          ...(cur.bonds && cur.bonds.length ? { bonds: cur.bonds.map(b => `【${b.name}】${b.cue}`) } : {}),
           ...(cur.twist ? { twist: `${cur.twist.icon} ${cur.twist.title}：${cur.twist.desc.slice(0, 72)}` } : {})
         };
         const lns = [`订单：${JSON.stringify(ord)}`, `地点：${cur.finalPlace}`];
@@ -3405,9 +3414,10 @@ PHONE_UI_JS = r"""
   function moreView(st) {
     const shops = window.zmBiz().shops;
     const tm = window.__zmThemeMode ? window.__zmThemeMode() : 'auto';
+    const clOn = (window.zmSmsCfg ? window.zmSmsCfg().charLink : true) !== false;
     const up = window.zmUpdateInfo ? window.zmUpdateInfo() : { ver: '3.9.1', build: '', hasPending: false, cachedVer: '' };
     const updSub = up.hasPending
-      ? `✨ 新版 v${up.cachedVer || up.ver} 已下载 · 点此刷新酒馆生效`
+      ? `✨ 新版 v${up.cachedVer || up.ver} 已下载 · 点此免刷新热应用`
       : `当前 v${up.ver}${up.build ? ' (' + up.build + ')' : ''} · 手动拉取最新版`;
     const rows = [
       ['biz', '我的商铺', shops.length ? `已拥 ${shops.length}/3 家店 · ${shops.filter(s => !s.settledDays[st.calendarDate]).length} 家今日待营业` : (window.zmBizCanFreeStarter(st) ? '🎉 星汉首店待免费挂牌开业！' : '盘下星汉街铺面 · 排班经营与客流互动')],
@@ -3416,6 +3426,8 @@ PHONE_UI_JS = r"""
       ['me', '我的龙脉资料', 'Lv1～Lv5 完整权限阶梯与战绩统计'],
       ['smsset', 'AI 接口设置', '私聊 / 群聊 / 朋友圈 / 商店与盲盒共用'],
       ['theme', '显示模式', '当前：' + ({ auto: '跟随系统', dark: '暗夜黑金', light: '樱粉浅色' }[tm] || tm)],
+      ['charlink', '正文人名直达档案', clOn ? '已开启 · 轻点AI正文已结识角色名直达档案' : '已关闭 · 不给正文角色名加交互下划线'],
+      ['backup', '存档备份与迁移', '导出/导入完整手机数据 · 跨分支与换设备防丢'],
       ['update', '检查更新', updSub],
       ['cheat', '龙傲天金手指', '无限黑卡∞ · 一键满级Lv5 · 全员/全玩法解锁']
     ];
@@ -3430,6 +3442,13 @@ PHONE_UI_JS = r"""
         const order = ['auto', 'dark', 'light'];
         const nx = order[(order.indexOf(tm) + 1) % 3];
         if (window.__zmSetTheme) window.__zmSetTheme(nx);
+        return render();
+      }
+      if (k === 'charlink') {
+        const next = !clOn;
+        if (window.zmSmsSaveCfg) window.zmSmsSaveCfg({ charLink: next });
+        if (window.zmDecorateLinks) window.zmDecorateLinks();
+        toast(next ? '✨ 已开启正文人名轻点直达档案' : '已关闭正文人名交互标注');
         return render();
       }
       if (k === 'biz') return gotoShops(true);
@@ -4871,9 +4890,14 @@ PHONE_UI_JS = r"""
         ${renderCalendarMemories(memories.filter(x => x.day === selected), false)}
         ${UI.calAdd ? renderCalendarForm(selected, homes) : ''}
         ${UI.calParty ? renderCalendarParty(st, homes) : ''}
-        ${dayParties.map((items, i) => `<section class="cal-panel"><h4>🏠 ${esc(items[0].x.what.slice(4))}</h4>
-          <p>${esc(items[0].x.place)} · ${items.map(({ x }) => esc(x.who)).join('、')}</p>
-          <button class="btn sub sm" data-cal-party="${i}">🏠 一键开启私宅多人局</button></section>`).join('')}
+        ${dayParties.map((items, i) => {
+          const pNames = items.map(({ x }) => x.who);
+          const pBonds = E.matchBonds ? E.matchBonds(pNames) : [];
+          return `<section class="cal-panel"><h4>🏠 ${esc(items[0].x.what.slice(4))}</h4>
+          <p>${esc(items[0].x.place)} · ${pNames.map(esc).join('、')}</p>
+          ${pBonds.length ? `<div>${pBonds.map(b => `<span class="bond-mini">✨ 羁绊 · ${esc(b.name)}</span>`).join('')}</div>` : ''}
+          <button class="btn sub sm" data-cal-party="${i}">🏠 一键开启私宅多人局</button></section>`;
+        }).join('')}
         ${selectedEntries.map(item => renderCalendarAppointment(item, false)).join('') || (UI.calAdd || UI.calParty ? '' : '<div class="empty">当天暂无约定</div>')}
         ${unknownBirthdays.length ? `<details class="cal-bday-unk"><summary>同日还有 ${unknownBirthdays.length} 位未结识角色过生日</summary>
           <p>${unknownBirthdays.map(esc).join('、')}</p></details>` : ''}
@@ -4961,8 +4985,11 @@ PHONE_UI_JS = r"""
     });
     $v.querySelectorAll('[data-cal-party]').forEach(b => b.onclick = () => {
       const items = dayParties[+b.dataset.calParty], first = items[0].x;
-      const people = items.map(({ x }) => x.who).join('、');
-      askSheet(`【私宅多人局】${E.calendarLabel(selected)}${first.slot}，我邀请${people}在${first.place}参加${first.what.slice(4)}。请按各自人设描写相聚与互动，所有争宠都围绕我展开，绝不NTR玩家。`, '🏠 开启私宅多人局',
+      const pNames = items.map(({ x }) => x.who);
+      const people = pNames.join('、');
+      const pBonds = E.matchBonds ? E.matchBonds(pNames) : [];
+      const bondCue = pBonds.length ? `\n羁绊共鸣：${pBonds.map(x => `【${x.name}】${x.cue}`).join('；')}` : '';
+      askSheet(`【私宅多人局】${E.calendarLabel(selected)}${first.slot}，我邀请${people}在${first.place}参加${first.what.slice(4)}。${bondCue}\n请按各自人设描写相聚与互动，所有争宠都围绕我展开，绝不NTR玩家。`, '🏠 开启私宅多人局',
         () => window.zmLedger(items.map(({ x }) => '赴约：' + E.appointmentKey(x))), true);
     });
     $v.querySelectorAll('[data-cal-birth]').forEach(b => b.onclick = () =>
@@ -5327,6 +5354,72 @@ PHONE_UI_JS = r"""
     } catch (e) { return '尚未检查'; }
   }
 
+  function backupView(st) {
+    const m = window.zmBackupMeta ? window.zmBackupMeta() : { knownCount: 0, ledgerCount: 0, dmCount: 0, grpCount: 0, momCount: 0, shopCount: 0, varKeys: 0 };
+    const expTxt = UI.bkpOut || '';
+    const body = `<div class="bkp-stats">
+      <div class="bkp-stat"><b>${m.knownCount}</b><small>已结识佳人</small></div>
+      <div class="bkp-stat"><b>${m.ledgerCount}</b><small>终端账本条</small></div>
+      <div class="bkp-stat"><b>${m.dmCount}</b><small>私聊消息数</small></div>
+      <div class="bkp-stat"><b>${m.grpCount}</b><small>群聊消息数</small></div>
+      <div class="bkp-stat"><b>${m.momCount}</b><small>朋友圈动态</small></div>
+      <div class="bkp-stat"><b>${m.shopCount}</b><small>名下商铺数</small></div>
+    </div>
+    <div class="bkp-box">
+      <h4>📤 导出完整龙脉存档（含私聊 / 群聊 / 商铺 / 资产 / 签到）</h4>
+      <div class="note" style="margin:0 0 8px">用于跨设备迁移或在酒馆创建分支（Branch）后无缝找回全部手机数据（共打包 ${m.varKeys} 项终端变量，不修改其他酒馆预设变量）。</div>
+      <div class="actions" style="margin:0 0 8px">
+        <button class="btn main" id="bkpExportBtn">📋 生成并复制存档码</button>
+        <button class="btn sub" id="bkpRecomputeBtn">🔧 重算同步状态</button>
+      </div>
+      ${expTxt ? `<textarea id="bkpOutTa" class="bkp-ta" readonly>${esc(expTxt)}</textarea>` : ''}
+    </div>
+    <div class="bkp-box">
+      <h4>📥 导入龙脉存档码</h4>
+      <textarea id="bkpInTa" class="bkp-ta" placeholder="将导出的 ZM_TOKYO_SAVE JSON 存档码完整粘贴到此处…">${esc(UI.bkpIn || '')}</textarea>
+      <div class="actions" style="margin-top:8px">
+        <button class="btn main" id="bkpImportBtn">📥 校验并导入存档</button>
+      </div>
+      <div class="note" style="margin-top:6px">⚠️ 导入会用存档码中的龙脉手机数据覆盖当前聊天的手机变量，但不会改动正文楼层与其他插件变量。</div>
+    </div>`;
+
+    page('💾 存档备份与迁移', '完整备份账本、聊天记录、商铺与资产', body, { back: goBack });
+
+    const expBtn = document.getElementById('bkpExportBtn');
+    if (expBtn) expBtn.onclick = () => {
+      if (!window.zmExportSave) return toast('当前宿主页不支持导出');
+      const code = window.zmExportSave();
+      UI.bkpOut = code;
+      render();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(() => toast('✅ 存档码已生成并复制到剪贴板')).catch(() => toast('✅ 存档码已生成，请全选复制下方文本'));
+        } else {
+          toast('✅ 存档码已生成，请全选复制下方文本');
+        }
+      } catch (e) { toast('✅ 存档码已生成，请全选复制下方文本'); }
+    };
+    const recBtn = document.getElementById('bkpRecomputeBtn');
+    if (recBtn) recBtn.onclick = () => {
+      if (window.zmRecompute) window.zmRecompute();
+      toast('🔧 已强制重算状态并同步至世界书变量');
+      render();
+    };
+    const inTa = document.getElementById('bkpInTa');
+    if (inTa) inTa.oninput = e => { UI.bkpIn = e.target.value; };
+    const impBtn = document.getElementById('bkpImportBtn');
+    if (impBtn) impBtn.onclick = () => {
+      const raw = (inTa ? inTa.value : UI.bkpIn || '').trim();
+      if (!raw) return toast('请先粘贴 ZM_TOKYO_SAVE 存档码');
+      if (!window.zmImportSave) return toast('当前宿主页不支持导入');
+      const res = window.zmImportSave(raw);
+      if (!res || !res.ok) return toast('❌ ' + ((res && res.err) || '导入失败'));
+      UI.bkpIn = '';
+      toast(`✅ 存档导入成功！已恢复 ${res.keyCount} 项终端数据（结识 ${res.knownCount} 人）`);
+      render();
+    };
+  }
+
   function updateView() {
     const info = window.zmUpdateInfo ? window.zmUpdateInfo() : {
       ver: '3.9.1', build: '', hasCache: false, cachedVer: '', cachedBuild: '', cachedSize: 0,
@@ -5341,22 +5434,26 @@ PHONE_UI_JS = r"""
       latest: '已是最新版本',
       error: '检查失败'
     };
+    const engBadge = info.cacheEngine === 'IndexedDB' ? 'IndexedDB 大容量缓存' : 'localStorage 本地缓存';
     const cacheText = !info.hasCache
       ? '暂未检测到在线缓存（点下方按钮可立即拉取）'
       : info.hasPending
-        ? `✨ 已写入 v${info.cachedVer || info.ver}${info.cachedBuild ? ' (' + info.cachedBuild + ')' : ''} · ${Math.round(info.cachedSize / 1024)} KB（等待刷新生效）`
-        : `v${info.cachedVer || info.ver}${info.cachedBuild ? ' (' + info.cachedBuild + ')' : ''} · ${Math.round(info.cachedSize / 1024)} KB（与当前一致）`;
+        ? `✨ 已写入 v${info.cachedVer || info.ver}${info.cachedBuild ? ' (' + info.cachedBuild + ')' : ''} · ${Math.round(info.cachedSize / 1024)} KB · ${engBadge}（待生效）`
+        : `v${info.cachedVer || info.ver}${info.cachedBuild ? ' (' + info.cachedBuild + ')' : ''} · ${Math.round(info.cachedSize / 1024)} KB · ${engBadge}（与当前一致）`;
 
     const reloadBanner = info.hasPending ? `
       <div class="gsec" id="updPendingBox" style="border:1px solid rgba(16,185,129,.45)">
         <h4>🎉 新版本已写入本地缓存</h4>
         <div class="note" style="margin:0 0 8px">
           ${info.forcePending
-            ? `已强制重新拉取 v${esc(info.cachedVer || info.ver)}${info.cachedBuild ? ' (' + esc(info.cachedBuild) + ')' : ''} 并覆盖本地缓存，刷新酒馆页面后立即生效。`
-            : `检测到新版本 v${esc(info.cachedVer || info.ver)}${info.cachedBuild ? ' (' + esc(info.cachedBuild) + ')' : ''}（当前运行 v${esc(info.ver)}${info.build ? ' (' + esc(info.build) + ')' : ''}），点击下方按钮刷新酒馆即可切换。`}
+            ? `已强制重新拉取 v${esc(info.cachedVer || info.ver)}${info.cachedBuild ? ' (' + esc(info.cachedBuild) + ')' : ''} 并覆盖本地缓存，点击下方按钮可免刷新热应用。`
+            : `检测到新版本 v${esc(info.cachedVer || info.ver)}${info.cachedBuild ? ' (' + esc(info.cachedBuild) + ')' : ''}（当前运行 v${esc(info.ver)}${info.build ? ' (' + esc(info.build) + ')' : ''}），推荐优先点击免刷新热应用。`}
         </div>
-        <button class="btn main" id="updReload" style="width:100%">🔄 立即刷新酒馆页面生效</button>
-        <div class="note" style="margin:6px 0 0;opacity:.85">提示：刷新将重新加载当前酒馆页面，请确认 AI 当前未在流式输出回复中。</div>
+        <div class="actions" style="margin:0">
+          <button class="btn main" id="updHotApply" style="flex:1.2">⚡ 免刷新立即热应用</button>
+          <button class="btn sub" id="updReload" style="flex:1">🔄 刷新整页</button>
+        </div>
+        <div class="note" style="margin:6px 0 0;opacity:.85">热应用会直接平滑替换手机实例，不会中断酒馆聊天或刷新页面。</div>
       </div>` : '';
 
     let resHtml = '';
@@ -5404,6 +5501,12 @@ PHONE_UI_JS = r"""
 
     page('🔄 检查更新', '手动拉取最新版 · 绕过酒馆与 CDN 缓存滞后', body, { back: goBack });
 
+    const hotBtn = document.getElementById('updHotApply');
+    if (hotBtn) hotBtn.onclick = async () => {
+      if (!window.zmHotApplyUpdate) return;
+      const r = await window.zmHotApplyUpdate();
+      if (!r || !r.ok) toast('⚠️ ' + ((r && r.err) || '热应用失败，请改点刷新整页'));
+    };
     const reloadBtn = document.getElementById('updReload');
     if (reloadBtn) reloadBtn.onclick = () => {
       toast('🔄 正在刷新酒馆页面…');
@@ -5501,6 +5604,7 @@ PHONE_UI_JS = r"""
     else if (UI.view === 'wallet') walletView(st);
     else if (UI.view === 'me') meView(st);
     else if (UI.view === 'smsset') smsSetView();
+    else if (UI.view === 'backup') backupView(st);
     else if (UI.view === 'update') updateView();
     else if (UI.view === 'cheat') cheatView(st);
     else homeView(st);
@@ -5510,7 +5614,27 @@ PHONE_UI_JS = r"""
     if (UI._wantScroll != null) { const y = UI._wantScroll; UI._wantScroll = null; try { $v.scrollTop = y; } catch (e) { } }
   }
 
+  function openGirlDirect(name) {
+    const st = window.zmState ? window.zmState() : null;
+    const canon = (st && E && E.canonName) ? (E.canonName(st, name) || name) : name;
+    if (!canon || !st || !st.角色 || !st.角色[canon]) return false;
+    UI.girl = canon;
+    UI.gOpen = '';
+    UI.gBag = -1;
+    UI.view = 'girl';
+    render();
+    return true;
+  }
+  window.__ZM_openGirl = openGirlDirect;
   window.__ZM_refresh = render;
-  render();
+  try {
+    const pending = window.parent && window.parent.__ZM_PENDING_GIRL;
+    if (pending) {
+      window.parent.__ZM_PENDING_GIRL = '';
+      if (!openGirlDirect(pending)) render();
+    } else {
+      render();
+    }
+  } catch (e) { render(); }
 })();
 """

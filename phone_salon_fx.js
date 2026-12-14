@@ -238,6 +238,31 @@ const SalonFx = (() => {
     return picked;
   }
 
+  const wagers = [
+    { id: "", label: "🎲 由她定", win: "", lose: "" },
+    { id: "truth", label: "💬 真心话", win: "让她老实回答我一个私人问题，不许敷衍回避", lose: "由她向我发问一个私人问题，我必须坦诚作答" },
+    { id: "outfit", label: "👗 挑穿搭", win: "下次约会时由我亲自替她挑选整套穿搭或私密配饰", lose: "下次见面时听她安排一次逛街或换装" },
+    { id: "tea", label: "🍵 奉茶侍奉", win: "请她以东方雅礼亲自为我斟茶捶肩、近身侍奉片刻", lose: "由我亲自为她点好爱吃的甜点并作陪半个时辰" },
+    { id: "kiss", label: "💋 贴脸一吻", win: "让她愿赌服输地红着脸在我脸颊或耳畔落下一吻（若防线不足则羞耻退让为轻牵指尖或耳语）", lose: "让她趁机凑近讨一个小小的亲密补偿（严格贴合当前好感防线）" },
+    { id: "wish", label: "✨ 欠个要求", win: "让她亲口认账欠我一个不过分的小要求，留待后续剧情兑现", lose: "由我认账欠她一个心愿或小要求，留待她挑日子兑现" }
+  ];
+  function wagerOf(id) {
+    return wagers.find(w => w.id === id) || wagers[0];
+  }
+  function wagerBar(selectedId, forTable = false) {
+    const cur = selectedId || "";
+    const btns = wagers.map(w => forTable
+      ? `<button type="button" class="wager-chip" data-action="wager" data-value="${w.id}" aria-pressed="${cur === w.id}">${w.label}</button>`
+      : `<button type="button" class="wager-chip" data-wager="${w.id}" aria-pressed="${cur === w.id}">${w.label}</button>`
+    ).join("");
+    return `<div class="wager-bar"><span class="wager-hd">🎴 挑选本局赌约彩头：</span><div class="wager-chips">${btns}</div></div>`;
+  }
+  function tableBonds(names) {
+    const engine = window.zmEngine?.();
+    if (!engine || typeof engine.matchBonds !== "function") return [];
+    const real = (names || []).filter(n => n && !isNpc(n));
+    return real.length >= 2 ? engine.matchBonds(real) : [];
+  }
   function storyLabel(outcome) {
     if (outcome === "win") return "🎲 讨要牌桌彩头（写入剧情）";
     if (outcome === "lose") return "🎲 愿赌服输·兑现彩头（写入剧情）";
@@ -246,7 +271,7 @@ const SalonFx = (() => {
   function story(options, payload) {
     const {
       game, names = [], outcome = "win", summary = "",
-      highlights = [], cash = 0, blackCard = false, folded = ""
+      highlights = [], cash = 0, blackCard = false, folded = "", wager = ""
     } = payload || {};
     const realNames = names.filter(n => n && !isNpc(n));
     if (!realNames.length) return false;
@@ -256,27 +281,32 @@ const SalonFx = (() => {
     const tableNote = hasGuest ? "（另一席由沙龙常客补位）" : "";
     const details = [summary, ...highlights].filter(Boolean).join("，");
     const detailClause = details ? "，这局" + details : "";
+    const wObj = wagerOf(wager);
+    const bonds = tableBonds(realNames);
+    const bondClause = bonds.length ? `（同桌触发羁绊【${bonds[0].name}】：${bonds[0].cue}）` : "";
     let text = "", title = "🎲 翡翠沙龙牌桌彩头";
     if (outcome === "win") {
       const payout = blackCard ? "在黑卡局拿下胜利" : "净赢了" + money(Math.abs(cash));
       title = "🎲 牌桌彩头 · 胜局兑现";
-      text = "这局" + game + "刚刚结束。我和" + people + "同桌" + tableNote + detailClause + "，" + payout + "。" +
-        "我把最后一枚筹码推到桌中央，笑着问：“这局的彩头，" + who + "打算怎么兑现？”" +
-        "请接着写" + people + "当下的神态和回应，严格贴合各自性格与当前好感防线，提出一个具体好玩的小约定或补偿，留给我决定。牌款已经结清。";
+      const wagerAsk = wObj.win
+        ? `我把最后一枚筹码推到桌中央，笑着提出本局彩头：${wObj.win}。请接着写${people}当下的神态、害羞或嘴硬反应与回应，严格贴合各自性格与当前好感防线，自然推进彩头兑现（若超出当前防线可羞耻退让折中）。${bondClause}牌款已经结清。`
+        : `我把最后一枚筹码推到桌中央，笑着问：“这局的彩头，${who}打算怎么兑现？”请接着写${people}当下的神态和回应，严格贴合各自性格与当前好感防线，提出一个具体好玩的小约定或补偿，留给我决定。${bondClause}牌款已经结清。`;
+      text = "这局" + game + "刚刚结束。我和" + people + "同桌" + tableNote + detailClause + "，" + payout + "。" + wagerAsk;
     } else if (outcome === "lose") {
       const foldTxt = folded === "surrender" ? "我见势不妙主动投降保了半注" : folded === "forfeit" ? "我中途主动认输收场" : "";
       const lossAmt = blackCard ? (foldTxt ? "（黑卡局）" : "在黑卡局惜败收场") :
         (Math.abs(cash) > 0 ? (foldTxt ? "，输掉了" : "输掉了") + money(Math.abs(cash)) : "惜败收场");
       const payout = foldTxt + lossAmt;
       title = "🎲 牌桌彩头 · 输局认罚";
-      text = "这局" + game + "刚刚结束。我和" + people + "同桌" + tableNote + detailClause + "，" + payout + "。" +
-        "对方赢下了这一局，我把筹码推过去，摊手笑道：“愿赌服输，这局的彩头，" + who + "想让我怎么兑现？”" +
-        "请接着写" + people + "赢局后当下的神态和回应，严格贴合各自性格与当前好感防线（得意调侃、温柔打趣或趁机提条件皆可），向我提出一个具体好玩的小要求或小惩罚，留给我决定。牌款已经结清。";
+      const wagerPay = wObj.lose
+        ? `对方赢下了这一局，我愿赌服输，提议以「${wObj.label}」作为本局彩头——${wObj.lose}。请接着写${people}赢局后当下的神态和回应，严格贴合各自性格与当前好感防线。${bondClause}牌款已经结清。`
+        : `对方赢下了这一局，我把筹码推过去，摊手笑道：“愿赌服输，这局的彩头，${who}想让我怎么兑现？”请接着写${people}赢局后当下的神态和回应，严格贴合各自性格与当前好感防线（得意调侃、温柔打趣或趁机提条件皆可），向我提出一个具体好玩的小要求或小惩罚，留给我决定。${bondClause}牌款已经结清。`;
+      text = "这局" + game + "刚刚结束。我和" + people + "同桌" + tableNote + detailClause + "，" + payout + "。" + wagerPay;
     } else {
       title = "🎲 牌桌互动 · 势均力敌";
       text = "这局" + game + "刚刚结束。我和" + people + "同桌" + tableNote + detailClause + "，最终打成平手、筹码原数退回。" +
         "我笑着晃了晃手里的筹码：“看来今晚咱们棋逢对手啊。”" +
-        "请接着写" + people + "当下的神态和回应，严格贴合各自性格与当前好感防线，自然延展牌桌闲聊或下一局的小赌约，留给我接话。牌款已经结清。";
+        "请接着写" + people + "当下的神态和回应，严格贴合各自性格与当前好感防线，自然延展牌桌闲聊或下一局的小赌约，留给我接话。" + bondClause + "牌款已经结清。";
     }
     options.storyTrigger(text, title);
     return true;
@@ -342,6 +372,12 @@ const SalonFx = (() => {
     .salon-picker .confirm{width:100%;margin-top:9px;font-weight:600}
     .story{width:100%;margin-top:12px;color:#ffe197;border:1px solid #dcb260;border-radius:10px;padding:10px;background:#674226;font-size:14px}
     .story-hint{margin-top:10px;font-size:12px;color:#b8c7bf;text-align:center}
+    .wager-bar{margin:10px 0 4px;padding:8px 9px;border-radius:10px;background:rgba(218,176,94,.1);border:1px solid rgba(218,176,94,.36);text-align:left}
+    .wager-hd{display:block;font-size:11.5px;font-weight:700;color:#d69e38;margin-bottom:6px}
+    .wager-chips{display:flex;flex-wrap:wrap;gap:5px}
+    .wager-chip{min-height:28px!important;padding:3px 8px!important;border-radius:999px!important;font-size:11.5px!important;background:rgba(255,255,255,.08);border:1px solid rgba(218,176,94,.38);color:inherit;cursor:pointer}
+    .wager-chip[aria-pressed=true]{background:#9e6825!important;color:#fff6dc!important;border-color:#f3cb74!important;font-weight:700}
+    .pick-bond{margin:4px 0 6px;padding:5px 8px;border-radius:8px;background:rgba(243,200,114,.15);border:1px solid rgba(243,200,114,.5);color:#ffe4a0;font-size:11.5px;line-height:1.45}
     :host-context(html.no-anim) *{animation:none!important;transition:none!important}
     @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
@@ -423,7 +459,9 @@ const SalonFx = (() => {
         dialog.querySelector("#seats").innerHTML=seats.map((name,i)=>
           `<button class="seat-choice ${name?"":"empty"}" data-seat="${i}" aria-pressed="${i===active}">${["左家","右家"][i]} · ${name?escape(name):"待选"}</button>`).join("")+
           `<button class="mini-btn" data-swap title="互换左右家">⇄</button><button class="mini-btn" data-clear title="清空两席">清空</button>`;
-        dialog.querySelector("#pickTip").textContent=`当前指派「${active===0?"左家":"右家"}」· 点已选角色可取消，点未选角色不会乱跳席位`;
+        const pairBonds=tableBonds(seats);
+        const bondTip=pairBonds.length?`<div class="pick-bond">✨ 羁绊牌局 · <strong>${escape(pairBonds[0].name)}</strong>：${escape(pairBonds[0].cue)}</div>`:"";
+        dialog.querySelector("#pickTip").innerHTML=`当前指派「${active===0?"左家":"右家"}」· 点已选角色可取消，点未选角色不会乱跳席位${bondTip}`;
         const missing=seats.filter(n=>!n).length;
         const cBtn=dialog.querySelector("#confirmBtn");
         cBtn.disabled=missing>0;
@@ -621,8 +659,10 @@ const SalonFx = (() => {
         html=spec.view(state,ui);
         if(r){
           const payout=r.blackCard?"黑卡 · 名誉彩头":state.cfg.stake===0?"纯切磋":signed(r.cashDelta);
+          const hasReal=state.names.some(n=>!isNpc(n));
+          const wBar=(hasReal && r.outcome!=="push")?wagerBar(local.wager||"",true):"";
           html+=`<section class="panel result"><strong>${{win:"本局胜利",lose:"本局落败",push:"平局"}[r.outcome]} · ${payout}</strong>
-            <p>${esc(r.summary)}${r.salonCapped?" · 达今日 VIP 兑付上限":""}</p><div class="row">${button("story","写入剧情 · 兑现赌约",false,true)}${button("lobby","下一局 / 换座")}</div></section>`;
+            <p>${esc(r.summary)}${r.salonCapped?" · 达今日 VIP 兑付上限":""}</p>${wBar}<div class="row">${button("story","写入剧情 · 兑现赌约",false,true)}${button("lobby","下一局 / 换座")}</div></section>`;
         }
       }
       // Preserve the zoomed board's viewport through preview and move updates.
@@ -671,9 +711,13 @@ const SalonFx = (() => {
     function storyResult(){
       const r=state.result;
       const cash=r.blackCard?"黑卡名誉彩头":state.cfg.stake===0?"零底注切磋":`实际入账 ${signed(r.cashDelta)}${r.salonCapped?"（VIP 兑付封顶）":""}`;
-      const promise=r.outcome==="push"?"我们约好再战一局":spec.wager||"请赢家提出一个有趣的小约定，留给我回应";
+      const wObj=wagerOf(local.wager||"");
+      const pickedPromise=r.outcome==="win"?wObj.win:r.outcome==="lose"?wObj.lose:"";
+      const promise=r.outcome==="push"?"我们约好再战一局":(pickedPromise ? `本局约定彩头（${wObj.label}）：${pickedPromise}` : (spec.wager||"请赢家提出一个有趣的小约定，留给我回应"));
       const outcome={win:"我赢下本局",lose:"我输掉本局",push:"本局平手"}[r.outcome];
-      options.storyTrigger(`刚和${state.names.join("、")}在翡翠沙龙玩完${spec.title}。${r.summary}。${outcome}，${cash}，牌款已结清。${promise}。请接着写同桌对手的反应。`,spec.title+" · 牌桌赌约");
+      const bonds=tableBonds(state.names);
+      const bondNote=bonds.length?`同桌触发羁绊【${bonds[0].name}】：${bonds[0].cue}`:"";
+      options.storyTrigger(`刚和${state.names.join("、")}在翡翠沙龙玩完${spec.title}。${r.summary}。${outcome}，${cash}，牌款已结清。${promise}。${bondNote}请接着写同桌对手的反应。`,spec.title+" · 牌桌赌约");
     }
     root.addEventListener("click",e=>{
       const b=e.target.closest("button[data-action]");
@@ -681,6 +725,7 @@ const SalonFx = (() => {
       const {action,key,index,value}=b.dataset;
       if(!action) return;
       if(action==="back"){timer.cancel();return options.back();}
+      if(action==="wager"){local.wager=value||"";paint();return;}
       if(book.refresh()) return;
       if(state.result && action==="story") return storyResult();
       if(state.result && action==="lobby"){state.game=state.result=null;local={};seats();return commit();}
@@ -712,7 +757,7 @@ const SalonFx = (() => {
     mountTable,shuffle,cardFace,button,
     npcDealer,npcGuests,isNpc,rooms,dealers,styleOf,line,say,flash,sound,reduced,clock,journal,
     money,signed,avatar,rosterOf,recommendPair,recommendDealer,resolvePair,resolveDealer,
-    roomStatus,quickDealers,storyLabel,story,css,attach,pick
+    roomStatus,quickDealers,storyLabel,story,wagers,wagerOf,wagerBar,tableBonds,css,attach,pick
   };
 })();
 if(typeof window!=="undefined") window.__ZM_SALON=SalonFx;

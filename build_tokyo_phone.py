@@ -74,6 +74,7 @@ const ZM_ENGINE = (function () {
   const TWIST_POOL = __TWIST_POOL_JSON__;
   const ACTION_FATE_DICE = __ACTION_FATE_DICE_JSON__;
   const BREAKING_NEWS_POOL = __BREAKING_NEWS_POOL_JSON__;
+  const BOND_COMBOS = __BOND_COMBOS_JSON__;
   const AVATAR_BASES = __AVATAR_BASES_JSON__;
   const AVATAR_MAP = __AVATAR_MAP_JSON__;
   const PORTRAIT_BASES = __PORTRAIT_BASES_JSON__;
@@ -1542,9 +1543,64 @@ const ZM_ENGINE = (function () {
     return st;
   }
 
+  function matchBonds(names) {
+    const arr = Array.isArray(names) ? names : [];
+    const set = new Set(arr.map(x => {
+      const s = String(x || '').trim();
+      if (!s) return '';
+      if (CHAR_MAP[s]) return s;
+      if (NAME_ALIAS[s] && CHAR_MAP[NAME_ALIAS[s]]) return NAME_ALIAS[s];
+      return s;
+    }).filter(Boolean));
+    if (set.size < 2) return [];
+    const out = [];
+    for (const b of (BOND_COMBOS || [])) {
+      const matched = (b.members || []).filter(m => set.has(m));
+      if (matched.length >= (b.min || 2)) {
+        out.push({ id: b.id, name: b.name, tag: b.tag || '原作羁绊', matched, cue: b.cue });
+      }
+    }
+    return out;
+  }
+
+  function areaBucketOf(loc) {
+    const s = String(loc || '');
+    if (!s) return '';
+    if (/天枢|学园|研讨会|三一|格黑娜|山海经|玄龙门|星炬|特教|M\.M\.R|学生会|侍奉部|剑道部|茶道部|裁缝室/.test(s)) return 'academy';
+    if (/镇抚司|六课|云岿山|金库|反击部队|404|咒术|对魔|超能力/.test(s)) return 'bureau';
+    if (/灵山|鸣神|神社|八重堂|后山|静竹|绝云间|礼拜堂|修会|圣堂/.test(s)) return 'shrine';
+    if (/星汉|涩谷|涉谷|秋叶原|歌剧|音乐厅|大剧院|Livehouse|电玩|沙龙|绯月幽阁|女仆咖啡|甜品/.test(s)) return 'chinatown';
+    if (/罗德岛|研究所|石棺|占星|观测室|工坊|禁书库|特摄/.test(s)) return 'rhodes';
+    if (/天朝特区|驻日特区|群玉阁|总督府|理事会|月海亭|令尹府|昭明|往生堂|使馆|枢密院/.test(s)) return 'special_zone';
+    if (/港区|督察馆|茶寮|镇守府|天守|船坞|码头|演武场|龙神/.test(s)) return 'port';
+    return s.split(/[·/｜|\s]/)[0];
+  }
+
   function toText(st) {
-    const known = Object.keys(st.角色).filter(n => st.角色[n].已认识);
-    const charsLine = known.slice(0, 26).map(n => {
+    const rawKnown = Object.keys(st.角色).filter(n => st.角色[n].已认识);
+    const orderSet = new Set(st.订单 ? (Array.isArray(st.订单.who) ? st.订单.who : [st.订单.who]).filter(Boolean) : []);
+    const apptSet = new Set((st.日程 || []).filter(x => !x.done && x.who).map(x => x.who));
+    const curArea = areaBucketOf(st.地点);
+    const bdayMd = (st.calendarDate || '').slice(5);
+    const known = rawKnown
+      .map((n, idx) => {
+        const c = st.角色[n];
+        let sc = -idx * 0.001;
+        if ((st.同行 || []).includes(n)) sc += 100000;
+        if (orderSet.has(n)) sc += 80000;
+        if (apptSet.has(n)) sc += 60000;
+        if (pendingGate(st, n)) sc += 50000;
+        if (bdayMd && CHAR_BIRTHDAYS[n] === bdayMd) sc += 40000;
+        if (c.学伴 || (st.学伴 || []).includes(n)) sc += 25000;
+        if (curArea && areaBucketOf(c.位置) === curArea) sc += 12000;
+        sc += (c.醋意 || 0) * 1500 + (c.好感 || 0) * 20;
+        return { n, sc };
+      })
+      .sort((a, b) => b.sc - a.sc)
+      .map(x => x.n);
+    const topKnown = known.slice(0, 26);
+    const restKnown = known.slice(26);
+    const charsLine = topKnown.map(n => {
       const c = st.角色[n];
       const pg = pendingGate(st, n);
       const dayUsed = (st.每日好感 && st.每日好感[n]) || 0;
@@ -1583,11 +1639,12 @@ const ZM_ENGINE = (function () {
         ? Object.entries(o.forms).map(([k, v]) => `${k}:${v}`).join('、')
         : '';
       lines.push(`· 🔥【进行中的密约订单】：对象「${whoStr}」${formStr ? `｜指定形态「${formStr}」` : ''}｜时长 ${o.hours || 2}小时｜场地「${o.place || '自定'}」${o.prem ? '（💎高级包场免撞人）' : ''}${o.stealth ? '（隐匿令免撞人）' : ''}｜穿搭「${o.outfit || '默认'}」｜侍奉与玩法：${(o.acts && o.acts.length) ? o.acts.join('、') : '自然相处'}`);
+      if (o.bonds && o.bonds.length) lines.push(`  ※ 羁绊共鸣：${o.bonds.join('；')}（请在正文放大她们之间的专属默契、吐槽、醋意较劲或跨界火花）`);
       if (o.twist) lines.push(`  ※ 本场暗骰插曲：${o.twist}（请在约会推进中自然引爆并演绎）`);
-      lines.push(`  ※ 约会提示：请严格按玩家下单的服装（含6部位混搭与真空/不穿要求）及侍奉玩法推进剧情；途中可偶发1条<隐藏任务>；结束时在正文末尾<状态更新>前输出 <约会结算>（系统将按 S/A/B/C 自动发放赏金、经验与特权券），并在<状态更新>里写“订单：无”。`);
+      lines.push(`  ※ 约会提示：请严格按玩家下单的服装（含6部位混搭与真空/不穿要求）及侍奉玩法推进剧情；中途可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；约会到时结束那一回合，在正文末尾、<状态更新>前输出 <约会结算>\n对象：${whoStr}\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>（系统将按 S/A/B/C 自动发放赏金、经验与特权券），并在<状态更新>里写“订单：无”与好感变化。`);
       if (!o.prem && !o.stealth) lines.push(`  ※ 撞见与醋意：非包场约会可能被附近熟人撞见引发吃醋修罗场（绝不NTR玩家）；若被撞见请在<状态更新>里写“撞见：角色名”。`);
     } else {
-      lines.push(`· 当前订单：无`);
+      lines.push(`· 当前订单：无（自由互动中，勿输出<约会结算>或<隐藏任务>）`);
     }
     if (st.当前悬赏 && !st.当前悬赏.done) {
       const q = st.当前悬赏;
@@ -1606,6 +1663,9 @@ const ZM_ENGINE = (function () {
     }).sort((a, b) => a.day.localeCompare(b.day));
     if (events.length) lines.push('· 近期城中大事件：' + events.map(x => `${x.day} ${x.title}${x.place ? ' @' + x.place : ''}`).join('；'));
     lines.push(`· 核心人物关系：${charsLine || '暂无'}`);
+    if (restKnown.length) {
+      lines.push(`· 其他已结识角色（共${restKnown.length}人）：${restKnown.map(n => `${n}(♥${st.角色[n].好感}${st.角色[n].阶段 !== '①' ? '·' + st.角色[n].阶段 : ''})`).join('、')}`);
+    }
     return lines.join('\n');
   }
 
@@ -1616,7 +1676,7 @@ const ZM_ENGINE = (function () {
     SHOP_CATALOG, SHOP_HALLS, GIFT_POOL, ODD_LOCAL, BAG_LOCAL, CARS_DEF, MIRROR_SPOTS, HOUSES_DEF,
     BIZ_TYPES, BIZ_SLOTS, BIZ_LEVELS, BIZ_MENUS, BIZ_STAR_TAGS, BIZ_EVENTS_POOL, BIZ_MAX_SHOPS, detHash,
     ACHIEVEMENTS_DEF, RANDOM_POOL, BOUNTY_POOL,
-    WEATHER_POOL, WEATHER_TIER_LABEL, TWIST_POOL, TWIST_CAT_META, ACTION_FATE_DICE, BREAKING_NEWS_POOL,
+    WEATHER_POOL, WEATHER_TIER_LABEL, TWIST_POOL, TWIST_CAT_META, ACTION_FATE_DICE, BREAKING_NEWS_POOL, BOND_COMBOS, matchBonds,
     AVATAR_BASES, AVATAR_MAP,
     PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
     START_WALLET, LV_XP, LV_NAME, LV_DESC, XP_RATE, SETTLE_FAV,
@@ -1663,43 +1723,29 @@ HOST_JS = r"""
 
   const PROMPT_RULES = `【龙脉密约终端与状态更新规范】
 1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：
-   - 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律写“好感+数值”或“好感-数值”，不要直接写死大跳跃。
-   - 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，必须把嘴上的迎合与心里的矜持、害羞、挣扎分开写，严禁一次气氛好就瞬间沦陷。
-   - 手机内置每日好感上涨限制器与 25 / 50 / 75 / 100 里程碑卡点：角色到瓶颈时由玩家触发专属突破剧情，剧情演完请在回复末尾输出 <里程碑完成 对象="角色名" 节点="25"/>（或在 <状态更新> 中写“突破：角色名”）。
-2. 每条剧情回复的最末尾，必须附带一个 <状态更新>...</状态更新> 块（只写本回合实际发生的变化，时间务必写清）：
+   - 全员好感 0 起步：普通日常 +1～+4（寒暄 0～+1），开心约会/互动 +4～+8，深层交心/大事件 +6～+10，冒犯 -1～-5；一律用“好感+数值”或“好感-数值”写法。
+   - 被点约会 ≠ 动心：前期约会只是契约或位格威压下的配合，须区分嘴上配合与心底矜持挣扎；严禁无铺垫白给，完事或事件告一段落后角色按各自日常体面退场，不死缠烂打。
+   - 终端内置每日好感限制器与 25/50/75/100 里程碑卡点：专属突破剧情演完后在末尾输出 <里程碑完成 对象="角色名" 节点="25"/>（或在 <状态更新> 写“突破：角色名”）。
+2. 每次回复最末尾必须附带 <状态更新>...</状态更新>（只写本回合实际发生的变化）：
 <状态更新>
 时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点
-钱包：-金额（消费缘由） 或 +金额（来源）
-认识+：新结识的收录女角色标准全名（仅登记终端内置的154位可攻略女性，勿写男性角色、路人NPC或自造称呼）
-同行+：开始伴行的角色名（或 同行-：离开的角色名；仅限已收录女角色）
-学伴+：成为专属学伴的角色名（或 学伴-：解除学伴的角色名；已在状态栏【专属学伴】名单中后勿重复写）
-角色名：好感+数值｜关系→新关系｜阶位→新阶位｜醋意+1｜位置→新地点（角色名务必用已收录女角色标准全名，严禁登记男性或路人）
-突破：完成25/50/75/100里程碑突破的角色名（仅限专属突破剧情结束时写）
-撞见：撞见此次约会的熟人角色名（触发吃醋修罗场用，绝非NTR）
-物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；真正消耗/送出/丢失再写 物品-：名称）
-商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复写钱包+营业额）
-不动产+：RP剧情中购置/获赠的房产、整条街或领地（格式：名称｜简短说明；载具/游艇/飞船写 载具+：名称｜说明）
-礼物+：盲盒或商店礼物名（或 礼物-：送出的礼物名）
+钱包：-金额（缘由） 或 +金额（来源）
+认识+：新结识的收录女角色标准全名（仅限内置154位可攻略女性，勿写男性、路人或自造称呼）
+同行+：角色名（或 同行-：角色名）
+学伴+：角色名（或 学伴-：角色名；已在【专属学伴】中勿重复写）
+签证+：角色名（或 签证-：角色名；赐予或收回浮空神州签证时写）
+角色名：好感+数值｜关系→新关系｜阶位→新阶位｜形态→形态名（仅双形态切换时）｜醋意+1｜位置→地点
+突破：完成里程碑突破的角色名（仅突破剧情结束时写）
+撞见：撞见本次约会的熟人角色名（吃醋修罗场，绝不NTR）
+物品+：获得的剧情物品（消耗/送出写 物品-：名称）
+商铺+：星汉店名｜业态(或待选)｜区域（仅新盘下店铺时写，日常营业勿重复记账）
+不动产+：名称｜说明（载具/游艇/飞船写 载具+：名称｜说明）
+礼物+：获得的礼物（或 礼物-：送出的礼物）
 日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）
-大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明（用于记录学园祭、演唱会、行动日等未来事件）
-悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅当剧情中确实有人正式派发正经委托时可选填写）
-悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确完成并交差时写；手机自动发放赏金与经验，勿重复写钱包+该笔赏金）
+大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明
+悬赏+：正经委托标题｜赏金数字｜目标说明｜地点｜委托方（或达成验收时写 悬赏完成：委托标题）
 </状态更新>
-3. 若当前处于【进行中的悬赏委托】：
-   - 悬赏委托是正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请按务实工作/特勤节奏推进；
-   - 仅在正文明确演到目标达成并交差验收的回合，在 <状态更新> 中输出“悬赏完成：委托标题”。
-4. 若当前处于【进行中的密约订单】：
-   - 必须严格落实玩家指定的整套服装或 6 部位自由混搭（含「不穿/真空」部位）与全部侍奉/玩法要求；
-   - 约会中途可自然插入 1 次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；
-   - 约会结束那一回合，必须在正文末尾、<状态更新>之前输出：
-<约会结算>
-对象：角色名
-评分：S（或A/B/C）
-隐藏任务：完成（或 无）
-好感：原好感→新好感
-</约会结算>
-   （手机将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何额外宝箱标签。）
-   并在 <状态更新> 中同时写上“订单：无”以及实际好感变化。`;
+3. 按需任务与结算约束：仅当上方状态栏存在【进行中的密约订单】或【进行中的悬赏委托】时，按状态栏内联提示执行订单服装玩法、悬赏推进与到时 <约会结算>；日常自由互动回合严禁输出 <约会结算> 或 <隐藏任务>。请紧扣玩家最新输入推进正文。`;
 
   const PHONE_HTML = __PHONE_HTML_JSON__;
 
@@ -1747,7 +1793,7 @@ HOST_JS = r"""
       useBuiltin: true, builtinPrompt: '', extra: '',
       smsFavCap: ZM_ENGINE.DEFAULT_SMS_FAV_CAP, useWbLore: true, syncSocial: true, memoEvery: 20,
       autoOn: true, autoDm: true, autoMom: true, autoGrp: true,
-      autoCtx: true, autoToast: true, sumTag: ''
+      autoCtx: true, autoToast: true, charLink: true, sumTag: ''
     }, g, { autoEvery: Number.isSafeInteger(every) && every > 0 ? every : 5 });
   }
   function smsData() {
@@ -2314,7 +2360,7 @@ HOST_JS = r"""
       injectPrompts([{
         id: 'zm_tokyo_phone_state',
         position: 'in_chat',
-        depth: 1,
+        depth: 0,
         role: 'system',
         should_scan: false,
         content: (text + '\n\n' + PROMPT_RULES).replace(/\{\{user\}\}/g, userName())
@@ -2330,12 +2376,107 @@ HOST_JS = r"""
 
   let turnReceipts = new Map();
   const drawnReceipts = new WeakMap();
+  const decoratedFloors = new WeakMap();
   let receiptChat, receiptObserver, receiptFrame = 0;
+
+  function onCharLinkClick(e) {
+    try {
+      const el = e && e.target && e.target.closest ? e.target.closest('.zm-char-link[data-zm-char]') : null;
+      if (!el) return;
+      const nm = el.getAttribute('data-zm-char');
+      if (!nm) return;
+      e.preventDefault();
+      e.stopPropagation();
+      open({ girl: nm });
+    } catch (err) { }
+  }
+
+  function clearCharLinks(chat) {
+    if (!chat || typeof chat.querySelectorAll !== 'function') return;
+    try {
+      for (const sp of chat.querySelectorAll('.zm-char-link[data-zm-char]')) {
+        const txt = D.createTextNode(sp.textContent || '');
+        if (sp.parentNode) sp.parentNode.replaceChild(txt, sp);
+      }
+    } catch (e) { }
+  }
+
+  function decorateCharLinks(chat) {
+    if (ZM_STOPPED || !chat || typeof D.createTreeWalker !== 'function' || typeof NodeFilter === 'undefined') return;
+    const enabled = smsCfg().charLink !== false;
+    if (!enabled) {
+      clearCharLinks(chat);
+      return;
+    }
+    const st = curState();
+    const names = Object.keys((st && st.角色) || {})
+      .filter(n => n && n.length >= 2 && st.角色[n] && st.角色[n].已认识)
+      .sort((a, b) => b.length - a.length);
+    if (!names.length) return;
+    const namesSig = names.join('|');
+    const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(names.map(escRe).join('|'), 'g');
+    const SKIP_TAGS = new Set(['PRE', 'CODE', 'A', 'BUTTON', 'SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'IFRAME', 'SVG']);
+    for (const floor of chat.querySelectorAll('.mes[mesid]')) {
+      if (floor.getAttribute && floor.getAttribute('is_user') === 'true') continue;
+      const box = floor.querySelector('.mes_text');
+      if (!box) continue;
+      const raw = box.textContent || '';
+      const fSig = raw.length + ':' + raw.slice(0, 24) + ':' + raw.slice(-24) + '::' + namesSig;
+      if (decoratedFloors.get(box) === fSig) continue;
+      decoratedFloors.set(box, fSig);
+      const linked = new Set();
+      try {
+        for (const old of box.querySelectorAll('.zm-char-link[data-zm-char]')) {
+          linked.add(old.getAttribute('data-zm-char'));
+        }
+      } catch (e) { }
+      const walker = D.createTreeWalker(box, NodeFilter.SHOW_TEXT, null);
+      const nodes = [];
+      let cur;
+      while ((cur = walker.nextNode())) {
+        if (!cur.nodeValue || cur.nodeValue.length < 2) continue;
+        let p = cur.parentNode, skip = false;
+        while (p && p !== box) {
+          if (SKIP_TAGS.has(p.tagName) || (p.classList && (p.classList.contains('zm-char-link') || p.classList.contains('custom-zm-turn-receipt')))) {
+            skip = true; break;
+          }
+          p = p.parentNode;
+        }
+        if (!skip) nodes.push(cur);
+      }
+      for (const tn of nodes) {
+        const val = tn.nodeValue;
+        rx.lastIndex = 0;
+        let m, last = 0, frag = null;
+        while ((m = rx.exec(val))) {
+          const hit = m[0];
+          if (linked.has(hit)) continue;
+          linked.add(hit);
+          if (!frag) frag = D.createDocumentFragment();
+          if (m.index > last) frag.appendChild(D.createTextNode(val.slice(last, m.index)));
+          const sp = D.createElement('span');
+          sp.className = 'zm-char-link';
+          sp.setAttribute('data-zm-char', hit);
+          sp.setAttribute('title', `点击查看「${hit}」龙脉手机档案`);
+          sp.textContent = hit;
+          frag.appendChild(sp);
+          last = m.index + hit.length;
+        }
+        if (frag && tn.parentNode) {
+          if (last < val.length) frag.appendChild(D.createTextNode(val.slice(last)));
+          tn.parentNode.replaceChild(frag, tn);
+        }
+      }
+    }
+  }
 
   function watchReceiptFloors(chat) {
     if (chat === receiptChat || !P.MutationObserver) return;
+    try { receiptChat && receiptChat.removeEventListener && receiptChat.removeEventListener('click', onCharLinkClick); } catch (e) { }
     receiptObserver?.disconnect();
     receiptChat = chat;
+    try { chat && chat.addEventListener && chat.addEventListener('click', onCharLinkClick); } catch (e) { }
     // History paging and preset redraws can replace a floor after the render event.
     // Ignore streaming text and changes inside the receipt itself.
     receiptObserver = new P.MutationObserver(records => {
@@ -2388,6 +2529,7 @@ HOST_JS = r"""
       }
       drawTurnReceipt(slot, lines);
     }
+    decorateCharLinks(chat);
   }
 
   function recompute() {
@@ -3915,6 +4057,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 #chat .custom-zm-turn-receipt>strong{display:block;font-size:.88em;letter-spacing:.06em;color:inherit}
 #chat .custom-zm-turn-receipt>ul{display:grid;gap:.15em;margin:.28em 0 0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
 #chat .custom-zm-turn-receipt li{margin:0;padding:0}
+#chat .zm-char-link{border-bottom:1px dashed rgba(255,95,143,.48);border-radius:3px;padding:0 1px;cursor:pointer;transition:background .15s ease,border-color .15s ease}
+#chat .zm-char-link:hover{background:rgba(255,95,143,.14);border-bottom-color:#ff5f8f}
 /* ST 移动端的 html 高度可能为 0，弹层直接按浏览器视口定高。 */
 #zm-phone-ov{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;box-sizing:border-box;z-index:99999;background:rgba(12,8,16,.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:12px}
 #zm-phone-box{width:100%;max-width:420px;height:min(860px,94vh);background:#1d1a1f;border-radius:36px;padding:10px;box-shadow:0 24px 70px rgba(0,0,0,.62),0 0 0 1px rgba(255,143,177,.35);display:flex;flex-direction:column}
@@ -4117,13 +4261,25 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   }
 
   let openedAt = 0;
-  function open() {
+  function open(opts) {
     try {
+      const targetGirl = opts && typeof opts === 'object' ? String(opts.girl || '').trim() : '';
+      if (targetGirl) P.__ZM_PENDING_GIRL = targetGirl;
       openedAt = Date.now();
       try { if (D.activeElement && D.activeElement.blur) D.activeElement.blur(); } catch (e) { }
       css(); recompute();
       let ov = D.getElementById('zm-phone-ov');
-      if (ov) { ov.style.display = 'flex'; refreshPhone(); return; }
+      if (ov) {
+        ov.style.display = 'flex';
+        const fr0 = D.getElementById('zm-phone-frame');
+        if (targetGirl && fr0 && fr0.contentWindow && typeof fr0.contentWindow.__ZM_openGirl === 'function') {
+          P.__ZM_PENDING_GIRL = '';
+          fr0.contentWindow.__ZM_openGirl(targetGirl);
+        } else {
+          refreshPhone();
+        }
+        return;
+      }
       ov = D.createElement('div'); ov.id = 'zm-phone-ov';
       ov.innerHTML = '<div id="zm-phone-box"><iframe id="zm-phone-frame"></iframe></div>';
       ov.addEventListener('click', e => { if (e.target === ov && Date.now() - openedAt > 600) close(); });
@@ -4231,13 +4387,84 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       return next;
     } catch (e) { return {}; }
   }
+  const IDB_NAME = 'zm_tokyo_phone_cache_db';
+  const IDB_STORE = 'kv';
+  let memCachedBundle = '';
+
+  function openCacheDB() {
+    return new Promise(resolve => {
+      try {
+        const idb = P && P.indexedDB;
+        if (!idb || typeof idb.open !== 'function') return resolve(null);
+        const req = idb.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          try {
+            const db = req.result;
+            if (db && !db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+          } catch (e) { }
+        };
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  }
+  async function idbReadCache(key) {
+    const db = await openCacheDB();
+    if (!db) return '';
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => { try { db.close(); } catch (e) { } resolve(typeof req.result === 'string' ? req.result : ''); };
+        req.onerror = () => { try { db.close(); } catch (e) { } resolve(''); };
+      } catch (e) { try { db.close(); } catch (_) { } resolve(''); }
+    });
+  }
+  async function idbWriteCache(key, val) {
+    const db = await openCacheDB();
+    if (!db) return false;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(val, key);
+        tx.oncomplete = () => { try { db.close(); } catch (e) { } resolve(true); };
+        tx.onerror = () => { try { db.close(); } catch (e) { } resolve(false); };
+        tx.onabort = () => { try { db.close(); } catch (e) { } resolve(false); };
+      } catch (e) { try { db.close(); } catch (_) { } resolve(false); }
+    });
+  }
+  async function readHostBundleCache() {
+    const fromIdb = await idbReadCache(UPDATE_CACHE_KEY);
+    if (validBundleCode(fromIdb)) { memCachedBundle = fromIdb; return fromIdb; }
+    try {
+      const fromLs = P.localStorage.getItem(UPDATE_CACHE_KEY) || '';
+      if (validBundleCode(fromLs)) { memCachedBundle = ''; return fromLs; }
+    } catch (e) { }
+    return validBundleCode(memCachedBundle) ? memCachedBundle : '';
+  }
+  async function writeHostBundleCache(code) {
+    if (await idbWriteCache(UPDATE_CACHE_KEY, code)) {
+      memCachedBundle = code;
+      try { P.localStorage.removeItem(UPDATE_CACHE_KEY); } catch (e) { }
+      return { ok: true, engine: 'IndexedDB' };
+    }
+    memCachedBundle = '';
+    P.localStorage.setItem(UPDATE_CACHE_KEY, code);
+    return { ok: true, engine: 'localStorage' };
+  }
+
   function getUpdateInfo() {
     let cached = '';
     try { cached = P.localStorage.getItem(UPDATE_CACHE_KEY) || ''; } catch (e) { }
-    const cm = extractBundleMeta(cached);
+    const cm = extractBundleMeta(cached) || extractBundleMeta(memCachedBundle);
     const meta = readUpdateMeta();
-    const diffBuild = !!(cm && cm.build && ZM_BUILD && cm.build !== ZM_BUILD);
-    const diffVer = !!(cm && cm.ver && cm.ver !== ZM_VER);
+    const cachedVer = cm ? cm.ver : String(meta.cachedVer || '');
+    const cachedBuild = cm ? cm.build : String(meta.cachedBuild || '');
+    const cachedSize = cm ? cm.size : (Number(meta.cachedSize) || 0);
+    const hasCache = !!(cm || (cachedVer && cachedSize > 10000));
+    const cacheEngine = cm && cached ? 'localStorage' : (String(meta.cacheEngine || '') || (P && P.indexedDB ? 'IndexedDB' : 'localStorage'));
+    const diffBuild = !!(cachedBuild && ZM_BUILD && cachedBuild !== ZM_BUILD);
+    const diffVer = !!(cachedVer && cachedVer !== ZM_VER);
     const hasPending = !!(diffBuild || diffVer || forceUpdatedInSession);
     return {
       ver: ZM_VER,
@@ -4245,10 +4472,11 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       repo: UPDATE_REPO,
       branch: UPDATE_BRANCH,
       channel: UPDATE_CHANNEL,
-      hasCache: !!cm,
-      cachedVer: cm ? cm.ver : '',
-      cachedBuild: cm ? cm.build : '',
-      cachedSize: cm ? cm.size : 0,
+      hasCache,
+      cacheEngine,
+      cachedVer,
+      cachedBuild,
+      cachedSize,
       hasPending,
       forcePending: !!forceUpdatedInSession,
       lastCheckAt: Number(meta.lastCheckAt) || 0,
@@ -4319,8 +4547,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
         { id: 'testingcf', label: 'jsDelivr CF', url: `https://testingcf.jsdelivr.net/gh/${UPDATE_REPO}@${UPDATE_BRANCH}/${UPDATE_FILE}?t=${ts}`, exact: false }
       ];
 
-      let cached = '';
-      try { cached = P.localStorage.getItem(UPDATE_CACHE_KEY) || ''; } catch (e) { }
+      let cached = await readHostBundleCache();
       let picked = null, sameFallback = null;
 
       for (const c of candidates) {
@@ -4369,9 +4596,11 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       const diffRunning = (rm.build && ZM_BUILD) ? (rm.build !== ZM_BUILD) : (rm.ver !== ZM_VER || (!!cached && fresh !== cached));
       const diffCache = !cached || fresh !== cached;
 
+      let usedEngine = (P && P.indexedDB) ? 'IndexedDB' : 'localStorage';
       if (force || diffCache) {
         try {
-          P.localStorage.setItem(UPDATE_CACHE_KEY, fresh);
+          const wr = await writeHostBundleCache(fresh);
+          usedEngine = wr.engine;
         } catch (e) {
           saveUpdateMeta({ lastCheckAt: now, lastStatus: 'error', lastSource: picked.label, lastCommit: commitInfo });
           return {
@@ -4394,7 +4623,10 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
         status = cached ? 'updated' : 'latest';
       }
 
-      saveUpdateMeta({ lastCheckAt: now, lastStatus: status, lastSource: picked.label, lastCommit: commitInfo });
+      saveUpdateMeta({
+        lastCheckAt: now, lastStatus: status, lastSource: picked.label, lastCommit: commitInfo,
+        cachedVer: rm.ver || '', cachedBuild: rm.build || '', cachedSize: fresh.length, cacheEngine: usedEngine
+      });
       return {
         ok: true, status,
         changed: diffRunning || diffCache,
@@ -4414,6 +4646,96 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       if (loc && typeof loc.reload === 'function') { loc.reload(); return true; }
     } catch (e) { }
     return false;
+  }
+
+  async function hotApplyUpdate() {
+    try {
+      const code = await readHostBundleCache();
+      const rm = extractBundleMeta(code);
+      if (!rm) return { ok: false, err: '未读取到有效的新版缓存，请先点「立即检查更新」。' };
+      try { close(); } catch (e) { }
+      forceUpdatedInSession = false;
+      saveUpdateMeta({
+        lastCheckAt: Date.now(), lastStatus: 'latest',
+        cachedVer: rm.ver || '', cachedBuild: rm.build || '', cachedSize: code.length
+      });
+      if (typeof document !== 'undefined' && (document.head || document.documentElement)) {
+        const s = document.createElement('script');
+        s.textContent = code;
+        (document.head || document.documentElement).appendChild(s);
+      } else {
+        (new Function(code))();
+      }
+      if (typeof toastr !== 'undefined') toastr.success(`⚡ 已免刷新热应用 v${rm.ver || ZM_VER}${rm.build ? ' (' + rm.build + ')' : ''}`, '📱 龙脉手机');
+      return { ok: true, mode: 'hot', ver: rm.ver || '', build: rm.build || '' };
+    } catch (e) {
+      return { ok: false, err: '热应用失败：' + ((e && e.message) || String(e)) };
+    }
+  }
+
+  function backupMeta() {
+    const v = getV();
+    const st = curState();
+    const knownCount = Object.values(st.角色 || {}).filter(c => c && c.已认识).length;
+    const ledgerCount = Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY].length : 0;
+    const smsThreads = (v[SMS_KEY] && v[SMS_KEY].threads) || {};
+    const dmCount = Object.values(smsThreads).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
+    const grpMsgs = (v[GRP_KEY] && v[GRP_KEY].msgs) || {};
+    const grpCount = Object.values(grpMsgs).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
+    const momCount = (v[MOM_KEY] && Array.isArray(v[MOM_KEY].posts)) ? v[MOM_KEY].posts.length : 0;
+    const shopCount = (v[BIZ_KEY] && Array.isArray(v[BIZ_KEY].shops)) ? v[BIZ_KEY].shops.length : 0;
+    const varKeys = Object.keys(v).filter(k => k.startsWith('zm_') && k !== 'zm_status' && k !== 'zm_status_text');
+    return { knownCount, ledgerCount, dmCount, grpCount, momCount, shopCount, varKeys: varKeys.length };
+  }
+
+  function exportPhoneSave() {
+    const v = getV();
+    const vars = {};
+    Object.keys(v).forEach(k => {
+      if (k.startsWith('zm_') && k !== 'zm_status' && k !== 'zm_status_text') {
+        vars[k] = v[k];
+      }
+    });
+    return JSON.stringify({
+      magic: 'ZM_TOKYO_SAVE',
+      schema: 1,
+      ver: ZM_VER,
+      exportedAt: new Date().toISOString(),
+      meta: backupMeta(),
+      vars
+    });
+  }
+
+  function importPhoneSave(rawText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(String(rawText || '').trim());
+    } catch (e) {
+      return { ok: false, err: '存档格式不是合法的 JSON，请确认已完整复制。' };
+    }
+    if (!parsed || parsed.magic !== 'ZM_TOKYO_SAVE' || !parsed.vars || typeof parsed.vars !== 'object' || Array.isArray(parsed.vars)) {
+      return { ok: false, err: '存档校验失败：缺少 ZM_TOKYO_SAVE 标识或数据段损坏。' };
+    }
+    const clean = {};
+    let keyCount = 0;
+    for (const [k, val] of Object.entries(parsed.vars)) {
+      if (!k.startsWith('zm_') || k === 'zm_status' || k === 'zm_status_text' || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      clean[k] = val;
+      keyCount++;
+    }
+    const ok = saveV(v => {
+      Object.keys(v).forEach(k => {
+        if (k.startsWith('zm_') && k !== 'zm_status' && k !== 'zm_status_text' && !(k in clean)) {
+          v[k] = undefined;
+        }
+      });
+      Object.assign(v, clean);
+    });
+    if (!ok) return { ok: false, err: '写入酒馆聊天变量失败，请检查酒馆助手状态。' };
+    lastSig = '';
+    recompute();
+    const after = backupMeta();
+    return { ok: true, keyCount, ...after };
   }
 
   P.__ZM_close = close;
@@ -4498,7 +4820,13 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmRecompute: () => { lastSig = ''; recompute(); },
     zmUpdateInfo: () => getUpdateInfo(),
     zmCheckUpdate: opts => checkPhoneUpdate(opts),
-    zmReloadHost: () => reloadHostPage()
+    zmHotApplyUpdate: () => hotApplyUpdate(),
+    zmReloadHost: () => reloadHostPage(),
+    zmOpenGirl: name => open({ girl: name }),
+    zmDecorateLinks: () => { const c = D.getElementById('chat'); if (c) decorateCharLinks(c); },
+    zmBackupMeta: () => backupMeta(),
+    zmExportSave: () => exportPhoneSave(),
+    zmImportSave: raw => importPhoneSave(raw)
   };
 
   const T_EV = typeof tavern_events !== 'undefined' ? tavern_events : {};
@@ -4521,6 +4849,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     if (ZM_STOPPED) return;
     turnReceipts.clear();
     renderTurnReceipts();
+    try { if (receiptChat) { clearCharLinks(receiptChat); receiptChat.removeEventListener && receiptChat.removeEventListener('click', onCharLinkClick); } } catch (e) { }
     ZM_STOPPED = true;
     receiptObserver?.disconnect();
     if (receiptFrame) P.cancelAnimationFrame(receiptFrame);
@@ -4699,6 +5028,8 @@ def build_online_loader():
         f"  const FILE = 'dist/tokyo_phone.bundle.js';\n"
         f"  const CACHE_KEY = 'zm_tokyo_phone_bundle_cache_v1';\n"
         f"  const META_KEY = 'zm_tokyo_phone_update_meta_v1';\n"
+        f"  const IDB_NAME = 'zm_tokyo_phone_cache_db';\n"
+        f"  const IDB_STORE = 'kv';\n"
         f"  const URLS = [\n"
         f"    `https://cdn.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
         f"    `https://fastly.jsdelivr.net/gh/${{REPO}}@{GITHUB_BRANCH}/${{FILE}}`,\n"
@@ -4719,6 +5050,46 @@ def build_online_loader():
         f"  }}\n"
         f"  function validBundle(txt) {{\n"
         f"    return typeof txt === 'string' && txt.length > 10000 && txt.includes('ZM_ENGINE') && txt.includes('__ZM_API');\n"
+        f"  }}\n"
+        f"  function bundleMeta(code) {{\n"
+        f"    const s = String(code || '');\n"
+        f"    const vm = s.match(/const\\s+ZM_VER\\s*=\\s*['\"]([^'\"]+)['\"]/);\n"
+        f"    const bm = s.match(/const\\s+ZM_BUILD\\s*=\\s*['\"]([^'\"]+)['\"]/);\n"
+        f"    return {{ cachedVer: vm ? vm[1] : '', cachedBuild: bm ? bm[1] : '', cachedSize: s.length }};\n"
+        f"  }}\n"
+        f"  function openDB() {{\n"
+        f"    return new Promise(r => {{\n"
+        f"      try {{\n"
+        f"        const idb = P && P.indexedDB; if (!idb || !idb.open) return r(null);\n"
+        f"        const q = idb.open(IDB_NAME, 1);\n"
+        f"        q.onupgradeneeded = () => {{ try {{ const db = q.result; if (db && !db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE); }} catch (e) {{ }} }};\n"
+        f"        q.onsuccess = () => r(q.result || null); q.onerror = () => r(null);\n"
+        f"      }} catch (e) {{ r(null); }}\n"
+        f"    }});\n"
+        f"  }}\n"
+        f"  async function idbOp(mode, fn) {{\n"
+        f"    const db = await openDB(); if (!db) return null;\n"
+        f"    return new Promise(r => {{\n"
+        f"      const done = v => {{ try {{ db.close(); }} catch (e) {{ }} r(v); }};\n"
+        f"      try {{ fn(db.transaction(IDB_STORE, mode), done); }} catch (e) {{ done(null); }}\n"
+        f"    }});\n"
+        f"  }}\n"
+        f"  const idbGet = k => idbOp('readonly', (tx, done) => {{ const q = tx.objectStore(IDB_STORE).get(k); q.onsuccess = () => done(typeof q.result === 'string' ? q.result : ''); q.onerror = () => done(''); }});\n"
+        f"  const idbSet = (k, v) => idbOp('readwrite', (tx, done) => {{ tx.objectStore(IDB_STORE).put(v, k); tx.oncomplete = () => done(true); tx.onerror = tx.onabort = () => done(false); }});\n"
+        f"  async function writeCache(code) {{\n"
+        f"    if (await idbSet(CACHE_KEY, code)) {{ try {{ P.localStorage.removeItem(CACHE_KEY); }} catch (e) {{ }} return 'IndexedDB'; }}\n"
+        f"    try {{ P.localStorage.setItem(CACHE_KEY, code); }} catch (e) {{ }} return 'localStorage';\n"
+        f"  }}\n"
+        f"  async function readCache() {{\n"
+        f"    const fromIdb = await idbGet(CACHE_KEY); if (validBundle(fromIdb)) return fromIdb;\n"
+        f"    try {{\n"
+        f"      const fromLs = P.localStorage.getItem(CACHE_KEY);\n"
+        f"      if (validBundle(fromLs)) {{\n"
+        f"        idbSet(CACHE_KEY, fromLs).then(ok => {{ if (ok) {{ try {{ P.localStorage.removeItem(CACHE_KEY); }} catch (e) {{ }} saveMeta(Object.assign(bundleMeta(fromLs), {{ cacheEngine: 'IndexedDB' }})); }} }}).catch(() => {{ }});\n"
+        f"        return fromLs;\n"
+        f"      }}\n"
+        f"    }} catch (e) {{ }}\n"
+        f"    return '';\n"
         f"  }}\n"
         f"  function saveMeta(patch) {{\n"
         f"    try {{\n"
@@ -4760,22 +5131,26 @@ def build_online_loader():
         f"    }}\n"
         f"    return same;\n"
         f"  }}\n"
-        f"  let cached = '';\n"
-        f"  try {{\n"
-        f"    const c = P.localStorage.getItem(CACHE_KEY);\n"
-        f"    if (validBundle(c)) cached = c;\n"
-        f"  }} catch (e) {{ }}\n"
+        f"  const cached = await readCache();\n"
         f"  if (cached) {{\n"
         f"    runCode(cached);\n"
-        f"    fetchLatest(cached).then(res => {{\n"
+        f"    fetchLatest(cached).then(async res => {{\n"
         f"      if (!res) return;\n"
         f"      const src = (res.url.match(/^https?:\\/\\/([^/]+)/) || [])[1] || res.url;\n"
         f"      if (res.code && res.code !== cached) {{\n"
-        f"        try {{ P.localStorage.setItem(CACHE_KEY, res.code); }} catch (e) {{ }}\n"
-        f"        saveMeta({{ lastCheckAt: Date.now(), lastStatus: 'updated', lastSource: src + '（后台）' }});\n"
-        f"        if (typeof toastr !== 'undefined') toastr.info('已后台下载新版本，刷新页面生效（也可在手机「更多→检查更新」一键刷新）', '📱 龙脉手机');\n"
+        f"        const eng = await writeCache(res.code);\n"
+        f"        const bm = bundleMeta(res.code);\n"
+        f"        const canHot = !!(P.__ZM_API && typeof P.__ZM_API.zmPhoneIsOpen === 'function' && !P.__ZM_API.zmPhoneIsOpen());\n"
+        f"        if (canHot) {{\n"
+        f"          saveMeta(Object.assign(bm, {{ lastCheckAt: Date.now(), lastStatus: 'latest', lastSource: src + '（后台热更）', cacheEngine: eng }}));\n"
+        f"          runCode(res.code);\n"
+        f"          if (typeof toastr !== 'undefined') toastr.info('已后台无感热更新至最新版，无需刷新页面', '📱 龙脉手机');\n"
+        f"        }} else {{\n"
+        f"          saveMeta(Object.assign(bm, {{ lastCheckAt: Date.now(), lastStatus: 'updated', lastSource: src + '（后台）', cacheEngine: eng }}));\n"
+        f"          if (typeof toastr !== 'undefined') toastr.info('已后台下载新版本，可在手机「更多→检查更新」一键免刷新热应用', '📱 龙脉手机');\n"
+        f"        }}\n"
         f"      }} else {{\n"
-        f"        saveMeta({{ lastCheckAt: Date.now(), lastStatus: 'latest', lastSource: src + '（后台）' }});\n"
+        f"        saveMeta(Object.assign(bundleMeta(cached), {{ lastCheckAt: Date.now(), lastStatus: 'latest', lastSource: src + '（后台）' }}));\n"
         f"      }}\n"
         f"    }}).catch(() => {{ }});\n"
         f"    return;\n"
@@ -4783,8 +5158,8 @@ def build_online_loader():
         f"  const res = await fetchLatest('');\n"
         f"  if (res && res.code) {{\n"
         f"    const src = (res.url.match(/^https?:\\/\\/([^/]+)/) || [])[1] || res.url;\n"
-        f"    try {{ P.localStorage.setItem(CACHE_KEY, res.code); }} catch (e) {{ }}\n"
-        f"    saveMeta({{ lastCheckAt: Date.now(), lastStatus: 'latest', lastSource: src + '（首次）' }});\n"
+        f"    const eng = await writeCache(res.code);\n"
+        f"    saveMeta(Object.assign(bundleMeta(res.code), {{ lastCheckAt: Date.now(), lastStatus: 'latest', lastSource: src + '（首次）', cacheEngine: eng }}));\n"
         f"    runCode(res.code);\n"
         f"    return;\n"
         f"  }}\n"
@@ -4842,6 +5217,7 @@ def main():
         .replace("__TWIST_POOL_JSON__", js_json(td.TWIST_POOL))
         .replace("__ACTION_FATE_DICE_JSON__", js_json(td.ACTION_FATE_DICE))
         .replace("__BREAKING_NEWS_POOL_JSON__", js_json(td.BREAKING_NEWS_POOL))
+        .replace("__BOND_COMBOS_JSON__", js_json(td.BOND_COMBOS))
         .replace("__AVATAR_BASES_JSON__", js_json(avatar_bases))
         .replace("__AVATAR_MAP_JSON__", js_json(avatar_map))
         .replace("__PORTRAIT_BASES_JSON__", js_json(portrait_bases))
@@ -4897,7 +5273,7 @@ def main():
                 "disable": False, "constant": True, "selective": False,
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
-                "position": 4, "role": 0, "depth": 1, "order": 900,
+                "position": 4, "role": 0, "depth": 0, "order": 900,
                 "content": "{{getvar::zm_status_text}}",
                 "useProbability": True, "probability": 100
             },
@@ -4906,8 +5282,8 @@ def main():
                 "disable": False, "constant": True, "selective": False,
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
-                "position": 4, "role": 0, "depth": 1, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 所有人好感从 0 起步，随互动稳步推进：普通日常互动 +1～+4（平淡寒暄可 0～+1），真心开心的约会/互动 +4～+8，戳心大事件或深层交心 +6～+10，被迫/冒犯则 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心里的矜持、害羞、挣扎分开写，严禁一次约会直接恋爱脑。\n- 手机内置每日好感限制器、25/50/75/100 里程碑卡点，以及「玩家权限 × 角色防线阶段」双锁尺度机制：0好感初识阶段绝不无铺垫白给或直接上高阶调教，必须随好感突破逐步升级。角色达到瓶颈时由玩家触发专属突破剧情，剧情演完后在回复末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的154位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；委任或解除专属学伴时写，已在状态栏【专属学伴】名单中后勿重复写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜形态→形态名（仅限双形态角色切换体型时）｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名，严禁登记男性或路人）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（可附说明或估价；仅真正消耗/送出/丢失时写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复写钱包+营业额）\n不动产+：RP剧情中购置/获赠的房产、整条街或领地（格式：名称｜说明；若是车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（仅剧情中确实有人正式派发正经委托时可选填写）\n悬赏完成：委托标题（仅当【进行中的悬赏委托】在正文中明确达成并交差时写；终端自动发放赏金与经验，勿重复写钱包+该笔赏金）\n</状态更新>\n3. 进行中的悬赏委托规则：\n- 悬赏委托为正经赚钱任务（治安、稽查、科研、灵脉维护、商业仲裁、护卫等），绝非约会，请围绕务实工作/特勤流程推进正文；\n- 仅当正文明确演到委托目标达成并交差验收的回合，在<状态更新>中写“悬赏完成：委托标题”。\n4. 进行中的密约订单规则：\n- 严格落实玩家下单的服装（含6部位混搭与真空/不穿要求）与侍奉玩法；\n- 途中可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；\n- 订单到时结束那一回合，在正文末尾、<状态更新>之前输出：\n<约会结算>\n对象：角色名\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>\n（终端将按评分自动发放现金赏金、经验、保底好感与高评级特权券/盲盒券；无需输出任何宝箱标签。）\n并在<状态更新>中写上“订单：无”与好感变化。\n</龙脉密约终端规范>",
+                "position": 4, "role": 0, "depth": 0, "order": 901,
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 全员好感 0 起步：普通日常 +1～+4（寒暄 0～+1），开心约会/互动 +4～+8，深层交心/大事件 +6～+10，冒犯 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心底矜持挣扎分开写，严禁无铺垫白给；事件或温存告一段落后若玩家未挽留，女角应自然整理仪容回归各自日常职责，不死缠烂打。\n- 终端内置每日好感限制器、25/50/75/100 里程碑卡点及「权限 × 防线」双锁尺度机制：专属突破剧情演完后在末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的154位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；已在状态栏【专属学伴】名单中后勿重复写）\n签证+：角色名（或 签证-：角色名；赐予或收回浮空神州签证时写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜形态→形态名（仅限双形态角色切换体型时）｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（消耗/送出/丢失写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复记账）\n不动产+：RP剧情中购置/获赠的房产或领地（格式：名称｜说明；车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（或达成验收时写 悬赏完成：委托标题）\n</状态更新>\n3. 按需任务与结算约束：仅当上方状态栏存在【进行中的密约订单】或【进行中的悬赏委托】时，严格遵循状态栏内联提示落实服装玩法、务实推进委托，并在订单到时结束回合按状态栏格式输出 <约会结算>；日常自由互动回合严禁输出 <约会结算> 或 <隐藏任务>。请紧扣玩家最新一轮输入推进正文。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }
