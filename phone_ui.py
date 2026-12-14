@@ -5237,7 +5237,7 @@ PHONE_UI_JS = r"""
     const curCap = typeof ch.favCap === 'number' ? ch.favCap : (E.DEFAULT_FAV_CAP || 20);
     const row = (id, title, sub, on) => `<div class="sdrow"><div><b>${title}</b><small>${sub}</small></div><button class="chip ${on ? 'on' : ''}" id="${id}">${on ? '已开启' : '开启'}</button></div>`;
     const body = `<div class="gsec"><h4>🔒 好感度限制器 & 破防卡点</h4>
-      <div class="note" style="margin:0 0 8px">防止单回合直接攻略，同时兼顾 136 人多线爽感：每名角色每天通过正文剧情最多上涨以下上限（私聊、送礼、约会保底与签证不占正文额度）；到 25 / 50 / 75 节点触发突破剧情升阶，撞线溢出最多暂存 +${E.FAV_OVERFLOW_MAX || 10} 并在突破时随 +${E.BREAKTHROUGH_FAV || 3} 心动好感一并释放。</div>
+      <div class="note" style="margin:0 0 8px">防止单回合直接攻略，同时兼顾 154 人多线爽感：每名角色每天通过正文剧情最多上涨以下上限（私聊、送礼、约会保底与签证不占正文额度）；到 25 / 50 / 75 节点触发突破剧情升阶，撞线溢出最多暂存 +${E.FAV_OVERFLOW_MAX || 10} 并在突破时随 +${E.BREAKTHROUGH_FAV || 3} 心动好感一并释放。</div>
       <div class="chips" style="margin-bottom:8px">
         ${[[10, '10（慢热）'], [20, '20（标准·推荐）'], [35, '35（爽快）'], [0, '无限制']].map(([v, l]) => `<button class="chip ${curCap === v ? 'on' : ''}" data-fcap="${v}">${l}</button>`).join('')}
       </div>
