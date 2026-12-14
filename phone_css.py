@@ -238,7 +238,10 @@ html.dk .zmp-wrap:not([data-light=day]),.zmp-wrap[data-light=night]{--plaque:#10
 html.dk .zmp-art.night{display:inline}
 #zmpWrap[data-light=day] .zmp-art.day,#zmpWrap[data-light=night] .zmp-art.night{display:inline}
 #zmpWrap[data-light=day] .zmp-art.night,#zmpWrap[data-light=night] .zmp-art.day{display:none}
-.zmp-wrap.scenic .zmp-svg > :not(.zmp-art,defs),.zmp-wrap.scenic :is(.zmp-legend,.zmp-compass){display:none}
+.zmp-wrap.scenic .zmp-svg > :not(.zmp-art,.zmp-sketch,defs),.zmp-wrap.scenic :is(.zmp-legend,.zmp-compass){display:none}
+.zmp-sketch{pointer-events:none}
+.zmp-art:not(.loaded),.zmp-stamp:not(.loaded){opacity:0}
+.zmp-svg:has(.zmp-art.day.loaded):has(.zmp-art.night.loaded) .zmp-sketch{display:none}
 .zmp-stamp{width:42px;height:42px;object-fit:contain;vertical-align:middle}
 .zmp-region{fill:transparent;cursor:pointer}
 .zmp-plaque,.zmp-spot{cursor:pointer;filter:drop-shadow(0 1.5px 2px #0a173a80)}

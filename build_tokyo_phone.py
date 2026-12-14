@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """生成 综漫东京2077·龙脉密约手机 v3（完整移植原版高质感前端UI + 6部位180款混搭 + 55+侍奉玩法 + 盲盒/资产/拍卖/娱乐城/7区群聊）"""
-import base64
 import hashlib
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +15,15 @@ import phone_regex as pregex
 
 GITHUB_REPO = "2595378554-netizen/zongman-tokyo-phone"
 GITHUB_BRANCH = "main"
+# 地图单独走图片缓存。换图时先提交 maps/，再将版本锁定到该次提交。
+MAP_ART_REV = "30b88acfa3aaa6b77cfa9d89f01cc7765a7f0761"
+MAP_ART_BASES = [
+    f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@{MAP_ART_REV}/maps/",
+    f"https://fastly.jsdelivr.net/gh/{GITHUB_REPO}@{MAP_ART_REV}/maps/",
+    f"https://raw.githubusercontent.com/{GITHUB_REPO}/{MAP_ART_REV}/maps/",
+    f"https://gcore.jsdelivr.net/gh/{GITHUB_REPO}@{MAP_ART_REV}/maps/",
+    f"https://testingcf.jsdelivr.net/gh/{GITHUB_REPO}@{MAP_ART_REV}/maps/",
+]
 ASSET_BASES = [
     f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
     f"https://fastly.jsdelivr.net/gh/{GITHUB_REPO}@{GITHUB_BRANCH}/",
@@ -1638,7 +1647,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.3';
+  const ZM_VER = '3.9.4';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -4375,7 +4384,9 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
           saveUpdateMeta({ lastCheckAt: now, lastStatus: 'error', lastSource: picked.label, lastCommit: commitInfo });
           return {
             ok: false, status: 'error',
-            err: '写入本地缓存失败（可能浏览器存储空间已满或被隐私模式禁用）',
+            err: (e && (e.name === 'QuotaExceededError' || e.code === 22))
+              ? '新版已下载，但本地缓存容量不足，旧版本已保留。请勿清除酒馆数据。'
+              : '新版已下载，但浏览器不允许写入缓存。旧版本已保留，请检查站点存储权限。',
             attempts, commit: commitInfo, info: getUpdateInfo()
           };
         }
@@ -4541,18 +4552,18 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 """
 
 
+def compact_js_indent(source):
+    # 只精简常用 JS 语句前的缩进，保留换行和模板内的多行文本。
+    return re.sub(r"(?m)^ +(?=//|(?:async|function|const|let|var|if|else|return|for|while|switch|try|catch|throw)\b)", "", source)
+
+
 def build_phone_html():
-    # 本地试装包随手机携带地图，断网也可查看两种主题，不依赖线上分支。
-    art = {}
-    for key in ("day", "night", "shrine", "chinatown", "bureau", "rhodes", "academy", "special_zone", "port"):
-        with open(os.path.join(HERE, "maps", key + ".webp"), "rb") as f:
-            art[key] = "data:image/webp;base64," + base64.b64encode(f.read()).decode("ascii")
-    modules = ["const ZM_MAP_ART = " + js_json(art) + ";"]
+    modules = ["const ZM_MAP_ART = " + js_json(MAP_ART_BASES) + ";"]
     for filename in ("phone_salon_fx.js", "phone_ddz.js", "phone_bj.js",
                      "phone_gomoku.js", "phone_holdem.js", "phone_oldmaid.js", "phone_map.js"):
         with open(os.path.join(HERE, filename), encoding="utf-8") as f:
             modules.append(f.read())
-    ui_js = "\n".join([*modules, pui.PHONE_UI_JS])
+    ui_js = compact_js_indent("\n".join([*modules, pui.PHONE_UI_JS]))
     if any(token in ui_js.lower() for token in ("</script", "<!--", "\u2028", "\u2029")):
         raise ValueError("手机内联脚本含有不安全的 HTML 分隔符")
     return (
@@ -4590,7 +4601,7 @@ def build_phone_html():
 def js_json(obj):
     """Serialize to JS-safe JSON string that never breaks an enclosing HTML <script> tag."""
     return (
-        json.dumps(obj, ensure_ascii=False)
+        json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
         .replace("</", "<\\/")
         .replace("\u2028", "\\u2028")
         .replace("\u2029", "\\u2029")
@@ -4816,6 +4827,8 @@ def main():
         .replace("__GITHUB_REPO_JSON__", js_json(GITHUB_REPO))
         .replace("__GITHUB_BRANCH_JSON__", js_json(GITHUB_BRANCH))
     )
+    engine_filled = compact_js_indent(engine_filled)
+    host_pre = compact_js_indent(host_pre)
     build_hash = hashlib.sha256((engine_filled + "\n" + host_pre).encode("utf-8")).hexdigest()[:8]
     host_filled = host_pre.replace("__BUILD_HASH_JSON__", js_json(build_hash))
     full_script = engine_filled.strip() + "\n\n" + host_filled.strip() + "\n"

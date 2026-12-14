@@ -3587,6 +3587,28 @@ PHONE_UI_JS = r"""
     return `【🗺️ 寻访偶遇 · ${n}】\n目的地：${c.位置 || area.name}\n寻访对象：${n}（《${d.series}》｜身份：${c.关系}｜阶位：${c.阶位}）\n性格印象：${d.voice}\n剧情方向：我今日动身前往「${c.位置 || area.name}」一带漫步巡访，机缘巧合下与 ${n} 初次相遇。请自然细腻地写出两人初见的氛围、她的第一反应与对纯血天朝来客的印象。\n（若两人正式搭话结识，请在正文末尾 <状态更新> 中写“认识+：${n}”，并更新当前地点。）`;
   }
   const hasMap = () => typeof ZmMap !== 'undefined';
+  // 只在地图页请求图片，按资源记住本次会话里可用的镜像。切图或重绘不写 localStorage。
+  const mapMirror = new Map();
+  function loadMapImage(el) {
+    const key = el.dataset.paint, svg = el.localName === 'image';
+    const first = mapMirror.get(key) || 0;
+    let attempts = 0;
+    function loadNext() {
+      if (!el.isConnected) return;
+      if (attempts === ZM_MAP_ART.length) {
+        if (!svg) el.hidden = true;
+        return;
+      }
+      const idx = (first + attempts++) % ZM_MAP_ART.length;
+      el.onload = () => {
+        mapMirror.set(key, idx);
+        el.classList.add('loaded');
+      };
+      el.onerror = loadNext;
+      el.setAttribute(svg ? 'href' : 'src', ZM_MAP_ART[idx] + encodeURIComponent(key) + '.webp');
+    }
+    loadNext();
+  }
   const mapTierCls = t => { t = String(t || ''); return t.includes('纯血') ? 'pure' : t.includes('四阶') ? 'four' : t.includes('金') ? 'gold' : t.includes('银') ? 'silver' : t.includes('灰') ? 'gray' : 'none'; };
   function mapCharPos(n, c) {
     const d = E.CHAR_MAP[n] || {};
@@ -3708,10 +3730,7 @@ PHONE_UI_JS = r"""
       UI.zmpLight = sequence[(sequence.indexOf(lighting)+1)%3];
       render();
     });
-    $v.querySelectorAll('[data-paint]').forEach(el => {
-      const src = ZM_MAP_ART[el.dataset.paint];
-      if (src) el.setAttribute(el.localName === 'image' ? 'href' : 'src', src);
-    });
+    $v.querySelectorAll('[data-paint]').forEach(loadMapImage);
     bindClick('zmpScenic', () => { UI.zmpScenic = !UI.zmpScenic; render(); });
 
     const swallow = () => Date.now() - (UI._zmpSwallow || 0) < 350;

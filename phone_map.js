@@ -272,8 +272,12 @@ const ZmMap = (() => {
       const rail = 'M144 312 C262 326 334 374 404 387 S496 234 560 248 S600 373 728 396';
       const train = '<g class="zmp-express"><rect x="-12" y="-4" width="24" height="8" rx="4" fill="#fff" stroke="#344d72" stroke-width="1.4"/><path stroke="#e46677" stroke-width="2.6" d="M-9 0H9"/><animateMotion dur="22s" repeatCount="indefinite" rotate="auto" path="' + rail + '"/></g>';
       const wake = '<g class="zmp-ferry"><path d="M-35 -5 L0 0 -35 5" fill="none" stroke="#f2fcff" stroke-width="1.8" opacity=".7"/><path fill="white" stroke="#467baf" d="M-9 -4H5L13 0 5 4H-9Z"/><rect x="-6" y="-2" width="9" height="4" fill="#3999ba"/><animateMotion dur="49s" repeatCount="indefinite" rotate="auto" path="M1070 740 Q920 744 833 935 T640 1280"/></g>';
-      return defs + photo('day') + photo('night') + train + wake;
+      return defs + '<g class="zmp-sketch">' + sketchLayer(at) + '</g>' + photo('day') + photo('night') + train + wake;
     }
+    return defs + sketchLayer(at);
+  }
+
+  function sketchLayer(at) {
     const coast = smoothPath(MAINLAND.slice(2, -1), false, 0.6);
     const landD = 'M-400,-400 L1400,-400 L1400,190 ' + coast.replace(/^M/, 'L') + ' L500,1400 L-400,1400Z';
     const isl = id => smoothPath(AREAS[id].poly.map(p => [p[0] + (p[0] - AREAS[id].c[0]) * 0.18, p[1] + (p[1] - AREAS[id].c[1]) * 0.18]), true, 0.7);
@@ -294,7 +298,7 @@ const ZmMap = (() => {
       + '<g class="zmp-boat" transform="translate(930,300) scale(.8)">' + ICONS.ship + '<animateTransform attributeName="transform" type="translate" values="930,300;920,460;930,300" dur="48s" repeatCount="indefinite"/></g>';
     const elevator = '<line class="zmp-elev-glow" x1="845" y1="392" x2="845" y2="-400"/><line class="zmp-elev" x1="845" y1="392" x2="845" y2="-400"/><g transform="' + at(845, 330) + '"><text class="zmp-lm" x="8" y="0">轨道电梯</text></g>';
     const vignette = '<rect class="zmp-vig" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpVig)"/>';
-    return defs + '<rect class="zmp-sea" x="-1200" y="-1200" width="3400" height="3400"/><rect class="zmp-seatex" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpWaves)"/>' + waves + ships + shoal + land + park + rivers + contours + roads + maglev + bridges + elevator + vignette;
+    return '<rect class="zmp-sea" x="-1200" y="-1200" width="3400" height="3400"/><rect class="zmp-seatex" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpWaves)"/>' + waves + ships + shoal + land + park + rivers + contours + roads + maglev + bridges + elevator + vignette;
   }
 
   function stampPin(m) {
