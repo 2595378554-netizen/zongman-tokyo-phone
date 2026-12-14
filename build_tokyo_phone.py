@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """生成 综漫东京2077·龙脉密约手机 v3（完整移植原版高质感前端UI + 6部位180款混搭 + 55+侍奉玩法 + 盲盒/资产/拍卖/娱乐城/7区群聊）"""
+import base64
 import hashlib
 import json
 import os
@@ -4541,7 +4542,12 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
 
 
 def build_phone_html():
-    modules = []
+    # 本地试装包随手机携带地图，断网也可查看两种主题，不依赖线上分支。
+    art = {}
+    for key in ("day", "night", "shrine", "chinatown", "bureau", "rhodes", "academy", "special_zone", "port"):
+        with open(os.path.join(HERE, "maps", key + ".webp"), "rb") as f:
+            art[key] = "data:image/webp;base64," + base64.b64encode(f.read()).decode("ascii")
+    modules = ["const ZM_MAP_ART = " + js_json(art) + ";"]
     for filename in ("phone_salon_fx.js", "phone_ddz.js", "phone_bj.js",
                      "phone_gomoku.js", "phone_holdem.js", "phone_oldmaid.js", "phone_map.js"):
         with open(os.path.join(HERE, filename), encoding="utf-8") as f:

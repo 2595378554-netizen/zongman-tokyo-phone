@@ -3650,20 +3650,25 @@ PHONE_UI_JS = r"""
     const shown = roster.filter(o => o.pos && (filt !== 'known' || o.c.已认识) && (filt !== 'near' || !me || o.pos.area === me.area));
     const companions = st.同行 || [];
     const avatars = [], counts = {};
+    const focusArea = UI.zmpView.w < 610 ? sel : '';
     shown.forEach(o => {
       counts[o.pos.area] = (counts[o.pos.area] || 0) + 1;
-      if (!UI.zmpLayers.char || o.pos.area !== sel) return;
+      if (!UI.zmpLayers.char || o.pos.area !== focusArea) return;
       avatars.push({ n: o.n, x: o.pos.x, y: o.pos.y, sub: o.pos.sub ? o.pos.area + '|' + o.pos.sub : '', known: !!o.c.已认识, tier: mapTierCls(o.c.阶位), color: colOf(o.n), img: o.c.已认识 ? characterImageUrl(o.n, 0, false) : '', focus: companions.includes(o.n) || UI.zmpFocus === o.n });
     });
-    const bubbles = UI.zmpLayers.char ? Object.keys(counts).filter(id => id !== sel).map(id => ({ area: id, n: counts[id], x: ZmMap.AREAS[id].c[0], y: ZmMap.AREAS[id].c[1] + 4 })) : [];
+    const bubbles = UI.zmpLayers.char ? Object.keys(counts).filter(id => id !== focusArea).map(id => ({ area: id, n: counts[id], x: ZmMap.AREAS[id].c[0], y: ZmMap.AREAS[id].c[1] + 4 })) : [];
     const markers = mapMarkers(st);
     const dest = UI.zmpDest ? ZmMap.locate(UI.zmpDest) : null;
     const route = me && dest ? ZmMap.routePts(me, dest) : null;
+    if (UI._zmpAsp) UI.zmpView = ZmMap.clampView(UI.zmpView, UI._zmpAsp);
+    const landmark = a => '<img class="zmp-stamp" data-paint="' + esc(a.id) + '" alt="">';
     const svgHtml = ZmMap.svg({ view: UI.zmpView, aspect: UI._zmpAsp || 1.2, px: UI.zmpView.w / (UI._zmpWpx || 360), mapDef: E.MAP_DEF, sel, showSubs: sel || (UI.zmpView.w <= 520), me, avatars, bubbles, markers, route });
 
-    const chip = (attr, k, label, on) => `<button class="chip ${on ? 'on' : ''}" data-${attr}="${k}">${label}</button>`;
-    const filters = `<div class="zmp-bar">${[['all', '全部'], ['known', '已认识'], ['near', '同区']].map(([k, l]) => chip('zf', k, l, filt === k)).join('')}<span style="flex:1"></span>${[['char', '👥'], ['sched', '📅'], ['bounty', '🎯'], ['house', '🏠']].map(([k, l]) => chip('zl', k, l, UI.zmpLayers[k])).join('')}</div>`;
-    const wrap = `<div class="zmp-wrap" id="zmpWrap">${svgHtml}<div class="zmp-legend">${me ? '📍 ' + esc(areaDef(me.area)?.name || '') : '📍 位置不明'}${sel ? ' · 查看：' + esc(areaDef(sel).name) : ' · 点城区放大'}</div>
+    const chip = (attr, k, label, on) => `<button aria-pressed="${!!on}" class="chip ${on ? 'on' : ''}" data-${attr}="${k}">${label}</button>`;
+    const filters = `<div class="zmp-bar"><div role="group" aria-label="角色筛选">${[['all','全部'],['known','已认识'],['near','同区']].map(([k,l]) => chip('zf',k,l,filt===k)).join('')}</div><div role="group" aria-label="地图图层">${[['char','人物'],['sched','日程'],['bounty','悬赏'],['house','房产']].map(([k,l]) => chip('zl',k,l,UI.zmpLayers[k])).join('')}</div></div>`;
+    const wrap = `<div class="zmp-wrap${UI.zmpScenic ? ' scenic' : ''}" id="zmpWrap">${svgHtml}
+      <div class="zmp-legend">${sel ? landmark(areaDef(sel)) + esc(ZmMap.AREAS[sel].short) : '<span class="zmp-tokyo">東京</span> <span class="zmp-year">2077</span>'}</div>
+      <button id="zmpScenic" type="button" aria-pressed="${!!UI.zmpScenic}">${UI.zmpScenic ? '显示标注' : '赏景'}</button>
       <svg class="zmp-compass" viewBox="-20 -20 40 40" aria-hidden="true"><circle r="17"/><path class="cn" d="M0,-14 L5,0 L0,3 L-5,0Z"/><path class="cs" d="M0,14 L5,0 L0,3 L-5,0Z"/></svg>
       <div class="zmp-zoom"><button data-zz="in" title="放大">＋</button><button data-zz="out" title="缩小">－</button><button data-zz="reset" title="全图">⤢</button></div></div>`;
 
@@ -3680,32 +3685,48 @@ PHONE_UI_JS = r"""
     if (sel) {
       const a = areaDef(sel);
       const inArea = shown.filter(o => o.pos.area === sel).sort((x, y) => (y.c.已认识 ? 1 : 0) - (x.c.已认识 ? 1 : 0) || (y.c.好感 || 0) - (x.c.好感 || 0));
-      panel += `<div class="gsec zmp-panel"><div class="zmp-hd"><span>${a.icon}</span><b>${esc(a.name)}</b><button class="btn sub sm" data-zarea="">全图</button></div>
+      panel += `<div class="gsec zmp-panel"><div class="zmp-hd">${landmark(a)}<b>${esc(a.name)}</b><button class="btn sub sm" data-zarea="">全图</button></div>
         <div class="note" style="margin:0 0 6px">${esc(a.desc)}</div>
         ${a.subs.map(s => { const here = inArea.filter(o => o.pos.sub === s.id); return `<div class="pl"><div class="t"><span>${esc(s.name)}${here.length ? ` <small>👥${here.length}</small>` : ''}</span><button class="btn main sm" data-zgo="${esc(a.name)}·${esc(s.name)}">🧭 前往</button></div><div class="dd">${esc(s.desc)}</div></div>`; }).join('')}
         <h4 style="margin-top:8px">👥 在这一带的她们（${inArea.length}）</h4>
         <div class="zmp-avs">${inArea.map(o => `<button data-zchar="${esc(o.n)}" class="${o.c.已认识 ? '' : 'unk'}">${avHtml(o.n)}<span>${o.c.已认识 ? esc(o.n) : '？' + esc(o.n)}</span></button>`).join('') || '<div class="empty">当前筛选下没有人在这里</div>'}</div></div>`;
     } else {
-      panel += `<div class="gsec zmp-panel"><h4>🗾 七大城区</h4><div class="zmp-list">${E.MAP_DEF.map(a => `<div class="rowi"><span>${a.icon} <b>${esc(a.name)}</b> <small>👥${counts[a.id] || 0}${me && me.area === a.id ? ' · 📍你在这里' : ''}</small></span><button class="btn sub sm" data-zarea="${a.id}">查看</button></div>`).join('')}</div></div>`;
+      panel += `<div class="gsec zmp-panel"><h4>七大城区</h4><div class="zmp-list">${E.MAP_DEF.map(a => `<div class="rowi">${landmark(a)}<span><b>${esc(a.name)}</b> <small> · ${counts[a.id] || 0}人${me && me.area === a.id ? ' · 你在这里' : ''}</small></span><button class="btn sub sm" data-zarea="${a.id}">查看</button></div>`).join('')}</div></div>`;
     }
     const pins = markers.filter(m => !m.key.startsWith('sale:'));
     if (pins.length) panel += `<div class="gsec zmp-panel"><h4>📌 地图打点</h4><div class="zmp-list">${pins.map(m => `<div class="rowi"><span>${esc(m.icon)} ${esc(m.title)}<br><small>${esc(m.place)}</small></span><button class="btn sub sm" data-zmk="${esc(m.key)}">查看</button></div>`).join('')}</div></div>`;
 
-    page('🗺️ 2077 东京全图', '📍 你在：' + esc(st.地点 || '未知'), filters + wrap + panel, back);
+    const lighting = UI.zmpLight || 'auto';
+    const lightingText = { auto: '随主题', day: '白昼', night: '夜景' };
+    const lightButton = '<button id="zmpLight" class="btn sub sm" aria-label="切换地图昼夜">' + lightingText[lighting] + '</button>';
+    page('东京全图', '当前位置 · ' + esc(st.地点 || '未知'), filters + wrap + panel, { ...back, right:lightButton });
+    const mapBox = document.getElementById('zmpWrap');
+    if (mapBox) mapBox.dataset.light = lighting;
+    bindClick('zmpLight', () => {
+      const dark = document.documentElement.classList.contains('dk');
+      const sequence = dark ? ['auto','day','night'] : ['auto','night','day'];
+      UI.zmpLight = sequence[(sequence.indexOf(lighting)+1)%3];
+      render();
+    });
+    $v.querySelectorAll('[data-paint]').forEach(el => {
+      const src = ZM_MAP_ART[el.dataset.paint];
+      if (src) el.setAttribute(el.localName === 'image' ? 'href' : 'src', src);
+    });
+    bindClick('zmpScenic', () => { UI.zmpScenic = !UI.zmpScenic; render(); });
 
     const swallow = () => Date.now() - (UI._zmpSwallow || 0) < 350;
-    const selArea = id => { UI.zmpSel = ZmMap.AREAS[id] ? id : ''; UI.zmpView = UI.zmpSel ? ZmMap.areaView(id) : { x: 0, y: 0, w: 1000 }; render(); };
-    $v.querySelectorAll('[data-zf]').forEach(b => b.onclick = () => { UI.zmpFilt = b.dataset.zf; render(); });
-    $v.querySelectorAll('[data-zl]').forEach(b => b.onclick = () => { UI.zmpLayers[b.dataset.zl] = !UI.zmpLayers[b.dataset.zl]; render(); });
+    const selArea = id => { UI.zmpScenic = false; UI.zmpSel = ZmMap.AREAS[id] ? id : ''; UI.zmpView = UI.zmpSel ? ZmMap.areaView(id) : { x: 0, y: 0, w: 1000 }; render(); };
+    $v.querySelectorAll('[data-zf]').forEach(b => b.onclick = () => { UI.zmpScenic = false; UI.zmpFilt = b.dataset.zf; render(); });
+    $v.querySelectorAll('[data-zl]').forEach(b => b.onclick = () => { UI.zmpScenic = false; UI.zmpLayers[b.dataset.zl] = !UI.zmpLayers[b.dataset.zl]; render(); });
     $v.querySelectorAll('[data-zarea]').forEach(b => b.onclick = () => { if (!swallow()) selArea(b.dataset.zarea); });
-    $v.querySelectorAll('[data-zbub]').forEach(b => b.onclick = () => { if (!swallow()) selArea(b.dataset.zbub); });
+    $v.querySelectorAll('[data-zbub]').forEach(b => b.onclick = e => { e.stopPropagation(); if (!swallow()) selArea(b.dataset.zbub); });
     $v.querySelectorAll('[data-zsub]').forEach(b => b.onclick = () => {
       if (swallow()) return;
       const [aid, sid] = b.dataset.zsub.split('|'); const a = areaDef(aid), s = a && a.subs.find(x => x.id === sid);
       if (!s) return;
       UI.zmpSel = aid; UI.zmpDest = a.name + '·' + s.name; UI.zmpMode = ''; render();
     });
-    $v.querySelectorAll('[data-zgo]').forEach(b => b.onclick = () => { UI.zmpDest = b.dataset.zgo; UI.zmpMode = ''; render(); try { $v.scrollTop = 0; } catch (e) { } });
+    $v.querySelectorAll('[data-zgo]').forEach(b => b.onclick = () => { UI.zmpScenic = false; UI.zmpDest = b.dataset.zgo; UI.zmpMode = ''; render(); try { $v.scrollTop = 0; } catch (e) { } });
     $v.querySelectorAll('[data-zeta]').forEach(b => b.onclick = () => { UI.zmpMode = b.dataset.zeta; render(); });
     $v.querySelectorAll('[data-zchar]').forEach(b => b.onclick = () => {
       if (swallow()) return;
@@ -3724,8 +3745,8 @@ PHONE_UI_JS = r"""
     });
     $v.querySelectorAll('[data-zz]').forEach(b => b.onclick = () => {
       const v = UI.zmpView, z = b.dataset.zz;
-      if (z === 'reset') { UI.zmpSel = ''; UI.zmpView = { x: 0, y: 0, w: 1000 }; }
-      else { const f = z === 'in' ? 1 / 1.4 : 1.4, nw = ZmMap.clampView({ x: 0, y: 0, w: v.w * f }).w; UI.zmpView = ZmMap.clampView({ x: v.x + (v.w - nw) / 2, y: v.y + (v.w - nw) / 2, w: nw }); }
+      if (z === 'reset') { UI.zmpScenic = false; UI.zmpSel = ''; UI.zmpView = { x: 0, y: 0, w: 1000 }; }
+      else { const f = z === 'in' ? 1 / 1.4 : 1.4, nw = ZmMap.clampView({ x: 0, y: 0, w: v.w * f }, UI._zmpAsp).w; UI.zmpView = ZmMap.clampView({ x: v.x + (v.w - nw) / 2, y: v.y + (v.w - nw) / 2, w: nw }, UI._zmpAsp); }
       render();
     });
     bindClick('zmpCancel', () => { UI.zmpDest = ''; UI.zmpMode = ''; render(); });
@@ -3752,11 +3773,11 @@ PHONE_UI_JS = r"""
     const zoomAt = (f, cx, cy) => {
       const r = rect(), v = UI.zmpView, fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
       const mx = v.x + fx * v.w, my = v.y + v.w * (0.5 - asp / 2 + fy * asp);
-      const nw = ZmMap.clampView({ x: 0, y: 0, w: v.w * f }).w;
-      UI.zmpView = ZmMap.clampView({ x: mx - fx * nw, y: my - nw * (0.5 - asp / 2 + fy * asp), w: nw });
+      const nw = ZmMap.clampView({ x: 0, y: 0, w: v.w * f }, asp).w;
+      UI.zmpView = ZmMap.clampView({ x: mx - fx * nw, y: my - nw * (0.5 - asp / 2 + fy * asp), w: nw }, asp);
       apply();
     };
-    const pan = (dx, dy) => { const r = rect(), k = UI.zmpView.w / r.width; UI.zmpView = ZmMap.clampView({ x: UI.zmpView.x - dx * k, y: UI.zmpView.y - dy * k, w: UI.zmpView.w }); apply(); };
+    const pan = (dx, dy) => { const r = rect(), k = UI.zmpView.w / r.width; UI.zmpView = ZmMap.clampView({ x: UI.zmpView.x - dx * k, y: UI.zmpView.y - dy * k, w: UI.zmpView.w }, asp); apply(); };
     const pts = new Map(); let moved = 0, last = null, lastDist = 0;
     const centroid = () => { const a = [...pts.values()]; return { x: a.reduce((s, p) => s + p.x, 0) / a.length, y: a.reduce((s, p) => s + p.y, 0) / a.length }; };
     const spanOf = () => { const a = [...pts.values()]; return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; };

@@ -2,6 +2,22 @@
 const ZmMap = (() => {
   "use strict";
   const SIZE = 1000, KM_PER_UNIT = 60 / SIZE;
+  const ART = typeof ZM_MAP_ART !== 'undefined' ? ZM_MAP_ART : null;
+  // 插画按原 1000 × 1000 世界坐标出血。仅修正显示位置，地点、距离、时间共用原逻辑。
+  const FRAME = { x: -76, y: -268, w: 1152, h: 1536 };
+  const CAPTIONS = {
+    shrine: [168, 365], bureau: [556, 286], chinatown: [328, 467],
+    special_zone: [823, 480], rhodes: [481, 651], academy: [785, 731], port: [603, 934]
+  };
+  const SHORT = {
+    academy_seminar: '研讨会', academy_trinity: '三一学区', academy_torch: '星炬', academy_mmr: '校医室',
+    academy_normal: '普通科', academy_anime: '高中部', bureau_hq: '统筹部', bureau_sec6: '对空六课',
+    bureau_vault: '金库', bureau_ops: '暗面特勤', bureau_anime: '协力组', shrine_narukami: '鸣神大社',
+    shrine_mountain: '后山仙居', shrine_chapel: '隐修圣堂', ct_theater: '星环剧院', ct_maid: '甜品街',
+    ct_akiba: '秋叶原', ct_salon: '名流沙龙', rhodes_med: '医疗部', rhodes_lab: '观测室',
+    rhodes_lib: '禁书库', sz_jade: '群玉阁', sz_embassy: '使馆区', port_donghuang: '镇守府',
+    port_dock: '巡防码头', port_shrine: '龙神祠'
+  };
 
   // 本岛海岸线（含港区半岛），北在上，东京湾在右下。
   const MAINLAND = [[0, 0], [1000, 0], [1000, 190], [950, 235], [885, 250], [830, 290], [740, 320], [700, 340], [680, 400], [655, 460], [665, 515], [630, 560], [600, 610], [575, 680], [540, 740], [600, 775], [690, 785], [730, 830], [700, 880], [630, 905], [560, 915], [520, 960], [500, 1000], [0, 1000]];
@@ -183,7 +199,16 @@ const ZmMap = (() => {
     const w = Math.max(280, Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.6);
     return clampView({ x: (b.x0 + b.x1) / 2 - w / 2, y: (b.y0 + b.y1) / 2 - w / 2, w });
   }
-  function clampView(v) {
+  function clampView(v, aspect) {
+    if (ART) {
+      const k = aspect > 0 ? aspect : 1;
+      const w = Math.min(1100, FRAME.h / k, Math.max(160, +v.w || SIZE));
+      const mx = (FRAME.w - w) / 2;
+      const my = (FRAME.h - w * k) / 2;
+      const mid = (SIZE - w) / 2;
+      return { x: Math.min(mid + mx, Math.max(mid - mx, +v.x || 0)),
+               y: Math.min(mid + my, Math.max(mid - my, +v.y || 0)), w };
+    }
     const w = Math.min(1100, Math.max(160, +v.w || SIZE));
     const x = Math.min(SIZE - w * 0.3, Math.max(-w * 0.7 + 0, +v.x || 0));
     const y = Math.min(SIZE - w * 0.3, Math.max(-w * 0.7 + 0, +v.y || 0));
@@ -191,6 +216,7 @@ const ZmMap = (() => {
   }
   function viewBox(v, aspect) {
     const k = aspect > 0 ? aspect : 1;
+    if (ART) v = clampView(v, k);
     const h = v.w * k;
     return [r1(v.x), r1(v.y + v.w / 2 - h / 2), r1(v.w), r1(h)].join(' ');
   }
@@ -229,6 +255,11 @@ const ZmMap = (() => {
     let d = 'M' + pts[0][0] + ',' + pts[0][1];
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i];
+      if (ART && ((a === PIER[0] && b === PIER[1]) || (a === PIER[1] && b === PIER[0]) ||
+                  (a === PIER[2] && b === PIER[3]) || (a === PIER[3] && b === PIER[2]))) {
+        d += ' L' + b[0] + ',' + b[1];
+        continue;
+      }
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1];
       d += ' Q' + r1(mx - dy * 0.12) + ',' + r1(my + dx * 0.12) + ' ' + b[0] + ',' + b[1];
     }
@@ -236,6 +267,13 @@ const ZmMap = (() => {
   }
 
   function baseLayer(defs, at) {
+    if (ART) {
+      const photo = theme => '<image class="zmp-art ' + theme + '" x="' + FRAME.x + '" y="' + FRAME.y + '" width="' + FRAME.w + '" height="' + FRAME.h + '" preserveAspectRatio="none" data-paint="' + theme + '"/>';
+      const rail = 'M144 312 C262 326 334 374 404 387 S496 234 560 248 S600 373 728 396';
+      const train = '<g class="zmp-express"><rect x="-12" y="-4" width="24" height="8" rx="4" fill="#fff" stroke="#344d72" stroke-width="1.4"/><path stroke="#e46677" stroke-width="2.6" d="M-9 0H9"/><animateMotion dur="22s" repeatCount="indefinite" rotate="auto" path="' + rail + '"/></g>';
+      const wake = '<g class="zmp-ferry"><path d="M-35 -5 L0 0 -35 5" fill="none" stroke="#f2fcff" stroke-width="1.8" opacity=".7"/><path fill="white" stroke="#467baf" d="M-9 -4H5L13 0 5 4H-9Z"/><rect x="-6" y="-2" width="9" height="4" fill="#3999ba"/><animateMotion dur="49s" repeatCount="indefinite" rotate="auto" path="M1070 740 Q920 744 833 935 T640 1280"/></g>';
+      return defs + photo('day') + photo('night') + train + wake;
+    }
     const coast = smoothPath(MAINLAND.slice(2, -1), false, 0.6);
     const landD = 'M-400,-400 L1400,-400 L1400,190 ' + coast.replace(/^M/, 'L') + ' L500,1400 L-400,1400Z';
     const isl = id => smoothPath(AREAS[id].poly.map(p => [p[0] + (p[0] - AREAS[id].c[0]) * 0.18, p[1] + (p[1] - AREAS[id].c[1]) * 0.18]), true, 0.7);
@@ -259,6 +297,109 @@ const ZmMap = (() => {
     return defs + '<rect class="zmp-sea" x="-1200" y="-1200" width="3400" height="3400"/><rect class="zmp-seatex" x="-1200" y="-1200" width="3400" height="3400" fill="url(#zmpWaves)"/>' + waves + ships + shoal + land + park + rivers + contours + roads + maglev + bridges + elevator + vignette;
   }
 
+  function stampPin(m) {
+    const glyph = m.cls === 'sched'
+      ? '<path d="M-5 -4H5V5H-5Z M-5 -1H5 M-2.5 -6V-3 M2.5 -6V-3"/>'
+      : m.cls?.startsWith('bounty')
+      ? '<circle r="5"/><circle r="1.6"/><path d="M2 -2L6 -6"/>'
+      : '<path d="M-6 0L0 -5.5 6 0M-4.5 -1V5H-1V1H1V5H4.5V-1"/>';
+    return '<title>'+esc(m.title || m.key)+'</title><g class="zmp-symbol" transform="translate(0,-19)"><circle r="13" fill="transparent"/><path class="zmp-token" d="M0 15L-5 9A10.5 10.5 0 1 1 5 9Z"/><g stroke="#fff" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">'+glyph+'</g></g>';
+  }
+
+  // 按屏幕像素排版。名称、人数、住宅入口共享一条标牌，图钉和头像避开已占用的位置。
+  function atlasLayout(o, view, px, at, defMap) {
+    const rects = [], tags = [], links = [], attached = new Set();
+    const expanded = o.showSubs && view.w < 610;
+    const bounds = viewBox(view, o.aspect).split(' ').map(Number);
+    const reserve = (x, y, w, h) => rects.push([x, y, (w/2 + 2) * px, (h/2 + 2) * px]);
+    const near = (x, y, w, h) => {
+      // 优先保持原坐标，之后寻找最近的空位。
+      let best = [x, y], score = Infinity;
+      const test = (cx, cy, distance) => {
+        const margin = Math.min(cx - bounds[0] - w * px / 2, bounds[0] + bounds[2] - cx - w * px / 2,
+          cy - bounds[1] - h * px / 2, bounds[1] + bounds[3] - cy - h * px / 2);
+        const cost = distance + Math.min(50, Math.max(0, 3 - margin / px)) * 2;
+        if (cost >= score || rects.some(([a,b,r,s]) => Math.abs(cx-a) < r + w*px/2 && Math.abs(cy-b) < s + h*px/2)) return;
+        best = [cx,cy]; score = cost;
+      };
+      test(x,y,0);
+      for (let r=10;r<=120 && score>r;r+=10) {
+        for (let i=0;i<16;i++) {
+          const a = i * Math.PI / 8;
+          test(x+Math.cos(a)*r*px,y+Math.sin(a)*r*px,r);
+        }
+      }
+      reserve(best[0],best[1],w,h);
+      return best;
+    };
+    const connect = (x,y,a,b) => {
+      if (Math.hypot(a-x,b-y) < px*17) return;
+      links.push('<path class="zmp-lead" d="M'+r1(x)+','+r1(y)+'L'+r1(a)+','+r1(b)+'"/>');
+    };
+    const names = Object.keys(AREAS);
+    const hits = names.map(id => '<path class="zmp-region" data-zarea="'+id+'" d="'+smoothPath(AREAS[id].poly,true,.55)+'"/>').join('');
+    if (o.me) reserve(o.me.x,o.me.y,17,17);
+    if (expanded) {
+      for (const [id,S] of Object.entries(SUBS)) {
+        if (o.showSubs!==true && S.a!==o.showSubs) continue;
+        const [x,y]=S.p, name=SHORT[id] || id;
+        const full = (defMap[S.a]?.subs || []).find(s=>s.id===id)?.name || name;
+        const w = name.length * 12 + 16;
+        const [a,b]=near(x,y-17*px,w,23);
+        connect(x,y,a,b);
+        tags.push('<g class="zmp-spot" data-zsub="'+S.a+'|'+id+'"><title>'+esc(full)+'</title>'
+          +'<g transform="'+at(x,y)+'"><circle r="10" fill="transparent"/><circle r="4.5" class="zmp-pearl"/></g>'
+          +'<g transform="'+at(a,b)+'"><rect class="zmp-tag-bg" x="'+(-w/2)+'" y="-11" width="'+w+'" height="22" rx="7"/><text y="4" text-anchor="middle">'+esc(name)+'</text></g></g>');
+      }
+    }
+    for (const id of names) {
+      if (expanded && (o.showSubs===true || o.showSubs===id)) continue;
+      const A=AREAS[id], count=(o.bubbles||[]).find(b=>b.area===id);
+      const home=(o.markers||[]).find(m=>m.area===id && (m.cls==='sale'||m.cls==='house'));
+      const title=A.short, w=title.length*12.5+18+(count?25:0), hw=home?23:0;
+      const [cx,cy]=CAPTIONS[id];
+      const ww=(w+hw)/2;
+      const x=view.w>=960 ? Math.max((ww+4)*px,Math.min(1000-(ww+4)*px,cx)) : cx;
+      const [a,b]=near(x,cy,w+hw,25);
+      const start=-ww;
+      let tag='<g class="zmp-plaque'+(o.me?.area===id?' here':'')+'" transform="'+at(a,b)+'"><g data-zarea="'+id+'">'
+        +'<rect class="zmp-tag-bg" x="'+start+'" y="-12.5" width="'+w+'" height="25" rx="8"/>'
+        +'<text x="'+(start+9)+'" y="4.3">'+esc(title)+'</text>';
+      if (count) tag+='<g data-zbub="'+id+'"><rect class="zmp-count" x="'+(start+w-25)+'" y="-9" width="21" height="18" rx="6"/><text class="zmp-count-t" text-anchor="middle" x="'+(start+w-14.5)+'" y="3.8">'+count.n+'</text></g>';
+      tag+='</g>';
+      if (home) {
+        attached.add(home);
+        tag+='<g class="zmp-home '+home.cls+'" data-zmk="'+esc(home.key)+'" transform="translate('+(ww-10)+',0)"><title>'+esc(home.title)+'</title><rect x="-10" y="-11" width="20" height="22" rx="7"/><path d="M-6 0L0 -5.5 6 0M-4.5 -1V5H-1V1H1V5H4.5V-1"/></g>';
+      }
+      tags.push(tag+'</g>');
+    }
+    if (view.w < 520) {
+      for (const l of LANDMARKS) {
+        if (o.sel && l.a !== o.sel) continue;
+        const [x,y]=l.p, [a,b]=near(x,y,l.name.length*11+12,16);
+        tags.push('<text class="zmp-place" transform="'+at(a,b)+'" text-anchor="middle" y="3.5">'+esc(l.name)+'</text>');
+      }
+    }
+    const pin = m => {
+      const [x,y]=near(m.x,m.y-21*px,24,27);
+      connect(m.x,m.y,x,y);
+      return at(x,y+19*px);
+    };
+    const face = (x,y,dx,dy) => {
+      const [a,b]=near(x+dx*px,y+dy*px,29,29);
+      connect(x,y,a,b);
+      return at(a,b);
+    };
+    return {hits, tags:tags.join(''), links, pin, face, attached};
+  }
+
+  // 从两幅画中量出的桥头。路线过桥时沿着桥面走，不改变里程计算。
+  const PIER = [[643,371],[729,398],[595,562],[662,589]];
+  function artRoute(pts) {
+    const source = [...BRIDGES.special_zone,...BRIDGES.academy];
+    return pts.map(p=>PIER[source.indexOf(p)] || p);
+  }
+
   // opt: {view, aspect, mapDef, sel, showSubs, me, avatars, bubbles, markers, route}
   // 点状符号按屏幕像素绘制：px = 每屏幕像素对应的地图单位（按 360px 宽估算），缩放后保持大小不变。
   function svg(opt) {
@@ -276,7 +417,8 @@ const ZmMap = (() => {
       + '<clipPath id="zmpClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>';
     const defMap = {};
     (o.mapDef || []).forEach(d => { defMap[d.id] = d; });
-    const areas = Object.keys(AREAS).map(id => {
+    const layout = ART && atlasLayout(o, view, px, at, defMap);
+    const areas = layout ? layout.hits : Object.keys(AREAS).map(id => {
       const A = AREAS[id], d = defMap[id] || { name: id, icon: '' };
       const on = o.sel === id ? ' on' : '';
       const label = view.w > 600 ? A.short : d.name;
@@ -286,15 +428,19 @@ const ZmMap = (() => {
         + icon(AREA_ICON[id], at(A.c[0], A.c[1] - 34 * px), 'big')
         + '<g class="zmp-alabel" transform="' + at(A.c[0], A.c[1] - 22 * px) + '"><rect x="' + (-pw / 2) + '" y="-9" width="' + pw + '" height="18" rx="9"/><circle class="zmp-adot" cx="' + (-pw / 2 + 9) + '" cy="0" r="3.5"/><text x="5" y="4" text-anchor="middle">' + esc(label) + '</text></g></g>';
     }).join('');
-    const subs = o.showSubs ? Object.keys(SUBS).filter(id => o.showSubs === true || o.showSubs === SUBS[id].a).map(id => {
+    const subs = layout ? layout.tags : o.showSubs ? Object.keys(SUBS).filter(id => o.showSubs === true || o.showSubs === SUBS[id].a).map(id => {
       const S = SUBS[id], d = defMap[S.a], sd = d && (d.subs || []).find(x => x.id === id);
       return '<g class="zmp-sub" data-zsub="' + S.a + '|' + id + '" transform="' + at(S.p[0], S.p[1]) + '"><circle class="zmp-hit" r="13"/><rect class="zmp-sdot" x="-4.5" y="-4.5" width="9" height="9" rx="2" transform="rotate(45)"/>'
         + '<text class="zmp-slabel" y="-9" text-anchor="middle">' + esc(sd ? sd.name : id) + '</text></g>';
     }).join('') : '';
-    const lms = view.w > 700 ? icon('tower', at(492, 505), 'mini') : LANDMARKS.map(l => '<g class="zmp-lmg" transform="' + at(l.p[0], l.p[1]) + '">' + (l.id === 'tower' ? icon('tower', 'scale(.8)', 'mini') : '<circle class="zmp-lmdot" r="2.5"/>') + '<text class="zmp-lm" x="6" y="3.5">' + esc(l.name) + '</text></g>').join('');
-    const route = o.route && o.route.length > 1 ? '<path class="zmp-route-c" d="' + curvePath(o.route) + '"/><path class="zmp-route" d="' + curvePath(o.route) + '"/><g transform="' + at(o.route[o.route.length - 1][0], o.route[o.route.length - 1][1]) + '"><circle class="zmp-dest" r="8"/></g>' : '';
-    const markers = (o.markers || []).map(m => '<g class="zmp-mk ' + esc(m.cls || '') + '" data-zmk="' + esc(m.key) + '" transform="' + at(m.x + (m.dx || 0) * px, m.y + (m.dy || 0) * px) + '"><ellipse class="zmp-pinsh" cx="0" cy="1" rx="5" ry="2"/><path class="zmp-pin" d="M0,0 C-4,-7 -11,-11 -11,-19 A11,11 0 1 1 11,-19 C11,-11 4,-7 0,0Z"/><circle class="zmp-pinin" cx="0" cy="-19" r="8"/><text class="zmp-emo" text-anchor="middle" y="-14.5">' + esc(m.icon) + '</text></g>').join('');
-    const bubbles = (o.bubbles || []).map(b => '<g class="zmp-bub" data-zbub="' + esc(b.area) + '" transform="' + at(b.x, b.y) + '"><rect x="-21" y="-11" width="42" height="22" rx="11"/><circle class="zmp-bubic" cx="-10" cy="-2.5" r="3"/><path class="zmp-bubic" d="M-15.5,6 Q-10,-1 -4.5,6Z"/><text text-anchor="middle" x="5" y="4.2">' + b.n + '</text></g>').join('');
+    const lms = layout ? '' : view.w > 700 ? icon('tower', at(492, 505), 'mini') : LANDMARKS.map(l => '<g class="zmp-lmg" transform="' + at(l.p[0], l.p[1]) + '">' + (l.id === 'tower' ? icon('tower', 'scale(.8)', 'mini') : '<circle class="zmp-lmdot" r="2.5"/>') + '<text class="zmp-lm" x="6" y="3.5">' + esc(l.name) + '</text></g>').join('');
+    const points = ART && o.route ? artRoute(o.route) : o.route;
+    const route = o.route && o.route.length > 1 ? '<path class="zmp-route-c" d="' + curvePath(points) + '"/><path class="zmp-route" d="' + curvePath(points) + '"/><g transform="' + at(o.route[o.route.length - 1][0], o.route[o.route.length - 1][1]) + '"><circle class="zmp-dest" r="8"/></g>' : '';
+    const markers = (o.markers || []).filter(m => !layout || !layout.attached.has(m)).map(m => {
+      const tr = layout ? layout.pin(m) : at(m.x + (m.dx || 0) * px, m.y + (m.dy || 0) * px);
+      return '<g class="zmp-mk ' + esc(m.cls || '') + '" data-zmk="' + esc(m.key) + '" transform="' + tr + '">' + stampPin(m) + '</g>';
+    }).join('');
+    const bubbles = layout ? '' : (o.bubbles || []).map(b => '<g class="zmp-bub" data-zbub="' + esc(b.area) + '" transform="' + at(b.x, b.y) + '"><rect x="-21" y="-11" width="42" height="22" rx="11"/><circle class="zmp-bubic" cx="-10" cy="-2.5" r="3"/><path class="zmp-bubic" d="M-15.5,6 Q-10,-1 -4.5,6Z"/><text text-anchor="middle" x="5" y="4.2">' + b.n + '</text></g>').join('');
     // 同一锚点：已认识的逐个画头像，未认识的折叠成一个「?N」气泡（点击打开该子分区），整体在锚点下方环形错开。
     const groups = {};
     (o.avatars || []).forEach(a => { const k = a.x + ',' + a.y; (groups[k] = groups[k] || []).push(a); });
@@ -305,19 +451,19 @@ const ZmMap = (() => {
       const off = spread(items.length, 25);
       const R = 11;
       return items.map((a, i) => {
-        const tr = at(a.x + off[i][0] * px, a.y + (off[i][1] + 24) * px);
+        const tr = layout ? layout.face(a.x,a.y,off[i][0],off[i][1]+24) : at(a.x + off[i][0] * px, a.y + (off[i][1] + 24) * px);
         if (a.ghost) return '<g class="zmp-av unk"' + (a.sub ? ' data-zsub="' + esc(a.sub) + '"' : '') + ' transform="' + tr + '"><circle class="zmp-ghost" r="' + R + '"/><text class="zmp-init" text-anchor="middle" y="4">?' + a.ghost + '</text><circle class="zmp-ring" r="' + R + '"/></g>';
         const inner = a.known
           ? '<circle r="' + R + '" fill="' + esc(a.color || '#ff8fb1') + '"/><text class="zmp-init" text-anchor="middle" y="4">' + esc((a.n || '?')[0]) + '</text>'
             + (a.img ? '<image href="' + esc(a.img) + '" x="-' + R + '" y="-' + R + '" width="' + (2 * R) + '" height="' + (2 * R) + '" clip-path="url(#zmpClip)" preserveAspectRatio="xMidYMin slice"/>' : '')
           : '<circle class="zmp-ghost" r="' + R + '"/><text class="zmp-init" text-anchor="middle" y="4">?</text>';
-        const tag = a.known && view.w < 300 ? '<g class="zmp-ntag"><rect x="' + (-(a.n.length * 5.5 + 8) / 2) + '" y="' + (R + 2) + '" width="' + (a.n.length * 5.5 + 8) + '" height="12" rx="6"/><text y="' + (R + 11) + '" text-anchor="middle">' + esc(a.n) + '</text></g>' : '';
+        const tag = !ART && a.known && view.w < 300 ? '<g class="zmp-ntag"><rect x="' + (-(a.n.length * 5.5 + 8) / 2) + '" y="' + (R + 2) + '" width="' + (a.n.length * 5.5 + 8) + '" height="12" rx="6"/><text y="' + (R + 11) + '" text-anchor="middle">' + esc(a.n) + '</text></g>' : '';
         return '<g class="zmp-av' + (a.known ? '' : ' unk') + (a.focus ? ' focus' : '') + (a.tier ? ' t-' + esc(a.tier) : '') + '" data-zchar="' + esc(a.n) + '" transform="' + tr + '"><circle class="zmp-halo" r="' + (R + 3.5) + '"/>' + inner + '<circle class="zmp-ring" r="' + R + '"/>' + tag + '</g>';
       }).join('');
     }).join('');
     const me = o.me ? '<g class="zmp-me" transform="' + at(o.me.x, o.me.y) + '"><circle class="zmp-pulse" r="15"/><circle class="zmp-pulse p2" r="15"/><circle class="zmp-mehalo" r="10"/><circle class="zmp-medot" r="6"/><g class="zmp-metag"><rect x="12" y="-8" width="54" height="16" rx="8"/><path d="M12.5,-4 L8,0 L12.5,4Z"/><text text-anchor="middle" x="39" y="3.5">你在这里</text></g></g>' : '';
     return '<svg class="zmp-svg" id="zmpSvg" xmlns="http://www.w3.org/2000/svg" viewBox="' + viewBox(view, o.aspect) + '" preserveAspectRatio="xMidYMid meet">'
-      + baseLayer(defs, at) + areas + lms + route + subs + markers + bubbles + avs + me + '</svg>';
+      + baseLayer(defs, at) + areas + lms + route + (layout ? layout.links.join('') : '') + subs + markers + bubbles + avs + me + '</svg>';
   }
 
   return { SIZE, KM_PER_UNIT, AREAS, SUBS, LANDMARKS, BRIDGES, locate, detectArea, spread, eta, fastest, routePts, areaView, clampView, viewBox, svg, landOf };
