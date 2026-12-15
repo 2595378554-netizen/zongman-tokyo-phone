@@ -84,7 +84,7 @@ const ZM_ENGINE = (function () {
   const ART_REVISION = __ART_REVISION_JSON__;
 
   const START_WALLET = 6000;
-  const LV_XP = [0, 50, 140, 280, 480];
+  const LV_XP = [0, 150, 450, 950, 1800];
   const LV_NAME = ['龙脉初醒', '银印之主', '金印御使', '紫金枢密', '九天真龙'];
   const LV_DESC = [
     '可约：未入会 & 一阶·灰印 ｜ 亲密接触（破防25后解擦边动手） ｜ 日常与约会装',
@@ -98,9 +98,12 @@ const ZM_ENGINE = (function () {
   const BREAKTHROUGH_XP = 30;
   const BREAKTHROUGH_FAV = 3;
   const FAV_OVERFLOW_MAX = 10;
-  const KNOWN_XP = 8;
+  const KNOWN_XP = 3;
   const APPT_XP = 15;
-  const TURN_XP = 4;
+  const TURN_XP = 2;
+  const SIGN_XP = 5;
+  const BIZ_SHOP_XP = 3;
+  const BIZ_DAILY_XP_CAP = 6;
   const DEFAULT_FAV_CAP = 20;
   const DEFAULT_SMS_FAV_CAP = 5;
   const SETTLE_CASH = { S: 800, A: 450, B: 200, C: 0 };
@@ -778,11 +781,15 @@ const ZM_ENGINE = (function () {
     return st.角色[n];
   }
 
-  function markKnown(st, n, c, log, announce) {
+  function markKnown(st, n, c, log, announce, noXp) {
     if (!c || c.已认识) return false;
     c.已认识 = true;
-    if (announce && log) log.push(`✨ 结识 ${n}（+${KNOWN_XP}XP）`);
-    gainXP(st, KNOWN_XP, log, '');
+    if (noXp) {
+      if (announce && log) log.push(`✨ 结识 ${n}`);
+    } else {
+      if (announce && log) log.push(`✨ 结识 ${n}（+${KNOWN_XP}XP）`);
+      gainXP(st, KNOWN_XP, log, '');
+    }
     return true;
   }
 
@@ -801,12 +808,12 @@ const ZM_ENGINE = (function () {
     return c.好感 >= g.at ? g : null;
   }
 
-  function doBreakthrough(st, rawName, log) {
+  function doBreakthrough(st, rawName, log, noPassiveXp) {
     const n = canonName(st, rawName);
     if (!n) return false;
     const c = ensureChar(st, n);
     if (!c) return false;
-    markKnown(st, n, c, log, false);
+    markKnown(st, n, c, log, false, noPassiveXp);
     const b = c.突破 || 0;
     if (b >= 4) return false;
     const g = GATE_INFO[b];
@@ -931,13 +938,13 @@ const ZM_ENGINE = (function () {
     return c.好感 - old;
   }
 
-  function applyChar(st, rawName, val, log, favTouched) {
+  function applyChar(st, rawName, val, log, favTouched, noPassiveXp) {
     const n = canonName(st, rawName);
     if (!n || !CHAR_MAP[n]) return;
     if (!st.角色[n] && !/好感|阶段|关系|阶位|位置|认识|学伴|伴读|签证|醋意|危险/.test(String(val))) return;
     const c = ensureChar(st, n);
     if (!c) return;
-    markKnown(st, n, c, log, false);
+    markKnown(st, n, c, log, false, noPassiveXp);
     const previousJealousy = c.醋意;
     String(val).split(/[｜|；;，,]/).map(T).filter(Boolean).forEach(tok => {
       let m;
@@ -1029,7 +1036,7 @@ const ZM_ENGINE = (function () {
     });
   }
 
-  function applyLine(st, line, log, favTouched) {
+  function applyLine(st, line, log, favTouched, noPassiveXp) {
     line = T(line).replace(/^[·•\-*]\s*/, '');
     if (!line) return;
     const cm = line.match(/^([^：:=+\-－＋＝]+?)\s*([+\-－＋=＝]?)\s*[：:]\s*(.*)$/);
@@ -1115,7 +1122,7 @@ const ZM_ENGINE = (function () {
       splitList(val).forEach(x => {
         const cn = canonName(st, x);
         const c = cn && ensureChar(st, cn);
-        if (c) markKnown(st, cn, c, log, true);
+        if (c) markKnown(st, cn, c, log, true, noPassiveXp);
       });
       return;
     }
@@ -1131,7 +1138,7 @@ const ZM_ENGINE = (function () {
         if (names.length && op !== '+') st.同行 = [];
         names.forEach(cn => {
           const c = ensureChar(st, cn);
-          if (c) { markKnown(st, cn, c, log, false); if (!st.同行.includes(cn)) st.同行.push(cn); }
+          if (c) { markKnown(st, cn, c, log, false, noPassiveXp); if (!st.同行.includes(cn)) st.同行.push(cn); }
         });
       }
       previous.filter(n => !st.同行.includes(n)).forEach(n => log.push(`结束同行 · ${n}`));
@@ -1143,7 +1150,7 @@ const ZM_ENGINE = (function () {
       splitList(val).forEach(x => {
         const off = op === '-' || /取消|解除/.test(x);
         const cn = canonName(st, x.replace(/^(?:委任|成为|解除|取消)\s*/, '')); if (!cn) return;
-        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false);
+        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false, noPassiveXp);
         if (off) {
           if (c.学伴) log.push(`📚 解除 ${cn} 的专属学伴身份`);
           c.学伴 = false; st.学伴 = st.学伴.filter(y => y !== cn);
@@ -1159,7 +1166,7 @@ const ZM_ENGINE = (function () {
       splitList(val).forEach(x => {
         const off = op === '-' || /取消|收回|撤销/.test(x);
         const cn = canonName(st, x.replace(/^(?:赐予|签发|收回|取消|撤销)\s*/, '')); if (!cn) return;
-        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false);
+        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false, noPassiveXp);
         if (c.阶位 === '纯血天朝') { c.签证 = true; return; }
         const nextV = !off;
         if (c.签证 !== nextV) log.push(nextV ? `🛸 已为 ${cn} 签发浮空神州通行签证` : `🛸 已收回 ${cn} 的浮空神州签证`);
@@ -1171,7 +1178,7 @@ const ZM_ENGINE = (function () {
     if (key === '撞见') {
       splitList(val).forEach(x => {
         const cn = canonName(st, x); if (!cn) return;
-        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false);
+        const c = ensureChar(st, cn); if (!c) return; markKnown(st, cn, c, log, false, noPassiveXp);
         c.醋意 = Math.min(5, (c.醋意 || 0) + 1);
         st.撞见记录.push({ who: cn, date: st.日期, place: st.地点 });
         log.push(`⚡ 被 ${cn} 撞见（醋意 ${c.醋意}/5）`);
@@ -1396,7 +1403,7 @@ const ZM_ENGINE = (function () {
     }
 
     if (key === '突破' || key === '里程碑' || key === '里程碑完成') {
-      doBreakthrough(st, val.split(/[｜|]/)[0], log);
+      doBreakthrough(st, val.split(/[｜|]/)[0], log, noPassiveXp);
       return;
     }
 
@@ -1405,7 +1412,7 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    applyChar(st, key, val, log, favTouched);
+    applyChar(st, key, val, log, favTouched, noPassiveXp);
   }
 
   function detHash(str) {
@@ -1415,7 +1422,7 @@ const ZM_ENGINE = (function () {
     return h;
   }
 
-  function parseSettlements(st, text, floorIdx, log, favTouched) {
+  function parseSettlements(st, text, floorIdx, log, favTouched, noPassiveXp) {
     const sm = String(text || '').match(/<约会结算>([\s\S]*?)<\/约会结算>/i);
     if (!sm) return;
     const blk = sm[1];
@@ -1426,7 +1433,7 @@ const ZM_ENGINE = (function () {
     const rate = rateM ? rateM[1].toUpperCase() : 'A';
     const whoList = whoM ? splitList(whoM[1]).map(x => canonName(st, x)).filter(Boolean) : [];
     const whoLabel = whoList.join('、') || '本次密约';
-    whoList.forEach(n => { const c = ensureChar(st, n); if (!c) return; markKnown(st, n, c, log, false); c.约会次数 = (c.约会次数 || 0) + 1; });
+    whoList.forEach(n => { const c = ensureChar(st, n); if (!c) return; markKnown(st, n, c, log, false, noPassiveXp); c.约会次数 = (c.约会次数 || 0) + 1; });
 
     // 防吞兜底：若 AI 仅在 <约会结算> 写了「好感：原值→新值」却漏在 <状态更新> 写，自动补录
     if (favM && whoList.length) {
@@ -1522,18 +1529,19 @@ const ZM_ENGINE = (function () {
       st.刚升级 = 0;
       const m = msgs[i];
       if (m && m.role === 'assistant') {
+        const isGreeting = i === 0;
         const logStart = logs.length;
         const favTouched = new Set();
         const rawMsg = m.message || '';
         const mrx0 = /<里程碑完成\s+[^>]*对象\s*=\s*["']([^"']+)["'][^>]*\/?>/gi;
         let mm0;
-        while ((mm0 = mrx0.exec(rawMsg))) doBreakthrough(st, mm0[1], logs);
+        while ((mm0 = mrx0.exec(rawMsg))) doBreakthrough(st, mm0[1], logs, isGreeting);
         const blk = extractBlock(rawMsg);
         if (blk) {
-          blk.split(/\r?\n/).forEach(l => applyLine(st, l, logs, favTouched));
-          gainXP(st, TURN_XP, logs, '');
+          blk.split(/\r?\n/).forEach(l => applyLine(st, l, logs, favTouched, isGreeting));
+          if (!isGreeting) gainXP(st, TURN_XP, logs, '');
         }
-        parseSettlements(st, rawMsg, i, logs, favTouched);
+        parseSettlements(st, rawMsg, i, logs, favTouched, isGreeting);
         // Only the assistant's own settlement belongs on this message. Phone actions follow separately.
         if (extra && extra.onTurn && logs.length > logStart) {
           extra.onTurn(m.message_id ?? i, logs.slice(logStart));
@@ -1684,7 +1692,7 @@ const ZM_ENGINE = (function () {
     PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
     START_WALLET, LV_XP, LV_NAME, LV_DESC, XP_RATE, SETTLE_FAV,
     BREAKTHROUGH_XP, BREAKTHROUGH_FAV, FAV_OVERFLOW_MAX,
-    KNOWN_XP, APPT_XP, TURN_XP, DEFAULT_FAV_CAP, DEFAULT_SMS_FAV_CAP,
+    KNOWN_XP, APPT_XP, TURN_XP, SIGN_XP, BIZ_SHOP_XP, BIZ_DAILY_XP_CAP, DEFAULT_FAV_CAP, DEFAULT_SMS_FAV_CAP,
     SETTLE_CASH, SETTLE_HIDDEN_CASH,
     SALON_DAILY_CAP, PAYDAY_STIPEND, HOUSE_RENT_RATE,
     TIERS, STAGE_LABEL, GATES, GATE_INFO,
@@ -1702,7 +1710,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.8';
+  const ZM_VER = '3.9.10';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -4237,7 +4245,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       const lucky = Math.random() < 0.15;
       const base = (150 + Math.floor(Math.random() * 6) * 30) * (st.等级 >= 2 ? 1.5 : 1);
       let cash = Math.round(base * (lucky ? 2 : 1));
-      const lines = [`钱包：+${cash}（每日龙脉签到${lucky ? '·✨手气翻倍' : ''}）`, '经验：18'];
+      const signXp = ZM_ENGINE.SIGN_XP || 5;
+      const lines = [`钱包：+${cash}（每日龙脉签到${lucky ? '·✨手气翻倍' : ''}）`, `经验：${signXp}`];
       const extras = lucky ? ['✨今日手气爆棚翻倍'] : [];
       const roll = Math.random();
       let pulls = 0;
@@ -4266,7 +4275,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
         extras.push(`🐉 连签${streak}天获${milestone.label}`);
       }
       if (pulls) v.zm_free_pull = (+v.zm_free_pull || 0) + pulls;
-      return { ok: true, cash, xp: 18, extra: extras.join(' + '), streak, lines };
+      return { ok: true, cash, xp: signXp, extra: extras.join(' + '), streak, lines };
     });
   }
 

@@ -212,7 +212,8 @@ const bizAPI = (() => {
       const p = preview(shop, st), v = getV();
       if (st.钱包 !== '∞') lines.push(`钱包：+${p.net}（商铺营业·${shop.name}）`);
       const xp = v.zm_biz_xp_day || {}, fav = v.zm_biz_fav_day || {}, rewarded = fav[day] || [];
-      const gain = Math.max(0, Math.min(8, 16 - (xp[day] || 0)));
+      const shopXp = E.BIZ_SHOP_XP || 3, dayCap = E.BIZ_DAILY_XP_CAP || 6;
+      const gain = Math.max(0, Math.min(shopXp, dayCap - (xp[day] || 0)));
       if (gain > 0) lines.push(`经验：+${gain}`);
       vars.zm_biz_xp_day = { ...xp, [day]: (xp[day] || 0) + gain };
       const staff = shop.staff.filter(n => !rewarded.includes(n));

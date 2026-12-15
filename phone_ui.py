@@ -5216,7 +5216,7 @@ PHONE_UI_JS = r"""
         ${E.LV_NAME.map((nm, i) => `<div class="perk ${st.等级 >= i + 1 ? 'ok' : ''}"><b>Lv${i + 1}</b> ${esc(nm)}（需 ${E.LV_XP[i]} XP）${st.等级 >= i + 1 ? ' ✅' : ''}<div class="note" style="margin:2px 0 6px">${esc(E.LV_DESC[i])}</div></div>`).join('')}
       </div>
       <div class="gsec"><h4>✨ 龙脉经验获取途径（自由 RP 与玩法全覆盖）</h4>
-        <div class="note" style="margin:0">正文有效推进 +${E.TURN_XP || 4}XP/轮 ｜ 首次结识新角色 +${E.KNOWN_XP || 8}XP ｜ 日程赴约 +${E.APPT_XP || 15}XP ｜ 每日签到 +18XP ｜ 里程碑突破 +${E.BREAKTHROUGH_XP || 30}XP ｜ 约会结算 +10~50XP（隐藏任务 +15XP）｜ 悬赏与突发战情 +20~85XP ｜ 解锁成就 +15~60XP</div>
+        <div class="note" style="margin:0">正文有效推进 +${E.TURN_XP || 2}XP/轮（开场0楼免计） ｜ 首次结识新角色 +${E.KNOWN_XP || 3}XP ｜ 每日签到 +${E.SIGN_XP || 5}XP ｜ 商铺营业 +${E.BIZ_SHOP_XP || 3}XP/店（日上限${E.BIZ_DAILY_XP_CAP || 6}XP） ｜ 日程赴约 +${E.APPT_XP || 15}XP ｜ 里程碑突破 +${E.BREAKTHROUGH_XP || 30}XP ｜ 约会结算 +10~50XP（隐藏任务 +15XP）｜ 悬赏与突发战情 +20~85XP ｜ 解锁成就 +15~60XP</div>
       </div>`;
     page('👤 我的龙脉资料', '成长路线与已解锁特权', body, { back: goBack });
   }
@@ -5482,7 +5482,7 @@ PHONE_UI_JS = r"""
       <div class="cgrid">
         <button class="ccard" id="cAdd1w"><b>💰 +¥10,000</b><small>发一笔小钱</small></button>
         <button class="ccard" id="cAdd10w"><b>💎 +¥100,000</b><small>买车买房启动金</small></button>
-        <button class="ccard" id="cAddXp"><b>✨ +200 经验</b><small>快速提升龙脉等级</small></button>
+        <button class="ccard" id="cAddXp"><b>✨ +300 经验</b><small>快速提升龙脉等级</small></button>
         <button class="ccard" id="cFree10"><b>🎰 +10次免费抽</b><small>心动盲盒十连畅抽</small></button>
         <button class="ccard" id="cClearJ"><b>🕊️ 清全员醋意</b><small>平息所有修罗场</small></button>
         <button class="ccard" id="cRepair"><b>🛠️ 补写最新楼层</b><small>AI漏写状态更新时点此</small></button>
@@ -5501,7 +5501,7 @@ PHONE_UI_JS = r"""
     document.getElementById('cAll').onclick = () => window.zmCheatSave({ unlockAll: !ch.unlockAll });
     document.getElementById('cAdd1w').onclick = () => { window.zmLedger(['钱包：+10000（龙傲天特拨）']); floatMoney(10000, '特拨'); };
     document.getElementById('cAdd10w').onclick = () => { window.zmLedger(['钱包：+100000（天朝御赐经费）']); floatMoney(100000, '御赐'); };
-    document.getElementById('cAddXp').onclick = () => { window.zmLedger(['经验：200']); toast('✨ 经验 +200'); };
+    document.getElementById('cAddXp').onclick = () => { window.zmLedger(['经验：300']); toast('✨ 经验 +300'); };
     document.getElementById('cFree10').onclick = () => { patchExt(vv => { vv.zm_free_pull = (+vv.zm_free_pull || 0) + 10; }); toast('🎰 已发放 10 次免费盲盒抽！'); render(); };
     document.getElementById('cClearJ').onclick = () => { window.zmLedger(['清醋意：1']); toast('🕊️ 全员醋意已清空'); };
     document.getElementById('cRepair').onclick = () => window.zmRepairLast();
