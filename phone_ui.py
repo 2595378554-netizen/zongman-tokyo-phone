@@ -4213,7 +4213,6 @@ PHONE_UI_JS = r"""
   function gomokuView() { openTable(mountGomoku, 'zm_gomoku', window.zmSaveGomoku, [0,50,200,500,1000]); }
   function holdemView() { openTable(mountHoldem, 'zm_holdem', window.zmSaveHoldem, [20,50,150,500]); }
   function oldmaidView() { openTable(mountOldmaid, 'zm_oldmaid', window.zmSaveOldmaid, [50,150,400,1000]); }
-  window.__ZM_pause = () => activeTable?.pause();
 
   const SG_SYMS = ['🍒', '🍋', '🔔', '💎', '🐉'];
   const SG_PIP_MAP = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -5782,14 +5781,20 @@ PHONE_UI_JS = r"""
     const st = window.zmState ? window.zmState() : null;
     const canon = (st && E && E.canonName) ? (E.canonName(st, name) || name) : name;
     if (!canon || !st || !st.角色 || !st.角色[canon]) return false;
-    UI.girl = canon;
-    UI.gOpen = '';
-    UI.gBag = -1;
-    UI.view = 'girl';
+    // 正文直达不继承手机内的返回记录。清空 _rv，避免 navTrack 把旧页面重新入栈。
+    Object.assign(UI, {
+      nav: 'home', hist: [], _rv: '', _keepHist: false, _wantScroll: 0,
+      view: 'girl', girl: canon, gOpen: '', gBag: -1
+    });
     render();
     return true;
   }
   window.__ZM_openGirl = openGirlDirect;
+  window.__ZM_pause = () => {
+    activeTable?.pause();
+    // 只有正文直达的档案没有上一级页面，收起时退出，下次打开再渲染首页。
+    if (UI.view === 'girl' && !UI.hist.length) UI.view = 'home';
+  };
   window.__ZM_refresh = render;
   try {
     const pending = window.parent && window.parent.__ZM_PENDING_GIRL;
