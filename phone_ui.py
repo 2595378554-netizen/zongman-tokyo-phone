@@ -100,6 +100,7 @@ PHONE_UI_JS = r"""
     twistDraft: null, twistFilter: 'mix', twistBindBounty: true,
     fAmin: '', fAmax: '', fJob: '', fPer: '', fLook: '', fOth: '',
     smsTab: 'dm', smsQ: '', chatWith: '', chatDraft: {}, grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
+    forumBoard: 'all', forumCompose: false, forumPostBoard: 'city', forumReplyId: '', forumHandle: '', forumExp: {},
     herFilt: 'known', herArea: 'all', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
@@ -608,9 +609,11 @@ PHONE_UI_JS = r"""
     const sms = window.zmSmsData();
     const grp = window.zmGrpData ? window.zmGrpData() : { unread: {} };
     const mom = window.zmMomData ? window.zmMomData() : { unread: 0 };
+    const forum = window.zmForumData ? window.zmForumData() : { unread: 0 };
     const sm = Object.values(sms.unread || {}).reduce((a, x) => a + (+x || 0), 0)
       + Object.values(grp.unread || {}).reduce((a, x) => a + (+x || 0), 0)
-      + (+mom.unread || 0);
+      + (+mom.unread || 0)
+      + (+forum.unread || 0);
     const ib = (st.日程 || []).filter(x => !x.done).length;
     const herBd = Object.keys(st.角色 || {}).filter(n => st.角色[n].已认识 && E.pendingGate(st, n)).length;
     const T = [['home', SVG_IC.home, '首页', ib], ['date', SVG_IC.date, '约会', 0], ['sms', SVG_IC.sms, '聊天', sm], ['her', SVG_IC.her, '她们', herBd], ['bag', SVG_IC.bag, '行囊', 0]];
@@ -1673,20 +1676,24 @@ PHONE_UI_JS = r"""
     renderPv();
   }
 
-  /* ==================== 4. 💬 聊天（私聊 / 群聊 / 朋友圈） ==================== */
+  /* ==================== 4. 💬 聊天（私聊 / 群聊 / 朋友圈 / 匿名论坛） ==================== */
   function smsListView(st) {
     const sms = window.zmSmsData();
     const gd = window.zmGrpData ? window.zmGrpData() : { msgs: {}, unread: {} };
     const mom = window.zmMomData ? window.zmMomData() : { posts: [], unread: 0, busyRefresh: false, busyPostId: '' };
+    const forum = window.zmForumData ? window.zmForumData() : { posts: [], unread: 0, busyRefresh: false, busyPostId: '' };
     const dmUn = Object.values(sms.unread || {}).reduce((a, x) => a + (+x || 0), 0);
     const grpUn = Object.values(gd.unread || {}).reduce((a, x) => a + (+x || 0), 0);
     const momUn = +mom.unread || 0;
+    const forumUn = +forum.unread || 0;
     if (UI.smsTab === 'mom' && momUn && window.zmPhoneIsOpen()) window.zmMomRead();
+    if (UI.smsTab === 'forum' && forumUn && window.zmPhoneIsOpen() && window.zmForumRead) window.zmForumRead();
     const bd = n => n ? `<span class="bd">${n > 9 ? '9+' : n}</span>` : '';
-    const tabs = `<div class="tabs">
+    const tabs = `<div class="tabs tabs-4">
       <button class="btn ${UI.smsTab === 'dm' ? 'main' : 'sub'}" data-smst="dm">💬 私聊${bd(dmUn)}</button>
       <button class="btn ${UI.smsTab === 'grp' ? 'main' : 'sub'}" data-smst="grp">📡 群聊${bd(grpUn)}</button>
       <button class="btn ${UI.smsTab === 'mom' ? 'main' : 'sub'}" data-smst="mom">🌸 朋友圈${bd(UI.smsTab === 'mom' ? 0 : momUn)}</button>
+      <button class="btn ${UI.smsTab === 'forum' ? 'main' : 'sub'}" data-smst="forum">📰 论坛${bd(UI.smsTab === 'forum' ? 0 : forumUn)}</button>
     </div>`;
     let body = '';
     if (UI.smsTab === 'grp') {
@@ -1786,6 +1793,87 @@ PHONE_UI_JS = r"""
         <button class="btn sub sm" id="momApiBtn" style="margin-left:auto;min-height:26px;font-size:11px;padding:0 8px">⚙️ ${esc(apiTag)}</button>
       </div>
       ${composeHtml}${cardsHtml}`;
+    } else if (UI.smsTab === 'forum') {
+      const cfg = window.zmSmsCfg ? window.zmSmsCfg() : { source: 'follow', model: '' };
+      const apiTag = cfg.source === 'follow' ? '跟随主API' : (cfg.model ? `副API·${cfg.model}` : '独立副API');
+      const boards = Array.isArray(E.FORUM_BOARDS) ? E.FORUM_BOARDS : [];
+      const bMap = Object.fromEntries(boards.map(b => [b.id, b]));
+      const allPosts = Array.isArray(forum.posts) ? forum.posts : [];
+      const posts = allPosts.filter(p => {
+        if (UI.forumBoard === 'mine') return !!p.isMe;
+        if (UI.forumBoard === 'all') return true;
+        return p.board === UI.forumBoard;
+      });
+      const composeHtml = UI.forumCompose ? `<div class="bbs-compose">
+        <select id="bbsBoardSel">
+          ${boards.map(b => `<option value="${esc(b.id)}" ${UI.forumPostBoard === b.id ? 'selected' : ''}>${b.icon} ${esc(b.name)}（${esc(b.tag)}）</option>`).join('')}
+        </select>
+        <input id="bbsTitle" placeholder="帖子标题（例如：【求问】刚才星汉不夜城上空那道光是实景拍摄吗？）">
+        <textarea id="bbsText" placeholder="以匿名路人视角发帖吃瓜、吐槽或爆料…发布后路人网友会赶来盖楼，且会微弱回传为东京街头传闻（绝不暴露你的真实身份）"></textarea>
+        <input id="bbsPhoto" placeholder="📷 配图画面文字简述（选填）">
+        <input id="bbsHandle" value="${esc(UI.forumHandle || '')}" placeholder="🎭 匿名马甲（留空自动随机，如：涩谷夜班店员 #4092）">
+        <div class="ops" style="display:flex;gap:6px">
+          <button class="btn sub sm" id="bbsCancel" style="flex:1">取消</button>
+          <button class="btn main sm" id="bbsSubmit" style="flex:2" ${forum.busyPostId ? 'disabled' : ''}>🚀 匿名发帖</button>
+        </div>
+      </div>` : '';
+      const cardsHtml = posts.length ? posts.map(p => {
+        const bm = bMap[p.board] || { icon: '🌆', name: '东京街谈' };
+        const replies = Array.isArray(p.replies) ? p.replies : [];
+        const isBusy = forum.busyPostId === p.id;
+        const expanded = !!UI.forumExp[p.id] || replies.length <= 2 || isBusy;
+        const shownReplies = expanded ? replies : replies.slice(0, 2);
+        return `<div class="bbs-post ${p.isMe ? 'me' : ''} ${p.isRumor ? 'rumor' : ''}">
+          <div class="bbs-top">
+            <span class="bbs-board ${esc(p.board || 'city')}">${bm.icon} ${esc(bm.name)}</span>
+            ${p.isRumor ? '<span class="bbs-rumor">👀 侧面传闻</span>' : ''}
+            ${p.isMe ? '<span class="bbs-self">📝 我的匿名帖</span>' : ''}
+            <button class="bbs-del" data-fdel="${esc(p.id)}" title="删除帖子">✕</button>
+          </div>
+          <div class="bbs-ttl">${esc(p.title)}</div>
+          <div class="bbs-meta">
+            <span class="bbs-hnd">🎭 ${esc(p.handle || '匿名市民')}</span>
+            ${p.loc ? `<span>📍 ${esc(p.loc)}</span>` : ''}
+            <span>${esc(p.time || '')}</span>
+          </div>
+          <div class="bbs-txt">${esc(p.text)}</div>
+          ${p.photo ? `<div class="mom-photo"><i>📷</i><span>${esc(p.photo)}</span></div>` : ''}
+          <div class="bbs-ops">
+            <button class="btn sub sm ${p.upvoted ? 'upvoted' : ''}" data-fup="${esc(p.id)}">${p.upvoted ? '🔥 已顶' : '🔥 顶贴'} ${+p.upvotes || 0}</button>
+            <button class="btn sub sm" data-frep="${esc(p.id)}">💬 盖楼${replies.length ? ' ' + replies.length : ''}</button>
+            ${replies.length > 2 ? `<button class="btn sub sm" data-fexp="${esc(p.id)}">${expanded ? '▴ 收起楼层' : `▾ 展开全部 ${replies.length} 楼`}</button>` : ''}
+          </div>
+          ${(shownReplies.length || isBusy) ? `<div class="bbs-floors">
+            ${shownReplies.map((r, idx) => `<div class="bbs-fl">
+              <div class="bbs-fl-hd">
+                <span class="bbs-fl-no">${idx + 2}L</span>
+                <span class="bbs-fl-nm ${r.isMe ? 'me' : ''}">${esc(r.handle || '匿名路人')}</span>
+                ${r.quote ? `<span class="bbs-fl-q">回复 ${esc(r.quote)}</span>` : ''}
+              </div>
+              <div>${esc(r.text)}</div>
+            </div>`).join('')}
+            ${(!expanded && replies.length > 2) ? `<button class="bbs-more" data-fexp="${esc(p.id)}">还有 ${replies.length - 2} 条路人跟帖，点击展开 ›</button>` : ''}
+            ${isBusy ? `<div class="mom-busy">💬 吃瓜路人正在赶来盖楼……</div>` : ''}
+          </div>` : ''}
+          ${UI.forumReplyId === p.id ? `<div class="bbs-inp">
+            <input id="bbsRepInp" placeholder="匿名回一楼，发送后路人网友会接话…">
+            <button class="btn main sm" id="bbsRepSend" data-fpid="${esc(p.id)}" ${isBusy ? 'disabled' : ''}>发送</button>
+          </div>` : ''}
+        </div>`;
+      }).join('') : `<div class="empty">${UI.forumBoard === 'mine' ? '你还没有发过匿名帖，点上方「✍️ 匿名发帖」去带一波节奏吧！' : '该板块暂时空空如也，点上方「✨ 刷一批新帖」看看东京路人都在聊什么！'}</div>`;
+
+      body = `<div class="bbs-hero">
+        <div><b>📰 东京公网 · 匿名讨论版</b><small>纯路人市民百态 + 侧面目击传闻 · 0好感副作用 · 匿名发帖微弱回传城市舆论</small></div>
+      </div>
+      <div class="mom-bar">
+        <button class="btn main sm" id="bbsRefBtn" style="flex:1.4" ${forum.busyRefresh ? 'disabled' : ''}>${forum.busyRefresh ? '⏳ 刷帖中…' : '✨ 刷一批新帖'}</button>
+        <button class="btn sub sm" id="bbsNewBtn" style="flex:1">${UI.forumCompose ? '✕ 收起发帖' : '✍️ 匿名发帖'}</button>
+      </div>
+      <div class="chips" style="align-items:center;margin-bottom:8px">
+        ${[['all', '🔥 全部'], ...boards.map(b => [b.id, `${b.icon} ${b.name}`]), ['mine', '📝 我的帖']].map(([k, l]) => `<button class="chip ${UI.forumBoard === k ? 'on' : ''}" data-fboard="${esc(k)}" style="min-height:28px;font-size:12px;padding:2px 9px">${l}</button>`).join('')}
+        <button class="btn sub sm" id="bbsApiBtn" style="margin-left:auto;min-height:26px;font-size:11px;padding:0 8px">⚙️ ${esc(apiTag)}</button>
+      </div>
+      ${composeHtml}${cardsHtml}`;
     } else {
       const ppl = Object.keys(st.角色).filter(n => {
         const hasHist = !!(sms.threads[n] && sms.threads[n].length);
@@ -1812,11 +1900,12 @@ PHONE_UI_JS = r"""
             <div class="dm-r">${shortT ? `<span class="dm-t">${esc(shortT)}</span>` : ''}${un ? `<span class="bd">${un}</span>` : `<span class="dm-t">${last ? '已读' : '在线'}</span>`}</div></div>`;
         }).join('') : '<div class="empty">暂无已结识好友。请先在剧情中相遇，或去「👥 她们 → 🗺️ 寻访」查看各区偶遇线索。</div>');
     }
-    page('💬 聊天', '仅限已结识好友 · 群聊 · 朋友圈', tabs + body, { right: '<button class="icon-btn" id="goSmsSet" title="AI接口设置">⚙️</button>' });
+    page('💬 聊天', '已结识好友 · 群聊 · 朋友圈 · 匿名论坛', tabs + body, { right: '<button class="icon-btn" id="goSmsSet" title="AI接口设置">⚙️</button>' });
     document.getElementById('goSmsSet').onclick = () => { UI.view = 'smsset'; render(); };
     $v.querySelectorAll('[data-smst]').forEach(b => b.onclick = () => {
       UI.smsTab = b.dataset.smst;
       if (UI.smsTab === 'mom' && window.zmMomRead) window.zmMomRead();
+      if (UI.smsTab === 'forum' && window.zmForumRead) window.zmForumRead();
       render();
     });
     const sq = document.getElementById('smsQ'); if (sq) sq.oninput = e => { UI.smsQ = e.target.value.trim(); UI._wantScroll = $v.scrollTop || 0; render(); const i = document.getElementById('smsQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
@@ -1889,6 +1978,79 @@ PHONE_UI_JS = r"""
     };
     const mci = document.getElementById('momCmtInp');
     if (mci) mci.onkeydown = e => { if (e.key === 'Enter' && mcs) mcs.click(); };
+
+    // 东京匿名论坛事件绑定
+    const br = document.getElementById('bbsRefBtn');
+    if (br) br.onclick = async () => {
+      const reqBoard = UI.forumBoard === 'mine' ? 'all' : UI.forumBoard;
+      if (UI.forumBoard === 'mine') UI.forumBoard = 'all';
+      toast('📰 正在用 AI 刷新东京匿名版热帖…');
+      const r = await window.zmForumRefresh(reqBoard);
+      if (r && r.ok) toast(`📰 刷出 ${r.count} 条东京匿名热帖！`);
+      else toast('⚠️ 刷帖失败：' + ((r && r.err) || '请检查 AI 接口设置'));
+      render();
+    };
+    const bn = document.getElementById('bbsNewBtn');
+    if (bn) bn.onclick = () => {
+      if (!UI.forumCompose && ['campus', 'city', 'under'].includes(UI.forumBoard)) UI.forumPostBoard = UI.forumBoard;
+      UI.forumCompose = !UI.forumCompose;
+      render();
+    };
+    const bc = document.getElementById('bbsCancel');
+    if (bc) bc.onclick = () => { UI.forumCompose = false; render(); };
+    const bbsSel = document.getElementById('bbsBoardSel');
+    if (bbsSel) bbsSel.onchange = e => { UI.forumPostBoard = e.target.value; };
+    const bsub = document.getElementById('bbsSubmit');
+    if (bsub) bsub.onclick = async () => {
+      const bdVal = (document.getElementById('bbsBoardSel') || {}).value || UI.forumPostBoard || 'city';
+      const ttl = (document.getElementById('bbsTitle').value || '').trim();
+      const txt = (document.getElementById('bbsText').value || '').trim();
+      if (!ttl && !txt) return toast('标题或正文先写点内容吧');
+      const photo = (document.getElementById('bbsPhoto').value || '').trim();
+      const handle = (document.getElementById('bbsHandle').value || '').trim();
+      UI.forumHandle = handle;
+      UI.forumPostBoard = bdVal;
+      UI.forumCompose = false;
+      toast('🚀 匿名帖已发出，等待东京吃瓜路人前来盖楼…');
+      const r = await window.zmForumPost(bdVal, ttl, txt, photo, handle);
+      if (r && r.id) UI.forumExp[r.id] = true;
+      if (r && r.ok) toast('📰 路人网友已前来盖楼，并微弱同步为城市传闻！');
+      else toast('帖子已保存，但 AI 盖楼暂未返回：' + ((r && r.err) || ''));
+      render();
+    };
+    const bapi = document.getElementById('bbsApiBtn');
+    if (bapi) bapi.onclick = () => { UI.view = 'smsset'; render(); };
+    $v.querySelectorAll('[data-fboard]').forEach(b => b.onclick = () => { UI.forumBoard = b.dataset.fboard; render(); });
+    $v.querySelectorAll('[data-fup]').forEach(b => b.onclick = () => { window.zmForumUpvote(b.dataset.fup); render(); });
+    $v.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { window.zmForumDel(b.dataset.fdel); toast('已删除该帖子'); render(); });
+    $v.querySelectorAll('[data-fexp]').forEach(b => b.onclick = () => {
+      const pid = b.dataset.fexp;
+      UI.forumExp[pid] = !UI.forumExp[pid];
+      render();
+    });
+    $v.querySelectorAll('[data-frep]').forEach(b => b.onclick = () => {
+      const pid = b.dataset.frep;
+      UI.forumReplyId = UI.forumReplyId === pid ? '' : pid;
+      if (UI.forumReplyId) UI.forumExp[pid] = true;
+      render();
+      const inp = document.getElementById('bbsRepInp'); if (inp) inp.focus();
+    });
+    const brs = document.getElementById('bbsRepSend');
+    if (brs) brs.onclick = async () => {
+      const inp = document.getElementById('bbsRepInp');
+      const txt = ((inp && inp.value) || '').trim();
+      if (!txt) return toast('请先输入回帖内容');
+      const pid = brs.dataset.fpid || UI.forumReplyId;
+      UI.forumReplyId = '';
+      UI.forumExp[pid] = true;
+      toast('💬 回帖已发送，等待路人网友接楼…');
+      const r = await window.zmForumReply(pid, txt, UI.forumHandle || '');
+      if (r && r.ok) toast('📰 收到新路人跟帖！');
+      else toast('回帖已保存，但 AI 接楼失败：' + ((r && r.err) || ''));
+      render();
+    };
+    const bri = document.getElementById('bbsRepInp');
+    if (bri) bri.onkeydown = e => { if (e.key === 'Enter' && brs) brs.click(); };
   }
 
   function renderMemoPanel(prefix, info, label) {
@@ -3424,7 +3586,7 @@ PHONE_UI_JS = r"""
       ['ach', '成就中心', E.ACHIEVEMENTS_DEF.length + '项隐藏成就与人民币赏金'],
       ['wallet', '钱包明细', '查看近期每一笔人民币收支流水'],
       ['me', '我的龙脉资料', 'Lv1～Lv5 完整权限阶梯与战绩统计'],
-      ['smsset', 'AI 接口设置', '私聊 / 群聊 / 朋友圈 / 商店与盲盒共用'],
+      ['smsset', 'AI 接口设置', '私聊 / 群聊 / 朋友圈 / 匿名论坛 / 商店与盲盒共用'],
       ['theme', '显示模式', '当前：' + ({ auto: '跟随系统', dark: '暗夜黑金', light: '樱粉浅色' }[tm] || tm)],
       ['charlink', '正文人名直达档案', clOn ? '已开启 · 轻点AI正文已结识角色名直达档案' : '已关闭 · 不给正文角色名加交互下划线'],
       ['backup', '存档备份与迁移', '导出/导入完整手机数据 · 跨分支与换设备防丢'],
@@ -5075,9 +5237,10 @@ PHONE_UI_JS = r"""
     const autoDm = cfg.autoDm !== false;
     const autoMom = cfg.autoMom !== false;
     const autoGrp = cfg.autoGrp !== false;
+    const autoForum = cfg.autoForum !== false;
     const autoCtx = cfg.autoCtx !== false;
     const autoToast = cfg.autoToast !== false;
-    const body = `<div class="gsec"><h4>⚙️ 手机全功能 AI 接口（私聊 / 群聊 / 朋友圈 / 商店奇物 / 盲盒口胡）</h4>
+    const body = `<div class="gsec"><h4>⚙️ 手机全功能 AI 接口（私聊 / 群聊 / 朋友圈 / 匿名论坛 / 商店奇物 / 盲盒口胡）</h4>
       <select id="cfgSrc" style="margin-bottom:8px">
         <option value="follow" ${cfg.source === 'follow' ? 'selected' : ''}>跟随酒馆当前主对话 API</option>
         <option value="deepseek" ${cfg.source === 'deepseek' ? 'selected' : ''}>独立 DeepSeek API</option>
@@ -5109,7 +5272,7 @@ PHONE_UI_JS = r"""
       ${UI.editBuiltin ? `<div style="margin-bottom:8px">
         <textarea id="cfgBpText" rows="6" placeholder="内置系统提示词（留空则自动使用默认内置协议）" style="margin-bottom:4px;font-size:12px">${esc(curBuiltin)}</textarea>
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <span class="mu" style="font-size:11px">对私聊 / 群聊 / 朋友圈 / 商店与盲盒统一生效</span>
+          <span class="mu" style="font-size:11px">对私聊 / 群聊 / 朋友圈 / 匿名论坛 / 商店与盲盒统一生效</span>
           <button class="linkbtn" id="cfgBpReset" type="button" style="font-size:11px">↺ 恢复默认内置提示词</button>
         </div>
       </div>` : ''}
@@ -5132,12 +5295,12 @@ PHONE_UI_JS = r"""
         <div class="chips">
           <button class="chip ${useWbLore ? 'on' : ''}" type="button" data-atog="useWbLore">📚 读取世界书人设</button>
           <button class="chip ${autoCtx ? 'on' : ''}" type="button" data-atog="autoCtx">📖 同步近期正文</button>
-          <button class="chip ${syncSocial ? 'on' : ''}" type="button" data-atog="syncSocial">🔄 朋友圈/群聊回传正文</button>
+          <button class="chip ${syncSocial ? 'on' : ''}" type="button" data-atog="syncSocial">🔄 朋友圈/群聊/论坛发帖回传正文</button>
         </div>
       </div>
     </div>
     <div class="gsec"><h4>🔔 小手机后台自动活跃（默认开启 · 方案A单抽省流）</h4>
-      <div class="note" style="margin:0 0 8px">每推进指定 AI 楼层，自动发起 <b>1 次</b>后台请求，从已开启的频道中智能随机挑 1 项活跃（已结识角色主动私信 / 朋友圈新动态 / 城区群聊八卦），并显示红点与轻提示。</div>
+      <div class="note" style="margin:0 0 8px">每推进指定 AI 楼层，自动发起 <b>1 次</b>后台请求，从已开启的频道中智能随机挑 1 项活跃（已结识角色主动私信 / 朋友圈新动态 / 城区群聊八卦 / 东京匿名论坛热帖），并显示红点与轻提示。</div>
       <div class="sdrow"><div><b>后台自动活跃总开关</b><small id="autoStatus">${autoStatus(cfg.autoEvery)}</small></div><button class="chip ${autoOn ? 'on' : ''}" id="autoOnBtn">${autoOn ? '已开启' : '开启'}</button></div>
       <form class="sec" id="autoEveryForm" style="margin-top:8px"><label for="autoEveryInput">触发间隔（AI 回复楼数，默认 5 楼）</label>
         <div style="display:flex;align-items:center;gap:8px">
@@ -5150,6 +5313,7 @@ PHONE_UI_JS = r"""
           <button class="chip ${autoDm ? 'on' : ''}" data-atog="autoDm">💬 主动私信</button>
           <button class="chip ${autoMom ? 'on' : ''}" data-atog="autoMom">🌸 朋友圈</button>
           <button class="chip ${autoGrp ? 'on' : ''}" data-atog="autoGrp">📡 城区群聊</button>
+          <button class="chip ${autoForum ? 'on' : ''}" data-atog="autoForum">📰 匿名论坛</button>
           <button class="chip ${autoCtx ? 'on' : ''}" data-atog="autoCtx">📖 带近期主线剧情</button>
           <button class="chip ${autoToast ? 'on' : ''}" data-atog="autoToast">🔔 弹窗轻提示</button>
         </div>
@@ -5162,7 +5326,7 @@ PHONE_UI_JS = r"""
         <button class="btn main" id="autoTestBtn" style="flex:1.2">⚡ 立即试触发一次</button>
       </div>
     </div>`;
-    page('💬 AI 接口设置', '控制私聊、群聊、朋友圈、后台自动活跃与商店/盲盒 AI 脑洞', body, { back: goBack });
+    page('💬 AI 接口设置', '控制私聊、群聊、朋友圈、匿名论坛、后台自动活跃与商店/盲盒 AI 脑洞', body, { back: goBack });
     document.getElementById('cfgSrc').onchange = e => {
       const v = e.target.value;
       document.getElementById('cfgBox').style.display = v === 'follow' ? 'none' : 'block';
@@ -5289,7 +5453,7 @@ PHONE_UI_JS = r"""
       toast('⚡ 正在模拟后台活跃推送…');
       const r = await window.zmAutoTick(true);
       if (r && r.ok) {
-        const lb = r.action === 'dm' ? `💬 ${r.who || '角色'} 发来私信` : (r.action === 'mom' ? `🌸 朋友圈更新了 ${r.count || 1} 条动态` : `📡 ${r.name || '群聊'} 有新消息`);
+        const lb = r.action === 'dm' ? `💬 ${r.who || '角色'} 发来私信` : (r.action === 'mom' ? `🌸 朋友圈更新了 ${r.count || 1} 条动态` : (r.action === 'forum' ? `📰 匿名论坛刷出 ${r.count || 1} 条热帖` : `📡 ${r.name || '群聊'} 有新消息`));
         toast('✅ 触发成功：' + lb);
       } else {
         toast('⚠️ 未触发：' + ((r && (r.err || r.skipped)) || '请检查 AI 接口配置'));
@@ -5355,14 +5519,14 @@ PHONE_UI_JS = r"""
   }
 
   function backupView(st) {
-    const m = window.zmBackupMeta ? window.zmBackupMeta() : { knownCount: 0, ledgerCount: 0, dmCount: 0, grpCount: 0, momCount: 0, shopCount: 0, varKeys: 0 };
+    const m = window.zmBackupMeta ? window.zmBackupMeta() : { knownCount: 0, ledgerCount: 0, dmCount: 0, grpCount: 0, momCount: 0, forumCount: 0, shopCount: 0, varKeys: 0 };
     const expTxt = UI.bkpOut || '';
     const body = `<div class="bkp-stats">
       <div class="bkp-stat"><b>${m.knownCount}</b><small>已结识佳人</small></div>
       <div class="bkp-stat"><b>${m.ledgerCount}</b><small>终端账本条</small></div>
       <div class="bkp-stat"><b>${m.dmCount}</b><small>私聊消息数</small></div>
       <div class="bkp-stat"><b>${m.grpCount}</b><small>群聊消息数</small></div>
-      <div class="bkp-stat"><b>${m.momCount}</b><small>朋友圈动态</small></div>
+      <div class="bkp-stat"><b>${m.momCount}/${m.forumCount || 0}</b><small>朋友圈/论坛</small></div>
       <div class="bkp-stat"><b>${m.shopCount}</b><small>名下商铺数</small></div>
     </div>
     <div class="bkp-box">

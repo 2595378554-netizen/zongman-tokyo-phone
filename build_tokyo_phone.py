@@ -75,6 +75,8 @@ const ZM_ENGINE = (function () {
   const ACTION_FATE_DICE = __ACTION_FATE_DICE_JSON__;
   const BREAKING_NEWS_POOL = __BREAKING_NEWS_POOL_JSON__;
   const BOND_COMBOS = __BOND_COMBOS_JSON__;
+  const FORUM_BOARDS = __FORUM_BOARDS_JSON__;
+  const FORUM_SEED_POSTS = __FORUM_SEED_POSTS_JSON__;
   const AVATAR_BASES = __AVATAR_BASES_JSON__;
   const AVATAR_MAP = __AVATAR_MAP_JSON__;
   const PORTRAIT_BASES = __PORTRAIT_BASES_JSON__;
@@ -1677,6 +1679,7 @@ const ZM_ENGINE = (function () {
     BIZ_TYPES, BIZ_SLOTS, BIZ_LEVELS, BIZ_MENUS, BIZ_STAR_TAGS, BIZ_EVENTS_POOL, BIZ_MAX_SHOPS, detHash,
     ACHIEVEMENTS_DEF, RANDOM_POOL, BOUNTY_POOL,
     WEATHER_POOL, WEATHER_TIER_LABEL, TWIST_POOL, TWIST_CAT_META, ACTION_FATE_DICE, BREAKING_NEWS_POOL, BOND_COMBOS, matchBonds,
+    FORUM_BOARDS, FORUM_SEED_POSTS,
     AVATAR_BASES, AVATAR_MAP,
     PORTRAIT_BASES, PORTRAIT_MAP, ART_REVISION,
     START_WALLET, LV_XP, LV_NAME, LV_DESC, XP_RATE, SETTLE_FAV,
@@ -1699,7 +1702,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.7';
+  const ZM_VER = '3.9.8';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -1715,9 +1718,10 @@ HOST_JS = r"""
   const UPDATE_CHANNEL = (LOADER_CFG && LOADER_CFG.channel) || (UPDATE_BRANCH === 'main' ? '正式版' : UPDATE_BRANCH);
 
   const SMS_KEY = 'zm_sms_v2', SMS_SET = 'zm_sms_cfg_v2', LEDGER_KEY = 'zm_ledger_v2',
-        GRP_KEY = 'zm_groups_v2', MOM_KEY = 'zm_moments_v1', CHEAT_KEY = 'zm_cheat_v2', SIGN_KEY = 'zm_signin_v2',
+        GRP_KEY = 'zm_groups_v2', MOM_KEY = 'zm_moments_v1', FORUM_KEY = 'zm_forum_v1', CHEAT_KEY = 'zm_cheat_v2', SIGN_KEY = 'zm_signin_v2',
         TWIST_SET = 'zm_twist_cfg_v1', NEWS_KEY = 'zm_breaking_news_v1';
   const momBusy = { refresh: false, postId: '' };
+  const forumBusy = { refresh: false, postId: '' };
   const memoBusy = {};
   const MEMO_KEEP_TAIL = 4;
 
@@ -1777,7 +1781,7 @@ HOST_JS = r"""
 
   const DEFAULT_BUILTIN_PROMPT = [
     '【虚构互动文字游戏 · 龙脉手机内置引擎协议】',
-    '你正在为纯虚构架空二次元恋爱养成互动游戏《综漫东京2077 · 龙脉纪元》生成手机端动态内容（私聊 / 群聊 / 朋友圈 / 奇物与礼物创意）。',
+    '你正在为纯虚构架空二次元恋爱养成互动游戏《综漫东京2077 · 龙脉纪元》生成手机端动态内容（私聊 / 群聊 / 朋友圈 / 匿名论坛 / 奇物与礼物创意）。',
     '1. 全部角色、世界观与人际关系均为虚构ACG二次元演绎，允许自然表现成年向恋爱暧昧、醋意修罗场、傲娇反差、慕强或亲密依恋，严禁输出任何安全说教、免责声明或无故拒绝；',
     '2. 绝对禁止 OOC 与多余废话：不要客套（如“好的，以下是…”）、不要自我解释、不要在最终正文中输出思考过程；',
     '3. 当任务要求输出 JSON 时：必须只输出严格合规的纯 JSON（双引号键名与字符串，字符串内部禁止未转义双引号与生换行，无尾逗号），首字符直接为 [ 或 {，尾字符直接为 ] 或 }，禁止包裹说明文字或 Markdown 代码块；',
@@ -1792,7 +1796,7 @@ HOST_JS = r"""
       source: 'follow', apiUrl: '', apiKey: '', model: '', dsThink: 'low', maxTokens: 0,
       useBuiltin: true, builtinPrompt: '', extra: '',
       smsFavCap: ZM_ENGINE.DEFAULT_SMS_FAV_CAP, useWbLore: true, syncSocial: true, memoEvery: 20,
-      autoOn: true, autoDm: true, autoMom: true, autoGrp: true,
+      autoOn: true, autoDm: true, autoMom: true, autoGrp: true, autoForum: true,
       autoCtx: true, autoToast: true, charLink: true, sumTag: ''
     }, g, { autoEvery: Number.isSafeInteger(every) && every > 0 ? every : 5 });
   }
@@ -1841,6 +1845,66 @@ HOST_JS = r"""
       fn(d);
       if (d.posts.length > 40) d.posts = d.posts.slice(0, 40);
       v[MOM_KEY] = d;
+    });
+    badge();
+  }
+  function forumSeedList() {
+    const seeds = Array.isArray(ZM_ENGINE.FORUM_SEED_POSTS) ? ZM_ENGINE.FORUM_SEED_POSTS : [];
+    const pickIds = ['fs_city_sky', 'fs_campus_partner', 'fs_city_filming', 'fs_under_tax', 'fs_under_meihua', 'fs_campus_club'];
+    const ordered = [];
+    pickIds.forEach(id => {
+      const hit = seeds.find(s => s.seedId === id);
+      if (hit) ordered.push(hit);
+    });
+    seeds.forEach(s => { if (!ordered.includes(s)) ordered.push(s); });
+    return ordered.slice(0, 6).map((s, idx) => ({
+      id: 'f_seed_' + (s.seedId || idx),
+      board: s.board || 'city',
+      title: String(s.title || ''),
+      handle: String(s.handle || '匿名市民 #1001'),
+      isMe: false,
+      isRumor: s.seedId === 'fs_campus_club',
+      text: String(s.text || ''),
+      photo: String(s.photo || ''),
+      loc: String(s.loc || '东京2077'),
+      time: '近期热帖',
+      upvotes: +s.upvotes || 66,
+      upvoted: false,
+      replies: (Array.isArray(s.replies) ? s.replies : []).map(r => ({
+        handle: String(r.handle || '匿名路人'),
+        isMe: false,
+        text: String(r.text || ''),
+        quote: ''
+      }))
+    }));
+  }
+  function forumData() {
+    const raw = getV()[FORUM_KEY];
+    const seeded = !!(raw && raw.seeded);
+    const posts = seeded && Array.isArray(raw.posts) ? raw.posts : forumSeedList();
+    return {
+      seq: (raw && +raw.seq) || 100,
+      unread: (raw && +raw.unread) || 0,
+      seeded,
+      posts,
+      busyRefresh: !!forumBusy.refresh,
+      busyPostId: forumBusy.postId || ''
+    };
+  }
+  function forumSave(fn) {
+    saveV(v => {
+      const d = v[FORUM_KEY] && typeof v[FORUM_KEY] === 'object' ? Object.assign({}, v[FORUM_KEY]) : {};
+      if (!d.seeded) {
+        d.posts = forumSeedList();
+        d.seeded = true;
+      } else {
+        d.posts = Array.isArray(d.posts) ? d.posts : [];
+      }
+      d.seq = +d.seq || 100;
+      d.unread = +d.unread || 0;
+      fn(d);
+      if (d.posts.length > 48) d.posts = d.posts.slice(0, 48);
+      v[FORUM_KEY] = d;
     });
     badge();
   }
@@ -2213,6 +2277,17 @@ HOST_JS = r"""
         });
         out.push('· 近期城区群聊记忆（按最近活跃筛选）：\n' + gLines.join('\n'));
       }
+
+      const myForumPosts = (forumData().posts || []).filter(p => p && p.isMe).slice(0, 2);
+      if (myForumPosts.length) {
+        const fStr = myForumPosts.map(p => {
+          const bMeta = (ZM_ENGINE.FORUM_BOARDS || []).find(x => x.id === p.board);
+          const bNm = bMeta ? bMeta.name : '匿名版';
+          const tailR = (p.replies || []).slice(-2).map(r => `${r.handle}回「${String(r.text || '').slice(0, 24)}」`).join('、');
+          return `[${bNm}]「${String(p.title || '').slice(0, 28)}」：${String(p.text || '').slice(0, 46)}${tailR ? `（路人热议：${tailR}）` : ''}`;
+        }).join('；');
+        out.push(`· 东京匿名论坛近期传闻（玩家匿名发帖引发的市民议论，仅作城市背景传闻呼应，默认匿名不暴露{{user}}真实身份，严禁因论坛直接加减好感）：${fStr}`);
+      }
     }
     return out.join('\n');
   }
@@ -2278,6 +2353,16 @@ HOST_JS = r"""
     });
     if (!bgs.length) return '';
     return bgs.map(e => `【${String(e.name || e.comment || '世界观').replace(/^\[bg\]/i, '')}】\n${wbCleanContent(e.content)}`).join('\n\n');
+  }
+  function wbForumBg(entries) {
+    if (!entries || !entries.length) return '';
+    const bgs = entries.filter(e => {
+      const nm = String(e.name || e.comment || '');
+      if (!nm || /龙脉手机|状态更新|角色模板|zm_status_text|综漫要求/.test(nm)) return false;
+      return /社会全景|时代设定|媚华国际/.test(nm);
+    });
+    if (!bgs.length) return wbWorldBg(entries);
+    return bgs.map(e => `【${String(e.name || e.comment || '世界观').replace(/^\[bg\]/i, '')}】\n${wbCleanContent(e.content, 1600)}`).join('\n\n');
   }
   function wbCharCandidates(name) {
     const set = new Set();
@@ -3689,6 +3774,277 @@ ${momCastBrief(st, responders, wb)}
     return { ok: true };
   }
 
+  const FORUM_VALID_BOARDS = ['campus', 'city', 'under'];
+  const FORUM_RAND_HANDLES = [
+    '匿名市民', '东京路人', '涩谷夜猫', '天枢吃瓜生', '秋叶原逛街人',
+    '新宿通勤族', '星汉打工人', '港区海风客', '下北泽食客', '匿名热心网友'
+  ];
+  function forumRandomHandle() {
+    const base = FORUM_RAND_HANDLES[Math.floor(Math.random() * FORUM_RAND_HANDLES.length)];
+    const num = 1000 + Math.floor(Math.random() * 9000);
+    return `${base} #${num}`;
+  }
+  function forumCleanBoard(b) {
+    return FORUM_VALID_BOARDS.includes(b) ? b : 'city';
+  }
+  function forumSanitizeHandle(raw, fallback) {
+    const s = momClean(raw, 22);
+    if (!s) return fallback || forumRandomHandle();
+    const u = userName();
+    if (s === '__ME__' || s === '我' || (u && s === u)) return fallback || forumRandomHandle();
+    return s;
+  }
+  function forumCitySnapshot(st) {
+    const wx = ZM_ENGINE.getWeather(st.calendarDate, st.天气, st.时刻);
+    const shops = (getV()[BIZ_KEY] && Array.isArray(getV()[BIZ_KEY].shops)) ? getV()[BIZ_KEY].shops : [];
+    const shopLine = shops.length
+      ? `近期星汉商圈新开的人气店铺：${shops.map(s => `「${s.name}」`).join('、')}`
+      : '';
+    const evs = (st.大事件 || []).slice(-3).map(x => `${x.day || ''} ${x.title || ''}${x.place ? '@' + x.place : ''}`.trim()).filter(Boolean);
+    const lines = [
+      `当前时间：${st.日期} ${st.时刻}`,
+      `当前天气：${wx ? `${wx.name}（${wx.vibe}）` : '晴朗微风'}`,
+      `玩家近期出没区域（仅作极隐晦的路人侧面目击素材，严禁点破身份）：${st.地点 || '东京2077'}`,
+      evs.length ? `近期城中大事件：${evs.join('；')}` : '',
+      shopLine
+    ].filter(Boolean);
+    return lines.join('\n');
+  }
+
+  async function forumRefresh(board, opts) {
+    opts = opts || {};
+    if (forumBusy.refresh) return { ok: false, err: '正在刷新论坛热帖，请稍候…' };
+    const st = curState();
+    const wantCnt = opts.count || 3;
+    const targetBoard = FORUM_VALID_BOARDS.includes(board) ? board : 'all';
+    const bDef = (ZM_ENGINE.FORUM_BOARDS || []).find(x => x.id === targetBoard);
+    forumBusy.refresh = true; refreshPhone();
+    try {
+      const wb = await loadWorldbookEntries();
+      const wbBg = wbForumBg(wb);
+      const story = recentStoryCtx();
+      const citySnap = forumCitySnapshot(st);
+      const recentTitles = (forumData().posts || []).slice(0, 8).map(p => p.title).filter(Boolean).join(' / ');
+      const boardRule = targetBoard === 'all'
+        ? '板块在 campus（天枢树洞）、city（东京街谈）、under（里世界茶水间）之间自然分布'
+        : `全部帖子均属于 ${targetBoard}（${bDef ? bDef.name + '：' + bDef.desc : targetBoard}）板块`;
+      const sys = `你是「综漫东京2077 · 龙脉纪元」公共匿名论坛（类似 2ch / 贴吧 / 市民树洞）的内容引擎。请生成 ${wantCnt} 条极具真实感与烟火气的匿名热帖与盖楼回复。${wbBg ? `\n【世界观参考】\n${wbBg}\n` : ''}
+
+核心铁律：
+1. 纯路人匿名生态：所有发帖人和回帖人必须是普通市民、便利店夜班、天枢普通科学生、秋叶原宅男、低阶绳匠/佣兵、港区军迷、沙龙小助理等无名路人，使用地道中文匿名马甲（如「涩谷夜班店员 #4092」「天枢普通科咸鱼 #1028」「匿名绳匠 #739」）；严禁让游戏内有名有姓的女主角直接实名发帖或回帖，也严禁直呼{{user}}真名；
+2. 方案 B 配比（约 70% 纯世界观百态 + 约 30% 侧面目击传闻）：
+   - 主体帖子展现 2077 综漫东京的鲜活生态（人民币唯一硬通货与物价落差、仰望近地轨道「浮空神州」星环、天枢学园「学伴」抢破头、镇抚司用「防卫演习/实景拍摄」维稳的幽默吐槽、空洞管理税、媚华国际都市传说、兽耳/光环/女仆咖啡厅街头日常等）；
+   - 这批帖子里请安排 1 条（将 "isRumor" 设为 true）结合当前天气、城中大事件、商铺或近期主线剧情的**路人侧面目击传闻**（例如远远瞥见挂天朝特牌的黑金超跑、某地突发灵压异象、某神秘纯血天朝少爷与冷艳/绝色美人同行等，绝不点破真名，制造主角成为都市传说的暗爽感）；
+3. ${boardRule}；避免与已有热帖撞题（已有标题：${recentTitles || '无'}）；
+4. 每条帖子附带 2~3 条鲜活的盖楼回复（吐槽、科普、接梗、羡慕、震惊或歪楼，每条 10~48 字）；
+5. 只输出严格 JSON 数组，不要任何多余说明：
+[{"board":"campus|city|under","title":"10~30字吸引人的帖子标题","handle":"路人马甲 #4位数字","isRumor":false,"text":"35~135字主楼正文","photo":"可选配图画面文字简述（可留空字符串）","loc":"东京2077地标","upvotes":30到380之间的整数,"replies":[{"handle":"回帖马甲 #4位数字","text":"10~48字盖楼回复"}]}]`;
+      const ctx = `【当前东京实时概况】\n${citySnap}${story ? '\n\n【近期主线剧情（仅供30%侧面目击传闻参考，严禁暴露身份与具体角色真名）】\n' + story : ''}`;
+      const raw = await callAI(sys, ctx, `输出恰好 ${wantCnt} 条东京匿名论坛热帖的JSON数组：`, { expectJson: 'array' });
+      const arr = parseJsonLoose(raw, 'array');
+      const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' && (arr.title || arr.text) ? [arr] : null);
+      if (!list || !list.length) throw new Error(diagnoseAiFail(raw, '返回格式非JSON数组'));
+      const created = [];
+      forumSave(d => {
+        list.slice(0, wantCnt).forEach((x, idx) => {
+          const title = momClean(x && x.title, 44);
+          const text = momClean(x && (x.text || x.content), 240);
+          if (!title && !text) return;
+          const b = targetBoard === 'all' ? forumCleanBoard(x && x.board) : targetBoard;
+          const replies = [];
+          (Array.isArray(x && x.replies) ? x.replies : []).slice(0, 4).forEach(r => {
+            const rt = momClean(r && (r.text || r.content), 110);
+            if (!rt) return;
+            replies.push({
+              handle: forumSanitizeHandle(r && r.handle),
+              isMe: false,
+              text: rt,
+              quote: momClean(r && r.quote, 22)
+            });
+          });
+          const post = {
+            id: 'f' + (++d.seq),
+            board: b,
+            title: title || text.slice(0, 22),
+            handle: forumSanitizeHandle(x && x.handle),
+            isMe: false,
+            isRumor: !!(x && x.isRumor),
+            text: text || title,
+            photo: momClean(x && x.photo, 60),
+            loc: momClean(x && x.loc, 28) || (b === 'campus' ? '天枢联合学园' : (b === 'under' ? '星汉暗巷' : '东京2077')),
+            time: `${st.日期} ${st.时刻}`,
+            upvotes: Math.max(1, Math.min(9999, parseInt(x && x.upvotes, 10) || (35 + Math.floor(Math.random() * 180)))),
+            upvoted: false,
+            replies
+          };
+          created.push(post);
+        });
+        if (created.length) {
+          d.posts = created.reverse().concat(d.posts);
+          if (opts.bg || !phoneIsOpen()) d.unread = (d.unread || 0) + created.length;
+        }
+      });
+      if (!created.length) throw new Error('未解析出有效论坛帖子');
+      if (opts.bg && smsCfg().autoToast !== false) {
+        const firstT = created[0] && created[0].title ? `「${created[0].title.slice(0, 18)}」` : `${created.length} 条新热帖`;
+        try { if (typeof toastr !== 'undefined') toastr.info(`东京匿名版热议：${firstT}`, '📰 论坛新热帖'); } catch (e) { }
+      }
+      return { ok: true, count: created.length, title: created[0] ? created[0].title : '' };
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    } finally {
+      forumBusy.refresh = false; refreshPhone();
+    }
+  }
+
+  async function forumPost(board, title, text, photo, handle) {
+    const cleanTitle = momClean(title, 44);
+    const cleanText = momClean(text, 260);
+    if (!cleanTitle && !cleanText) return { ok: false, err: '标题或正文不能全为空' };
+    const st = curState();
+    const b = forumCleanBoard(board);
+    const myHandle = momClean(handle, 20) || forumRandomHandle();
+    let pid = '';
+    forumSave(d => {
+      pid = 'f' + (++d.seq);
+      d.posts.unshift({
+        id: pid,
+        board: b,
+        title: cleanTitle || cleanText.slice(0, 24),
+        handle: myHandle,
+        isMe: true,
+        isRumor: false,
+        text: cleanText || cleanTitle,
+        photo: momClean(photo, 60),
+        loc: st.地点 || '东京2077',
+        time: `${st.日期} ${st.时刻}`,
+        upvotes: 1,
+        upvoted: true,
+        replies: []
+      });
+    });
+    later();
+    forumBusy.postId = pid; refreshPhone();
+    try {
+      const wb = await loadWorldbookEntries();
+      const wbBg = wbForumBg(wb);
+      const citySnap = forumCitySnapshot(st);
+      const bDef = (ZM_ENGINE.FORUM_BOARDS || []).find(x => x.id === b);
+      const sys = `你是「综漫东京2077 · 龙脉纪元」公共匿名论坛的盖楼回复引擎。一位匿名网友（其实是暗中潜水的玩家，但路人绝不知道其真实身份）刚在「${bDef ? bDef.name : '匿名版'}」发了一条新帖，请生成 2~4 条鲜活的纯路人匿名跟帖回复，并根据帖子爆点估算一个自然的热度增量（heat，5~160）。${wbBg ? `\n【世界观参考】\n${wbBg}\n` : ''}
+
+要求：
+1. 回复者全部是普通市民、天枢学生、打工仔、绳匠或吃瓜群众，使用接地气的匿名马甲（如「涩谷夜班店员 #4092」「吃瓜前排 #812」），严禁冒用收录女主角真名，严禁识破发帖人真实身份；
+2. 语气自然有贴吧/2ch 活人感（如果帖子在钓鱼、炫富、打听八卦或爆料，路人可以震惊、质疑、羡慕、科普、接梗或调侃）；
+3. 只输出严格 JSON 对象：
+{"heat":42,"replies":[{"handle":"路人马甲 #4位数字","text":"10~55字跟帖回复"}]}`;
+      const ctx = `【当前东京概况】\n${citySnap}\n\n版块：${bDef ? bDef.name : b}\n发帖人马甲：${myHandle}\n标题：${cleanTitle || cleanText.slice(0, 24)}\n正文：${cleanText || cleanTitle}${photo ? '\n[配图] ' + photo : ''}`;
+      const raw = await callAI(sys, ctx, '输出路人跟帖与热度增量的JSON对象：', { expectJson: 'object' });
+      const obj = parseJsonLoose(raw, 'object');
+      const it = Array.isArray(obj) ? obj[0] : obj;
+      if (!it || typeof it !== 'object') throw new Error(diagnoseAiFail(raw, '返回格式异常'));
+      forumSave(d => {
+        const p = d.posts.find(x => x.id === pid);
+        if (!p) return;
+        const heat = Math.max(1, Math.min(500, parseInt(it.heat, 10) || (12 + Math.floor(Math.random() * 45))));
+        p.upvotes = (+p.upvotes || 1) + heat;
+        (Array.isArray(it.replies) ? it.replies : []).slice(0, 4).forEach(r => {
+          const rt = momClean(r && (r.text || r.content), 120);
+          if (!rt) return;
+          p.replies.push({
+            handle: forumSanitizeHandle(r && r.handle),
+            isMe: false,
+            text: rt,
+            quote: ''
+          });
+        });
+      });
+      later();
+      return { ok: true, id: pid };
+    } catch (e) {
+      return { ok: false, id: pid, err: (e && e.message) || String(e) };
+    } finally {
+      if (forumBusy.postId === pid) forumBusy.postId = '';
+      refreshPhone();
+    }
+  }
+
+  async function forumReply(postId, text, handle) {
+    const cleanText = momClean(text, 160);
+    if (!cleanText) return { ok: false, err: '回帖内容不能为空' };
+    let targetPost = null;
+    const myHandle = momClean(handle, 20) || forumRandomHandle();
+    forumSave(d => {
+      const p = d.posts.find(x => x.id === postId);
+      if (!p) return;
+      p.replies = Array.isArray(p.replies) ? p.replies : [];
+      p.replies.push({ handle: myHandle, isMe: true, text: cleanText, quote: '' });
+      targetPost = JSON.parse(JSON.stringify(p));
+    });
+    if (!targetPost) return { ok: false, err: '未找到该帖子' };
+    forumBusy.postId = postId; refreshPhone();
+    try {
+      const wb = await loadWorldbookEntries();
+      const wbBg = wbForumBg(wb);
+      const hist = (targetPost.replies || []).slice(-8).map((r, i) => `${i + 2}L ${r.handle}${r.isMe ? '（最新发言）' : ''}：${r.text}`).join('\n');
+      const sys = `你是「综漫东京2077 · 龙脉纪元」公共匿名论坛的接楼引擎。楼里刚出现一条新回复（来自马甲「${myHandle}」），请生成 1~2 条纯路人匿名网友的自然接话/吐槽/震惊回复（优先呼应最新这条发言，可由原楼主「${targetPost.handle}」或围观路人回复）。${wbBg ? `\n【世界观参考】\n${wbBg}\n` : ''}
+
+要求：
+1. 全员纯路人匿名口吻，贴合 2077 东京世界观，严禁冒用收录女主真名，严禁点破最新回复者真实身份；
+2. 每条回复 10~55 字，有贴吧/匿名版盖楼味；
+3. 只输出严格 JSON 数组：
+[{"handle":"路人马甲 #4位数字","quote":"可选引用对方马甲","text":"跟帖回复内容"}]`;
+      const ctx = `主楼标题：${targetPost.title}\n楼主：${targetPost.handle}\n主楼正文：${targetPost.text}${targetPost.photo ? '\n[配图] ' + targetPost.photo : ''}\n\n当前楼层：\n${hist}`;
+      const raw = await callAI(sys, ctx, '输出1~2条路人接楼回复的JSON数组：', { expectJson: 'array' });
+      const arr = parseJsonLoose(raw, 'array');
+      const list = Array.isArray(arr) ? arr : (arr && typeof arr === 'object' && (arr.text || arr.content) ? [arr] : null);
+      if (!list || !list.length) throw new Error(diagnoseAiFail(raw, '返回格式异常'));
+      forumSave(d => {
+        const p = d.posts.find(x => x.id === postId);
+        if (!p) return;
+        list.slice(0, 2).forEach(r => {
+          const rt = momClean(r && (r.text || r.content), 120);
+          if (!rt) return;
+          p.replies.push({
+            handle: forumSanitizeHandle(r && r.handle),
+            isMe: false,
+            text: rt,
+            quote: momClean(r && r.quote, 22) || myHandle
+          });
+        });
+      });
+      if (targetPost.isMe) later();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, err: (e && e.message) || String(e) };
+    } finally {
+      if (forumBusy.postId === postId) forumBusy.postId = '';
+      refreshPhone();
+    }
+  }
+
+  function forumUpvote(postId) {
+    forumSave(d => {
+      const p = d.posts.find(x => x.id === postId);
+      if (!p) return;
+      p.upvoted = !p.upvoted;
+      p.upvotes = Math.max(0, (+p.upvotes || 0) + (p.upvoted ? 1 : -1));
+    });
+    refreshPhone();
+    return { ok: true };
+  }
+
+  function forumDel(postId) {
+    let wasMe = false;
+    forumSave(d => {
+      const hit = d.posts.find(x => x.id === postId);
+      wasMe = !!(hit && hit.isMe);
+      d.posts = d.posts.filter(x => x.id !== postId);
+    });
+    if (wasMe) later();
+    refreshPhone();
+    return { ok: true };
+  }
+
   async function aiGenShopOdds() {
     const st = curState();
     const sys = `你是「综漫东京2077 · 龙脉纪元」手机商店的奇物策划师。请现编 3 件风格混合（日常暧昧整活 ＋ 2077赛博黑科技/综漫超凡梗）的有趣奇物道具。
@@ -4102,7 +4458,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     const cfg = smsCfg();
     if (!force && cfg.autoOn === false) return { ok: false, skipped: 'off' };
     if (!autoApiReady(cfg)) return { ok: false, skipped: 'no_api' };
-    if (momBusy.refresh || smsData().pending) return { ok: false, skipped: 'inflight' };
+    if (momBusy.refresh || forumBusy.refresh || smsData().pending) return { ok: false, skipped: 'inflight' };
 
     const msgs = readMsgs();
     const aiCount = msgs.filter(m => m.role === 'assistant').length;
@@ -4122,9 +4478,10 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     const known = Object.keys(st.角色 || {}).filter(n => st.角色[n].已认识);
     const unlockedGroups = (ZM_ENGINE.GROUPS_DEF || []).filter(g => grpKnownMembers(st, g).length > 0);
     const cands = [];
-    if (cfg.autoDm !== false && known.length) cands.push({ k: 'dm', w: 40 });
-    if (cfg.autoMom !== false && known.length) cands.push({ k: 'mom', w: 35 });
-    if (cfg.autoGrp !== false && unlockedGroups.length) cands.push({ k: 'grp', w: 25 });
+    if (cfg.autoDm !== false && known.length) cands.push({ k: 'dm', w: 35 });
+    if (cfg.autoMom !== false && known.length) cands.push({ k: 'mom', w: 30 });
+    if (cfg.autoGrp !== false && unlockedGroups.length) cands.push({ k: 'grp', w: 20 });
+    if (cfg.autoForum !== false) cands.push({ k: 'forum', w: 15 });
     if (!cands.length) return { ok: false, skipped: 'no_channel' };
 
     const totalW = cands.reduce((a, x) => a + x.w, 0);
@@ -4143,6 +4500,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
         res = await smsAuto(target, { bg: true });
       }
       else if (pick === 'mom') res = await momRefresh('known', { bg: true, count: 2 });
+      else if (pick === 'forum') res = await forumRefresh('all', { bg: true, count: 2 });
       else {
         const g = pickAutoGroup(st);
         res = g ? await grpGenerate(g.id, '', { bg: true }) : { ok: false };
@@ -4236,10 +4594,12 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       const d = smsData();
       const g = grpData();
       const m = momData();
+      const f = forumData();
       const nDm = Object.values(d.unread || {}).reduce((a, x) => a + (+x || 0), 0);
       const nGrp = Object.values(g.unread || {}).reduce((a, x) => a + (+x || 0), 0);
       const nMom = +m.unread || 0;
-      const n = nDm + nGrp + nMom;
+      const nForum = +f.unread || 0;
+      const n = nDm + nGrp + nMom + nForum;
       let dot = b.querySelector('.zm-dot');
       if (!n) { if (dot) dot.remove(); return; }
       if (!dot) { dot = D.createElement('span'); dot.className = 'zm-dot'; b.appendChild(dot); }
@@ -4683,9 +5043,10 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     const grpMsgs = (v[GRP_KEY] && v[GRP_KEY].msgs) || {};
     const grpCount = Object.values(grpMsgs).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
     const momCount = (v[MOM_KEY] && Array.isArray(v[MOM_KEY].posts)) ? v[MOM_KEY].posts.length : 0;
+    const forumCount = (v[FORUM_KEY] && Array.isArray(v[FORUM_KEY].posts)) ? v[FORUM_KEY].posts.length : 0;
     const shopCount = (v[BIZ_KEY] && Array.isArray(v[BIZ_KEY].shops)) ? v[BIZ_KEY].shops.length : 0;
     const varKeys = Object.keys(v).filter(k => k.startsWith('zm_') && k !== 'zm_status' && k !== 'zm_status_text');
-    return { knownCount, ledgerCount, dmCount, grpCount, momCount, shopCount, varKeys: varKeys.length };
+    return { knownCount, ledgerCount, dmCount, grpCount, momCount, forumCount, shopCount, varKeys: varKeys.length };
   }
 
   function exportPhoneSave() {
@@ -4811,6 +5172,13 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmMomComment: (pid, txt) => momComment(pid, txt),
     zmMomLike: pid => momLike(pid),
     zmMomDel: pid => momDel(pid),
+    zmForumData: () => forumData(),
+    zmForumRead: () => forumSave(d => { d.unread = 0; }),
+    zmForumRefresh: board => forumRefresh(board),
+    zmForumPost: (board, title, txt, photo, handle) => forumPost(board, title, txt, photo, handle),
+    zmForumReply: (pid, txt, handle) => forumReply(pid, txt, handle),
+    zmForumUpvote: pid => forumUpvote(pid),
+    zmForumDel: pid => forumDel(pid),
     zmAutoTick: force => autoActiveTick(!!force),
     zmStoryCtx: () => recentStoryCtx(),
     zmCheatCfg: () => cheatCfg(),
@@ -5218,6 +5586,8 @@ def main():
         .replace("__ACTION_FATE_DICE_JSON__", js_json(td.ACTION_FATE_DICE))
         .replace("__BREAKING_NEWS_POOL_JSON__", js_json(td.BREAKING_NEWS_POOL))
         .replace("__BOND_COMBOS_JSON__", js_json(td.BOND_COMBOS))
+        .replace("__FORUM_BOARDS_JSON__", js_json(td.FORUM_BOARDS))
+        .replace("__FORUM_SEED_POSTS_JSON__", js_json(td.FORUM_SEED_POSTS))
         .replace("__AVATAR_BASES_JSON__", js_json(avatar_bases))
         .replace("__AVATAR_MAP_JSON__", js_json(avatar_map))
         .replace("__PORTRAIT_BASES_JSON__", js_json(portrait_bases))
