@@ -365,7 +365,7 @@ PHONE_UI_JS = r"""
     const desc = q.desc || q.title;
     const src = q.source || (q.ai ? 'ai' : 'board');
     const ledgerLine = `悬赏接取：${clean(q.title)}｜${reward}｜${clean(desc)}｜${clean(place)}｜${clean(client)}｜${rank}｜${clean(cat)}｜${xp}｜${src}`;
-    const preview = `【龙脉悬赏·接取委托】我通过龙脉终端正式接下[${rank}级·${cat}]正经悬赏「${q.title}」（委托方：${client}｜地点：${place}｜报酬：¥${fmtMoney(reward)}）。\n任务目标：${desc}\n我随即整装出发，前往对接并着手处理这项正经事务。`;
+    const preview = `【龙脉悬赏·接取委托】我通过龙脉终端正式接下[${rank}级·${cat}]正经悬赏「${q.title}」（委托方：${client}｜地点：${place}｜报酬：¥${fmtMoney(reward)}）。\n任务目标：${desc}\n我随即整装出发，前往对接并着手处理这项正经事务。（抵达现场后，对接人与眼下局势会有怎样的反应与展开？）`;
     askSheet(preview, '📜 接取悬赏委托', () => {
       UI.bountyConfirm = '';
       window.zmLedger([ledgerLine]);
@@ -1041,7 +1041,7 @@ PHONE_UI_JS = r"""
     const signBtn = document.getElementById('qaSign');
     if (signBtn && !signed) signBtn.onclick = () => calendarSignIn(st);
     const fr = document.getElementById('foldRec'); if (fr) fr.onclick = () => { UI.homeFolds.recent = !UI.homeFolds.recent; render(); };
-    const oe = document.getElementById('ordExt'); if (oe) oe.onclick = () => askSheet('【龙脉密约·延长订单】我将本次密约延长1小时。', '⏱ 延长订单');
+    const oe = document.getElementById('ordExt'); if (oe) oe.onclick = () => askSheet('【龙脉密约·延长订单】我将本次密约延长1小时。（听闻我主动加钟留她，她会流露出怎样的神情反应，接下来这一小时气氛会如何升温？）', '⏱ 延长订单');
     const od = document.getElementById('ordEnd'); if (od) od.onclick = () => {
       const who = Array.isArray(st.订单.who) ? st.订单.who[0] : (st.订单.who || '对方');
       askSheet(`这次和${who}的密约圆满结束，我们依依惜别。（请在本回合按规则输出<约会结算>，并在<状态更新>里写“订单：无”）`, '💗 结束并结算', () => window.zmLedger(['订单：无']));
@@ -1615,7 +1615,7 @@ PHONE_UI_JS = r"""
           ...(wxOrderCue ? [`气象氛围：${wxOrderCue}`] : []),
           ...(UI.cpSel ? [`使用优惠券：${UI.cpSel}`] : []),
           ...(UI.rec ? [`推荐条件：${UI.rec.cond}`] : []),
-          `（我在龙脉手机按下了【立即预约】，我们按约会面。）${paceNote}`
+          `（我在龙脉手机按下了【立即预约】，我们按约会面。面对这次邀约、指定装扮与当前心防阶段，她赴约现身时会是怎样的神态、衣着细节与开场反应？）${paceNote}`
         ];
         return { txt: lines.join('\n'), tgtNames, finalPlace, actNames, twist: rolledTwist, forms: chosenForms, bonds: matchedBonds };
       };
@@ -2668,7 +2668,7 @@ PHONE_UI_JS = r"""
           lns = [`钱包：-${pr}（买礼物送给${n}）`, `${n}：好感+${fav}（免限）`, `${n}：醋意-1`];
         }
         UI.gOpen = ''; UI.gBag = -1; UI.gText = ''; UI.gSay = '';
-        const msg = `【赠送礼物】我把「${gName}」送给了${n}${say ? `，对她说：“${say}”` : ''}。${wardrobeCue(gName)}`;
+        const msg = `【赠送礼物】我把「${gName}」送给了${n}${say ? `，对她说：“${say}”` : ''}。${wardrobeCue(gName)}（收到这份心意时，她会流露出怎样的第一反应与态度？）`;
         const give = () => giveCalendarGift(n, { lines: lns, base: fav, item, cost });
         if (fill) { if (give()) window.zmSendChat(msg, false); }
         else askSheet(msg, `💝 送给 ${n}`, give);
@@ -2759,7 +2759,7 @@ PHONE_UI_JS = r"""
   }
 
   function useShopItem(kind, item) {
-    if (kind === '剧情物品') return askSheet(`【使用物品】我拿出随身收着的「${item}」并在当下情境中使用或展示。`, '📦 使用物品');
+    if (kind === '剧情物品') return askSheet(`【使用物品】我拿出随身收着的「${item}」并在当下情境中使用或展示。（在场之人见状会有怎样的反应，眼下局面会如何变化？）`, '📦 使用物品');
     const r = Math.random();
     const fate = r < 0.12 ? '💥 小意外（效果略微走偏，制造出让人脸红心跳的小插曲）' : r < 0.4 ? '✨ 命运大成功（效果翻倍，极大拉近气氛与好感！）' : '✅ 正常生效';
     askSheet(`【使用奇物】我拿出了「${item}」。\n🎲 命运判定：${fate}\n（请按道具说明与命运判定写出自然有趣的互动场面）`, '✨ 使用奇物');
@@ -2836,7 +2836,7 @@ PHONE_UI_JS = r"""
         const n = select.value;
         if (!n || !st.角色[n]?.已认识) return;
         close();
-        askSheet(`【赠送礼物】我买下「${x.inventory}」送给了${n}。${wardrobeCue(x.inventory)}`, '💌 送给 ' + n, () => buyShop(x, day, n));
+        askSheet(`【赠送礼物】我买下「${x.inventory}」送给了${n}。${wardrobeCue(x.inventory)}（收到这份礼物时，她会作何反应？）`, '💌 送给 ' + n, () => buyShop(x, day, n));
       };
     }
   }
@@ -3234,7 +3234,7 @@ PHONE_UI_JS = r"""
       const g = giftItems[UI.gsK], n = UI.gsTo; if (!g || !n) return;
       const fav = giftAffection(giftGrade(g));
       UI.gsK = -1; UI.gsTo = '';
-      askSheet(`【赠送礼物】我把「${g}」送给了${n}。${wardrobeCue(g)}`, `💝 送给 ${n}`, () => giveCalendarGift(n, {
+      askSheet(`【赠送礼物】我把「${g}」送给了${n}。${wardrobeCue(g)}（收到这份礼物时，她会作何反应？）`, `💝 送给 ${n}`, () => giveCalendarGift(n, {
         item: g, base: fav, lines: [`礼物-：${g}`, `${n}：好感+${fav}（免限）`]
       }));
     };
@@ -3354,7 +3354,7 @@ PHONE_UI_JS = r"""
     };
     $v.querySelectorAll('[data-usecp]').forEach(b => b.onclick = () => {
       const cp = st.优惠券[+b.dataset.usecp]; if (!cp) return;
-      askSheet(`【使用特权券】我使用了一张「${cp}」（${cpInfo(cp).d}），请立即在当前剧情中生效！`, `🎟 使用 ${cp}`, () => {
+      askSheet(`【使用特权券】我使用了一张「${cp}」（${cpInfo(cp).d}），请立即在当前剧情中生效！（特权生效后，在场角色会作何反应，局势将如何展开？）`, `🎟 使用 ${cp}`, () => {
         const lns = [`优惠券-：${cp}`];
         if (cp.includes('平息') || cp.includes('掩护')) lns.push('清醋意：1');
         window.zmLedger(lns);
@@ -3380,7 +3380,7 @@ PHONE_UI_JS = r"""
         <div class="chips" style="margin-top:6px">${known.slice(0, 16).map(n => `<button class="chip ${ks.includes(n) ? 'on' : ''}" data-keyg="${esc(n)}">${ks.includes(n) ? '🔑 ' : ''}${esc(n)}</button>`).join('') || '<span class="note">暂无可选角色</span>'}</div></div>`;
     page(`${h.icon} ${esc(h.id)}`, h.tag, body, { back: goBack });
     document.getElementById('hHome').onclick = () => askSheet(`【🏠 回到私宅 · 安全屋日常】\n地点：${h.id}\n常驻/有钥匙成员：${regulars.length ? regulars.join('、') : '独自回家（或偶遇恰好来访的佳人）'}\n（请写出回到私宅后的私密互动与温馨/旖旎氛围）`, '🏠 回家看看');
-    document.getElementById('hWard').onclick = () => askSheet(`【👗 私宅衣帽间 · 专属换装秀】\n地点：${h.id}私人衣帽间\n在场对象：${regulars.length ? regulars.join('、') : '今日同行的她'}\n（我挑选收藏的高定穿搭让她当面一件件试穿给我看）`, '👗 私宅换装');
+    document.getElementById('hWard').onclick = () => askSheet(`【👗 私宅衣帽间 · 专属换装秀】\n地点：${h.id}私人衣帽间\n在场对象：${regulars.length ? regulars.join('、') : '今日同行的她'}\n（我挑选收藏的高定穿搭让她当面一件件试穿给我看；换装与展示时她会流露出怎样的羞意或风情互动？）`, '👗 私宅换装');
     const gVal = () => document.getElementById('hGuest') && document.getElementById('hGuest').value;
     const hh = document.getElementById('hHide'); if (hh) hh.onclick = () => { const g = gVal(); if (g) askSheet(`【🙈 私宅做客 · 藏猫猫偷情】地点：${h.id}｜受邀客人：${g}｜屋里另有藏在衣帽间/门后偷听的佳人：${regulars.filter(x => x !== g).join('、') || '持有备用钥匙的她'}\n（请写出极致紧张感与暗处成员按性格做出的大胆小动作）`, '🙈 藏猫猫偷情'); };
     const hs = document.getElementById('hShow'); if (hs) hs.onclick = () => { const g = gVal(); if (g) askSheet(`【🔥 私宅做客 · 多人齐聚修罗场】地点：${h.id}｜受邀客人：${g}｜在场其他佳人：${regulars.filter(x => x !== g).join('、') || '恰好拿着钥匙推门而入的她'}\n（请按各自人设写出争宠、暗中较劲与贴身拉扯的张力）`, '🔥 多人修罗场'); };
@@ -4793,7 +4793,7 @@ PHONE_UI_JS = r"""
   }
 
   function goToAppointment(x) {
-    askSheet(`【日程·赴约】我按约前往${x.place || '约定地点'}赴${x.who}的约（${x.what}）。`, '📅 赴约',
+    askSheet(`【日程·赴约】我按约前往${x.place || '约定地点'}赴${x.who}的约（${x.what}）。（早已等候或刚抵达的她见到我时会是怎样的神情与开场互动？）`, '📅 赴约',
       () => window.zmLedger([`赴约：${E.appointmentKey(x)}`]), true);
   }
 
@@ -5155,7 +5155,7 @@ PHONE_UI_JS = r"""
         () => window.zmLedger(items.map(({ x }) => '赴约：' + E.appointmentKey(x))), true);
     });
     $v.querySelectorAll('[data-cal-birth]').forEach(b => b.onclick = () =>
-      askSheet(`【生日特约】今天是${b.dataset.calBirth}的生日（${E.calendarLabel(selected)}），我特意腾出时间来为她庆生。`, '🎂 为她庆生'));
+      askSheet(`【生日特约】今天是${b.dataset.calBirth}的生日（${E.calendarLabel(selected)}），我特意腾出时间来为她庆生。（得知我专程空出今天陪她过生日，她会流露出怎样的惊喜或嘴硬反应，这场庆生会如何展开？）`, '🎂 为她庆生'));
     $v.querySelectorAll('[data-cal-bgift]').forEach(b => b.onclick = () => {
       UI.girl = b.dataset.calBgift; UI.gOpen = 'gift'; UI.gBag = -1; UI.view = 'girl'; render();
     });
@@ -5166,7 +5166,7 @@ PHONE_UI_JS = r"""
     });
     $v.querySelectorAll('[data-cal-city]').forEach(b => b.onclick = () => {
       const e = dayCity[+b.dataset.calCity];
-      askSheet(`【城中大事件】${E.calendarLabel(e.day)}，我前往${e.place || '现场'}参加「${e.title}」。${e.desc}`, '📢 前往现场');
+      askSheet(`【城中大事件】${E.calendarLabel(e.day)}，我前往${e.place || '现场'}参加「${e.title}」。${e.desc}（踏入现场后会遇到哪些熟人或风波，局势将如何展开？）`, '📢 前往现场');
     });
     $v.querySelectorAll('[data-cal-city-del]').forEach(b => b.onclick = () =>
       window.zmLedger(['大事件-：' + dayCity[+b.dataset.calCityDel].title]));
