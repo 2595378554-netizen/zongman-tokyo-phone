@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 综漫东京2077·龙脉密约手机 专用 SillyTavern 正则包（6 条标准单文件 JSON）"""
+"""生成 综漫东京2077·龙脉密约手机 专用 SillyTavern 正则包（8 条标准单文件 JSON）"""
 import json
 import os
 
@@ -67,9 +67,9 @@ document.getElementById('rows').innerHTML=kv.map(function(p){
   if(/隐藏任务/.test(k)&&/完成/.test(rawV)) taskDone=true;
   return '<div class="ln">'+(k?'<span class="k">'+esc(k)+'</span>':'')+'<span class="v">'+v+'</span></div>';
 }).join('');
-var R={S:'🏆 自动入账：¥3,000 · +50 经验 · 附赠特权券＋盲盒单抽券',A:'✨ 自动入账：¥1,800 · +30 经验 · 附赠特权券',B:'💰 自动入账：¥1,000 · +18 经验',C:'💰 自动入账：¥500 · +8 经验'};
-var note=R[grade]||'💰 龙脉终端已自动核算本次密约赏金与经验';
-if(taskDone) note+=' ｜ 隐藏任务 +¥1,200 · +15 经验';
+var R={S:'🏆 自动入账：¥800 · +50 经验 · 保底好感 +6 · 附赠特权券＋盲盒单抽券',A:'✨ 自动入账：¥450 · +30 经验 · 保底好感 +4 · 附赠特权券',B:'💰 自动入账：¥200 · +18 经验 · 保底好感 +2',C:'✨ 自动入账：+10 经验'};
+var note=R[grade]||'💰 龙脉终端已自动核算本次密约赏金、好感与经验';
+if(taskDone) note+=' ｜ 隐藏任务 +¥500 · +15 经验';
 document.getElementById('ft').textContent=note;
 setTimeout(fit,30);
 })();"""
@@ -128,12 +128,12 @@ def build_milestone_html() -> str:
 var nm=(document.getElementById('raw-n1').textContent||document.getElementById('raw-n2').textContent||'她').trim();
 var nd=(document.getElementById('raw-g1').textContent||document.getElementById('raw-g2').textContent||'').trim();
 var M={
-  '25':{t:'25 · 心弦微澜',d:'防线 ① → ② 解锁 ｜ 好感上限提升至 50 ｜ 经验 +25'},
-  '50':{t:'50 · 倾心依恋',d:'防线 ② → ③ 解锁 ｜ 好感上限提升至 75 ｜ 经验 +25'},
-  '75':{t:'75 · 彻底认主',d:'防线 ③ → ④ 解锁 ｜ 好感上限提升至 100 ｜ 经验 +25'},
-  '100':{t:'100 · 终极誓约',d:'满好感终极纪念达成 ｜ 经验 +25'}
+  '25':{t:'25 · 心弦微澜',d:'防线 ① → ② 解锁 ｜ 上限→50 ｜ 心动好感 +3（溢出释放）｜ 经验 +30'},
+  '50':{t:'50 · 倾心依恋',d:'防线 ② → ③ 解锁 ｜ 上限→75 ｜ 心动好感 +3（溢出释放）｜ 经验 +30'},
+  '75':{t:'75 · 彻底认主',d:'防线 ③ → ④ 解锁 ｜ 上限→100 ｜ 心动好感 +3（溢出释放）｜ 经验 +30'},
+  '100':{t:'100 · 终极誓约',d:'满好感终极纪念达成 ｜ 经验 +30'}
 };
-var info=M[nd]||{t:(nd?nd+' · ':'')+'好感瓶颈突破',d:'龙脉终端已自动解锁下一阶段防线与好感上限 ｜ 经验 +25'};
+var info=M[nd]||{t:(nd?nd+' · ':'')+'好感瓶颈突破',d:'龙脉终端已自动解锁下一阶段防线与好感上限 ｜ 经验 +30'};
 document.getElementById('ttl').textContent=nm+' · 里程碑突破';
 document.getElementById('sub').textContent='✦ '+info.t+' ✦';
 document.getElementById('desc').textContent=info.d;
@@ -142,13 +142,63 @@ setTimeout(fit,30);
     return _wrap_html(extra_css, body, js)
 
 
+def build_command_receipt_html() -> str:
+    extra_css = """.box{border:1.5px solid #f2c4d6;background:linear-gradient(155deg,#fffbfd 0%,#fff4f8 100%);padding:12px 15px;box-shadow:0 4px 14px rgba(212,110,152,.11)}
+.warn{font-size:12px;color:#b85318;background:#fff4e8;border:1px solid #f7d4b2;border-radius:10px;padding:5px 9px;margin-bottom:8px;font-weight:600}
+.hd{margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:800;color:#c94277;background:rgba(255,95,143,.1);border:1px solid rgba(255,95,143,.24);padding:2px 10px;border-radius:999px}
+.chip{font-size:11px;color:#a97a8e;font-weight:600}
+.txt{font-size:13px;color:#4a3540;padding:4px 0}
+@media (prefers-color-scheme: dark){
+  body{color:#f3e6ec}
+  .box{background:linear-gradient(155deg,#2d212b 0%,#241a23 100%);border-color:#7d4860;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  .warn{color:#ffd0a6;background:#3d2a1d;border-color:#7a5234}
+  .badge{color:#ff9ec3;background:rgba(255,120,165,.14);border-color:rgba(255,140,180,.3)}
+  .chip,.k{color:#c9a3b4}
+  .ln{border-color:#4d3743}
+  .txt{color:#ebd8e1}
+}"""
+    body = """<div class="wrap"><div class="box">
+  <div id="warn" class="warn" style="display:none"></div>
+  <div class="hd"><span class="badge" id="ttl"></span><span class="chip">📱 龙脉终端回执</span></div>
+  <div id="rows"></div>
+</div></div>
+<textarea id="raw-hd" hidden>$1</textarea>
+<textarea id="raw-bd" hidden>$2</textarea>"""
+    js = """(function(){
+var rawHd=(document.getElementById('raw-hd').value||'').trim();
+var rawBd=(document.getElementById('raw-bd').value||'');
+var hdLines=rawHd.split(/\\r?\\n/).map(function(s){return s.trim();}).filter(Boolean);
+var warnTxt='',titleTxt='';
+hdLines.forEach(function(l){
+  if(/^⚠️/.test(l)) warnTxt=l;
+  else titleTxt=l.replace(/^【|】$/g,'');
+});
+if(warnTxt){var wEl=document.getElementById('warn');wEl.style.display='block';wEl.textContent=warnTxt;}
+document.getElementById('ttl').textContent='✦ '+(titleTxt||'龙脉终端指令');
+var metaRe=/（(?:请严格贴合|请按揭晓对象|请围绕以上设定|演完(?:若她接受委任|后)|请在正文末尾|请在本回合按规则输出|请简笔带过中间几日日常|请按道具说明与命运判定|请写出回到私宅后|请写出极致紧|请按各自人设)[^）]*）/g;
+var cleanBd=rawBd.replace(metaRe,'').trim();
+var lines=cleanBd.split(/\\r?\\n/).map(function(l){return l.trim();}).filter(Boolean);
+document.getElementById('rows').innerHTML=lines.map(function(l){
+  var m=l.match(/^([^：:]{1,12})[：:]\\s*([\\s\\S]+)$/);
+  if(m && !/^https?$/i.test(m[1])){
+    return '<div class="ln"><span class="k">'+esc(m[1].trim())+'</span><span class="v">'+esc(m[2].trim())+'</span></div>';
+  }
+  return '<div class="txt">'+esc(l)+'</div>';
+}).join('');
+setTimeout(fit,30);
+})();"""
+    return _wrap_html(extra_css, body, js)
+
+
 def build_regex_scripts():
-    """返回 6 条标准 SillyTavern 正则脚本（filename, script_dict）列表。"""
+    """返回 8 条标准 SillyTavern 正则脚本（filename, script_dict）列表。"""
     tag = r"状态(?:\s*更新|[\s_-]*update)"
     block = (
         rf"<\s*{tag}\s*>[\s\S]*?(?:<\s*\/\s*{tag}\s*>|"
         r"(?=<dream_option>|<\/dream_plot>|<options>|<选项>|\r?\n[ \t]*`{3,}|$))"
     )
+    unfinished_tag = rf"(?:^|\r?\n)[ \t]*<\s*(?:{tag}|状态)[^>\r\n]*$"
     # 只有状态块自己带了围栏，才吃掉其独占一行的闭合围栏。
     fence_start = r"(?:^|\r?\n)[ \t]*(`{3,})"
     after_opener = r"[ \t]*\r?\n\s*"
@@ -158,16 +208,29 @@ def build_regex_scripts():
     named_fence = fence_start + r"[ \t]*[\w-]+" + after_opener + block + "(?:" + closing_fence(r"\1") + ")?"
     # 无语言标记的一行也可能是前一组件的结尾，只在能配对时处理。
     bare_fence = fence_start + after_opener + block + closing_fence(r"\2")
-    status_rx = rf"/(?:{named_fence}|{bare_fence}|{block})/gi"
+    status_rx = rf"/(?:{named_fence}|{bare_fence}|{block}|{unfinished_tag})/gi"
     prompt_trim_rx = (
         r"/(?:```[a-zA-Z]*\s*\n)?(?:<\s*状态(?:\s*更新|[\s_-]*update)\s*>[\s\S]*?"
         r"(?:<\s*\/\s*状态(?:\s*更新|[\s_-]*update)\s*>(?:\s*\n```)?|"
         r"(?=<dream_option>|<\/dream_plot>|<options>|<选项>|$))|"
-        r"<\s*里程碑完成\s+[^>]*\/?>)/gi"
+        r"<\s*里程碑完成\s+[^>]*\/?>|"
+        r"<\s*约会结算\s*>[\s\S]*?<\s*\/\s*约会结算\s*>|"
+        r"<\s*隐藏任务\s*>[\s\S]*?<\s*\/\s*隐藏任务\s*>)/gi"
     )
     milestone_rx = (
         r"/<里程碑完成\s+(?:对象=[\"'“]([^\"'”<>]*)[\"'”](?:\s+节点=[\"'“]?(\d+)[\"'”]?)?|"
         r"节点=[\"'“]?(\d+)[\"'”]?\s+对象=[\"'“]([^\"'”<>]*)[\"'”])\s*(?:\/>|><\/里程碑完成>)/gi"
+    )
+    cmd_heads = (
+        r"龙脉密约|天朝私帖|龙脉悬赏|龙脉册封|至高特批|特权收回|好感里程碑突破|"
+        r"时间快进|使用物品|使用奇物|赠送礼物|使用特权券|"
+        r"🏠\s*回到私宅|👗\s*私宅衣帽间|🙈\s*私宅做客|🔥\s*私宅做客|"
+        r"日程·|私宅多人局|生日特约|城中大事件|周期事件·"
+    )
+    user_cmd_rx = rf"/^((?:⚠️[^\r\n]+\r?\n)?【(?:{cmd_heads})[^】]*】)([\s\S]*)$/"
+    user_prompt_trim_rx = (
+        r"/(?:\r?\n?<抽取>[\s\S]*?<\/抽取>|"
+        r"[ \t]*\r?\n?（(?:请严格贴合|请按揭晓对象|请围绕以上设定|演完(?:若她接受委任|后)|请在正文末尾|请在本回合按规则输出|请简笔带过中间几日日常|请按道具说明与命运判定|请写出回到私宅后|请写出极致紧|请按各自人设)[^）]*）)/g"
     )
 
     items = [
@@ -277,6 +340,42 @@ def build_regex_scripts():
                 "maxDepth": None,
                 "markdownOnly": True,
                 "promptOnly": False,
+            },
+        ),
+        (
+            "07-龙脉手机·终端指令回执卡（显示）.json",
+            {
+                "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0007",
+                "scriptName": "龙脉手机·终端指令回执卡（显示）",
+                "disabled": False,
+                "runOnEdit": True,
+                "findRegex": user_cmd_rx,
+                "trimStrings": [],
+                "replaceString": build_command_receipt_html(),
+                "placement": [1],
+                "substituteRegex": 0,
+                "minDepth": None,
+                "maxDepth": None,
+                "markdownOnly": True,
+                "promptOnly": False,
+            },
+        ),
+        (
+            "08-龙脉手机·裁掉旧终端指令规则尾巴（发给AI时）.json",
+            {
+                "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0008",
+                "scriptName": "龙脉手机·裁掉旧终端指令规则尾巴（发给AI时）",
+                "disabled": False,
+                "runOnEdit": True,
+                "findRegex": user_prompt_trim_rx,
+                "trimStrings": [],
+                "replaceString": "",
+                "placement": [1],
+                "substituteRegex": 0,
+                "minDepth": 6,
+                "maxDepth": None,
+                "markdownOnly": False,
+                "promptOnly": True,
             },
         ),
     ]

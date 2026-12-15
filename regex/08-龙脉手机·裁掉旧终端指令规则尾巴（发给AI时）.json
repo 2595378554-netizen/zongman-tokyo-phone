@@ -1,0 +1,17 @@
+{
+    "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0008",
+    "scriptName": "龙脉手机·裁掉旧终端指令规则尾巴（发给AI时）",
+    "disabled": false,
+    "runOnEdit": true,
+    "findRegex": "/(?:\\r?\\n?<抽取>[\\s\\S]*?<\\/抽取>|[ \\t]*\\r?\\n?（(?:请严格贴合|请按揭晓对象|请围绕以上设定|演完(?:若她接受委任|后)|请在正文末尾|请在本回合按规则输出|请简笔带过中间几日日常|请按道具说明与命运判定|请写出回到私宅后|请写出极致紧|请按各自人设)[^）]*）)/g",
+    "trimStrings": [],
+    "replaceString": "",
+    "placement": [
+        1
+    ],
+    "substituteRegex": 0,
+    "minDepth": 6,
+    "maxDepth": null,
+    "markdownOnly": false,
+    "promptOnly": true
+}
