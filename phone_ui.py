@@ -159,6 +159,24 @@ PHONE_UI_JS = r"""
   function cpInfo(name) {
     return (E.COUPONS_DEF || []).find(c => c.k.some(k => String(name).includes(k))) || { k: [], i: '🎟', g: 'any', d: '使用后按券面效果执行' };
   }
+  function askCoupon(cp, target) {
+    const before = target && window.zmState().角色[target].醋意;
+    const title = target ? `🛡 安抚${target}` : `🎟 使用 ${cp}`;
+    const text = target
+      ? `【使用特权券】我对${target}使用了一张「${cp}」。（终端已扣券，仅她的醋意由 ${before} 降至 ${Math.max(0, before - 2)}，状态更新中无需重复记账。她会如何回应这份安抚？）`
+      : `【使用特权券】我使用了一张「${cp}」（${cpInfo(cp).d}），请立即在当前剧情中生效！（特权生效后，在场角色会作何反应，局势将如何展开？）`;
+    askSheet(text, title, () => {
+      const live = window.zmState();
+      if (!live.优惠券.includes(cp)) { toast('这张券已用完'); return false; }
+      if (target && (!before || live.角色[target].醋意 !== before)) {
+        toast('醋意已变化，请重新选择'); return false;
+      }
+      UI.cpK = -1;
+      const line = target ? `平息醋意：${target}｜${cp}` : `优惠券-：${cp}`;
+      if (!window.zmLedger([line])) { toast('用券保存失败'); return false; }
+      render();
+    }, false, '放进输入框或发送都会消耗 1 张券，关闭弹窗可取消。');
+  }
   function colOf(n) { return (E.CHAR_MAP[n] && E.CHAR_MAP[n].color) || '#d4547f'; }
   function charFormObj(n, overrideId) {
     if (!E || typeof E.currentCharForm !== 'function') return null;
@@ -562,13 +580,14 @@ PHONE_UI_JS = r"""
   }
 
   /* ===== 通用确认发送弹层（与原版 askSheet 一致） ===== */
-  function askSheet(previewText, title, onDone, onSendOnly = false) {
+  function askSheet(previewText, title, onDone, onSendOnly = false, hint = '') {
     const old = document.getElementById('lr-ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'lr-ask';
     d.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.48);display:flex;align-items:flex-end;justify-content:center;padding:10px';
     d.innerHTML = `<div class="gsec ask"><h4>${esc(title || '✉️ 确认发送')}<button class="icon-btn" id="askX">✕</button></h4>
       <div class="ask-pv">${esc(previewText)}</div>
       <textarea id="askAdd" rows="2" placeholder="补一句你的话或动作（可不填）"></textarea>
+      ${hint ? `<div class="note">${esc(hint)}</div>` : ''}
       <div class="ops"><button class="btn sub" id="askFill">✍️ 放进输入框</button><button class="btn main" id="askGo">💗 发送并触发</button></div></div>`;
     document.body.appendChild(d);
     const fin = (fill) => {
@@ -1469,12 +1488,12 @@ PHONE_UI_JS = r"""
     }
 
     // STEP 7: 优惠券
-    const usableCp = Array.from(new Set((st.优惠券 || []).filter(x => {
-      const ci = cpInfo(x);
+    const usableCp = E.itemStacks(st.优惠券).filter(({ item }) => {
+      const ci = cpInfo(item);
       return B ? ci.g === 'blind' : ci.g === 'book';
-    })));
+    });
     const step7 = usableCp.length ? `<div class="sec"><label>🎟 使用特权优惠券</label><div class="chips">
-      ${usableCp.map(x => `<button type="button" class="chip ${UI.cpSel === x ? 'on' : ''}" data-cp="${esc(x)}">${cpInfo(x).i} ${esc(x)}</button>`).join('')}
+      ${usableCp.map(({ item, label }) => `<button type="button" class="chip ${UI.cpSel === item ? 'on' : ''}" data-cp="${esc(item)}">${cpInfo(item).i} ${esc(label)}</button>`).join('')}
     </div></div>` : '';
 
     // STEP 8: 约会暗骰意外 & 天气联动提示（模块 A）
@@ -2521,6 +2540,11 @@ PHONE_UI_JS = r"""
     }
 
     const okLv = lvOk(st, c.需求等级 || 1);
+    const calm = st.优惠券.filter(cp => cpInfo(cp).act === 'calm');
+    const calmButton = c.醋意 > 0 ? `<div class="ops" style="margin:0 0 10px">
+      <button class="btn sub sm" style="width:100%" id="gaCalm" ${calm.length ? '' : 'disabled'}>🛡 ${calm.length
+        ? `使用${esc(calm[0])}（余${calm.length}张） · 醋意 ${c.醋意} → ${Math.max(0, c.醋意 - 2)}`
+        : '未持有平息醋意券'}</button></div>` : '';
     const pg = E.pendingGate(st, n);
     const brkCnt = c.突破 || 0;
     const dayUsed = (st.每日好感 && st.每日好感[n]) || 0;
@@ -2552,7 +2576,7 @@ PHONE_UI_JS = r"""
         <button class="chip ${UI.gSrc === 'bag' ? 'on' : ''}" data-gsrc="bag">从背包选（${st.背包.length}）</button>
         <button class="chip ${UI.gSrc === 'custom' ? 'on' : ''}" data-gsrc="custom">自己写一件</button></div>
         ${UI.gSrc === 'bag'
-          ? (st.背包.length ? `<div class="chips">${st.背包.map((it, k) => `<button class="chip ${UI.gBag === k ? 'on' : ''}" data-gbag="${k}">${esc(it)}</button>`).join('')}</div>` : '<div class="note">背包暂无礼物，可去「行囊 → 🛍交易 → 🎁心动盲盒」抽取或切到“自己写一件”。</div>')
+          ? (st.背包.length ? `<div class="chips">${E.itemStacks(st.背包).map(({ index, label }) => `<button class="chip ${UI.gBag === index ? 'on' : ''}" data-gbag="${index}">${esc(label)}</button>`).join('')}</div>` : '<div class="note">背包暂无礼物，可去「行囊 → 🛍交易 → 🎁心动盲盒」抽取或切到“自己写一件”。</div>')
           : `<div class="chips">${TIERS.map((t, i) => `<button class="chip ${UI.gTier === i ? 'on' : ''}" data-gtier="${i}">${t.n} ¥${t.p}</button>`).join('')}</div>
              <textarea id="gTxt" rows="2" placeholder="描述你送给她的礼物…">${esc(UI.gText)}</textarea>`}
         <input id="gSay" value="${esc(UI.gSay)}" placeholder="想对她说的话（可选）" style="margin-top:6px">
@@ -2595,6 +2619,7 @@ PHONE_UI_JS = r"""
         <button class="btn sub" id="gaSms">💬 私聊</button>
         <button class="btn sub" id="gaGift">🎁 送礼</button>
       </div>
+      ${calmButton}
       ${giftBox}
       ${gateCard}
       ${mileBar}
@@ -2611,6 +2636,7 @@ PHONE_UI_JS = r"""
     document.getElementById('gaBook').onclick = () => { resetBookDraft(); UI.sel = [n]; UI.view = 'book'; render(); };
     document.getElementById('gaSms').onclick = () => { UI.chatWith = n; window.zmSmsRead(n); UI.view = 'chat'; render(); };
     document.getElementById('gaGift').onclick = () => { UI.gOpen = UI.gOpen === 'gift' ? '' : 'gift'; render(); };
+    if (calm.length) bindClick('gaCalm', () => askCoupon(calm[0], n));
     const gaAttBtn = document.getElementById('gaAtt');
     if (gaAttBtn) gaAttBtn.onclick = () => {
       if (!c.学伴) {
@@ -2918,14 +2944,20 @@ PHONE_UI_JS = r"""
       ];
       let pane = '';
       if (UI.bagSub === 'cp') {
-        pane = `<div class="item">${st.优惠券.length ? st.优惠券.map((cp, k) => {
+        const targets = Object.keys(st.角色).filter(n => st.角色[n].已认识 && st.角色[n].醋意 > 0);
+        pane = `<div class="item">${st.优惠券.length ? E.itemStacks(st.优惠券).map(({ item: cp, index: k, label }) => {
           const ci = cpInfo(cp);
-          const actBtn = ci.g === 'gacha'
-            ? `<button class="btn main sm" data-gogacha="1">🎰 去抽</button>`
-            : (ci.g === 'date' || ci.g === 'form'
-              ? `<button class="btn main sm" data-usecp="${k}">使用</button>`
-              : '<span class="tag2">自动/下单用</span>');
-          return `<div class="rowi"><div class="ri2"><span style="font-size:18px">${ci.i}</span><span class="nmx">${esc(cp)}<br><small>${esc(ci.d)}</small></span>${actBtn}</div></div>`;
+          let actBtn = '<span class="tag2">自动/下单用</span>', chooser = '';
+          if (ci.act === 'calm') {
+            actBtn = targets.length
+              ? `<button class="btn main sm" data-usecp="${k}">${UI.cpK === k ? '收起' : '选人'}</button>`
+              : '<span class="tag2">暂无人吃醋</span>';
+            if (UI.cpK === k && targets.length) chooser = `<div class="usebox"><label>安抚谁？</label><div class="chips">
+              ${targets.map(n => `<button class="chip" data-calmto="${esc(n)}">${esc(n)} · 醋意 ${st.角色[n].醋意}</button>`).join('')}
+            </div></div>`;
+          } else if (ci.g === 'gacha') actBtn = '<button class="btn main sm" data-gogacha="1">🎰 去抽</button>';
+          else if (ci.g === 'date' || ci.g === 'form') actBtn = `<button class="btn main sm" data-usecp="${k}">使用</button>`;
+          return `<div class="rowi"><div class="ri2"><span style="font-size:18px">${ci.i}</span><span class="nmx">${esc(label)}<br><small>${esc(ci.d)}</small></span>${actBtn}</div>${chooser}</div>`;
         }).join('') : '<div class="empty">暂无特权券，可去「🛍 交易 → 每日商店」购买、每日签到或完成高评分约会领取！</div>'}</div>`;
       } else {
         const itf = ['all', 'rp', 'gift', 'odd'].includes(UI.itemFilt) ? UI.itemFilt : 'all';
@@ -2933,9 +2965,9 @@ PHONE_UI_JS = r"""
         const rows = [];
 
         if (itf === 'all' || itf === 'rp') {
-          rpItems.forEach((it, k) => {
+          E.itemStacks(rpItems).forEach(({ label, index: k }) => {
             rows.push(`<div class="rowi"><div class="ri2">
-              <span class="rar S">剧情</span><span class="nmx">${esc(it)}</span>
+              <span class="rar S">剧情</span><span class="nmx">${esc(label)}</span>
               <button class="btn sub sm" data-userp="${k}">✨ 用</button>
               <button class="btn main sm" data-aucrp="${k}">🕶️ 卖</button>
               <button class="btn sub sm" data-delrp="${k}" title="移除">✕</button>
@@ -2943,21 +2975,21 @@ PHONE_UI_JS = r"""
           });
         }
         if (itf === 'all' || itf === 'gift') {
-          giftItems.forEach((g, k) => {
+          E.itemStacks(giftItems).forEach(({ item: g, label, index: k }) => {
             const rm = g.match(/（(SSR|SR|R|N)）/), r = rm ? rm[1] : '';
             const chooser = UI.gsK === k ? `<div class="usebox"><label>送给谁：</label><div class="chips">${known.map(nm => `<button class="chip ${UI.gsTo === nm ? 'on' : ''}" data-gst="${esc(nm)}">${esc(nm)}</button>`).join('')}</div>
               <div class="ops"><button class="btn sub sm" id="gsCan">取消</button><button class="btn main sm" id="gsOk" ${UI.gsTo ? '' : 'disabled'}>💝 送给${esc(UI.gsTo || '…')}</button></div></div>` : '';
             rows.push(`<div class="rowi"><div class="ri2">
-              ${r ? `<span class="rg ${r}">${r}</span>` : '<span class="rar B">礼物</span>'}<span class="nmx">${esc(g)}</span>
+              ${r ? `<span class="rg ${r}">${r}</span>` : '<span class="rar B">礼物</span>'}<span class="nmx">${esc(label)}</span>
               <button class="btn sub sm" data-gs="${k}">💝 送人</button>
               <button class="btn main sm" data-aucgf="${k}">🕶️ 卖</button>
             </div>${chooser}</div>`);
           });
         }
         if (itf === 'all' || itf === 'odd') {
-          oddItems.forEach((it, k) => {
+          E.itemStacks(oddItems).forEach(({ label, index: k }) => {
             rows.push(`<div class="rowi"><div class="ri2">
-              <span class="rar A">奇物</span><span class="nmx">${esc(it)}</span>
+              <span class="rar A">奇物</span><span class="nmx">${esc(label)}</span>
               <button class="btn sub sm" data-usest="${k}">✨ 用</button>
               <button class="btn main sm" data-aucst="${k}">🕶️ 卖</button>
             </div></div>`);
@@ -3038,7 +3070,7 @@ PHONE_UI_JS = r"""
       if (UI.bagSeg === 'trade') Object.assign(shop, { hall: 'all', tag: '', query: '', detail: '', receipt: null, scroll: 0 });
       render();
     });
-    $v.querySelectorAll('[data-bsub]').forEach(b => b.onclick = () => { UI.bagSub = b.dataset.bsub; UI.gsK = -1; render(); });
+    $v.querySelectorAll('[data-bsub]').forEach(b => b.onclick = () => { UI.bagSub = b.dataset.bsub; UI.gsK = UI.cpK = -1; render(); });
     $v.querySelectorAll('[data-itf]').forEach(b => b.onclick = () => { UI.itemFilt = b.dataset.itf; UI.gsK = -1; render(); });
     $v.querySelectorAll('[data-ttab]').forEach(b => b.onclick = () => { UI.tradeTab = b.dataset.ttab; shop.detail = ''; shop.receipt = null; render(); });
     $v.querySelectorAll('[data-gai]').forEach(b => b.onclick = () => { UI.gachaAI = b.dataset.gai === '1'; render(); });
@@ -3353,13 +3385,11 @@ PHONE_UI_JS = r"""
       UI.manual = ''; toast('✅ 已存入背包'); render();
     };
     $v.querySelectorAll('[data-usecp]').forEach(b => b.onclick = () => {
-      const cp = st.优惠券[+b.dataset.usecp]; if (!cp) return;
-      askSheet(`【使用特权券】我使用了一张「${cp}」（${cpInfo(cp).d}），请立即在当前剧情中生效！（特权生效后，在场角色会作何反应，局势将如何展开？）`, `🎟 使用 ${cp}`, () => {
-        const lns = [`优惠券-：${cp}`];
-        if (cp.includes('平息') || cp.includes('掩护')) lns.push('清醋意：1');
-        window.zmLedger(lns);
-      });
+      const k = +b.dataset.usecp, cp = st.优惠券[k];
+      if (cpInfo(cp).act === 'calm') { UI.cpK = UI.cpK === k ? -1 : k; render(); }
+      else askCoupon(cp);
     });
+    $v.querySelectorAll('[data-calmto]').forEach(b => b.onclick = () => askCoupon(st.优惠券[UI.cpK], b.dataset.calmto));
   }
 
   /* ==================== 7. 🏠 私宅据点互动页 ==================== */
@@ -3521,8 +3551,8 @@ PHONE_UI_JS = r"""
         ${s.showcase.map((item, i) => `<div class="biz-line">${esc(item.name)} · +${bizPct(window.zmBizShowBonus(item))} ${bizButton('bizremove', i, '撤下归囊')}</div>`).join('')}`;
       if (s.showcase.length < lv.showCap) {
         for (const [src, field] of [['gift', '背包'], ['odd', '奇物'], ['rp', '剧情物品']])
-          for (const name of new Set(st[field])) stock.push({ name, src, field });
-        content += stock.length ? `<label>从行囊陈列<select id="bizStock">${stock.map((it, i) => `<option value="${i}">${it.field} · ${esc(it.name)}</option>`).join('')}</select></label>
+          for (const { item, label } of E.itemStacks(st[field])) stock.push({ name: item, label, src, field });
+        content += stock.length ? `<label>从行囊陈列<select id="bizStock">${stock.map((it, i) => `<option value="${i}">${it.field} · ${esc(it.label)}</option>`).join('')}</select></label>
           ${bizButton('bizplace', '', '摆上柜台')}` : '<p>行囊里暂时没有可陈列的物品。</p>';
       }
       content += '</section>';

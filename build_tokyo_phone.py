@@ -878,6 +878,18 @@ const ZM_ENGINE = (function () {
     }
   }
 
+  // 只合并展示，保留第一件的原值和下标，使用、赠送和寄售仍按件记账。
+  function itemStacks(items) {
+    const groups = new Map();
+    items.forEach((item, index) => {
+      const name = item.replace(/\s*×\s*1$/, '');
+      const row = groups.get(name);
+      if (row) row.label = name + '×' + (++row.count);
+      else groups.set(name, { item, index, count: 1, label: item });
+    });
+    return [...groups.values()];
+  }
+
   function removeItem(list, item, log, label) {
     const b = baseName(item);
     let i = list.indexOf(item);
@@ -1192,6 +1204,15 @@ const ZM_ENGINE = (function () {
         st.撞见记录.push({ who: cn, date: st.日期, place: st.地点 });
         log.push(`⚡ 被 ${cn} 撞见（醋意 ${c.醋意}/5）`);
       });
+      return;
+    }
+
+    // 手机确认的单人用券。若重抽移除了发券楼，回放时不能只执行减醋意。
+    if (!turn && key === '平息醋意') {
+      const [n, cp] = val.split('｜');
+      if (!st.角色[n]?.醋意 || !st.优惠券.includes(cp)) return;
+      removeItem(st.优惠券, cp, log, '优惠券');
+      applyChar(st, n, '醋意-2', log);
       return;
     }
 
@@ -1673,10 +1694,10 @@ const ZM_ENGINE = (function () {
     }).join('；');
 
     const allItems = [
-      ...(st.剧情物品 || []).slice(-8),
-      ...(st.奇物 || []).slice(-6),
-      ...(st.背包 || []).slice(0, 8)
-    ];
+      ...itemStacks(st.剧情物品).slice(-8),
+      ...itemStacks(st.奇物).slice(-6),
+      ...itemStacks(st.背包).slice(0, 8)
+    ].map(x => x.label);
     const wal = st.钱包 === '∞' ? '∞（龙傲天黑卡）' : `¥${Number(st.钱包).toLocaleString('en-US')}`;
     const outlook = calendarOutlook(st);
     const wxNow = getWeather(st.calendarDate, st.天气, st.时刻);
@@ -1686,7 +1707,7 @@ const ZM_ENGINE = (function () {
       `· 时间：${calendarLabel(st.calendarDate) || st.日期}｜${st.时刻}｜地点：${st.地点}${outlook ? '｜' + outlook : ''}${wxCue}`,
       `· 龙脉权限：Lv${st.等级}·${st.称号}（经验${st.经验}${st.下一级 ? '/' + st.下一级 : ' 已满级'}）｜钱包：${wal}${st.刚升级 ? `｜【刚刚升级到Lv${st.刚升级}！】` : ''}`,
       `· 同行女伴：${st.同行.length ? st.同行.join('、') : '独行'}｜专属学伴：${st.学伴.length ? st.学伴.join('、') : '暂无'}`,
-      `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${st.优惠券.join('、')}` : ''}`
+      `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${itemStacks(st.优惠券).map(x => x.label).join('、')}` : ''}`
     ];
 
     // 车库购买记录保存在聊天资产中，剧情登记由当前楼层回放得出。
@@ -1762,7 +1783,7 @@ const ZM_ENGINE = (function () {
     SETTLE_CASH, SETTLE_HIDDEN_CASH,
     SALON_DAILY_CAP, PAYDAY_STIPEND, HOUSE_RENT_RATE,
     TIERS, STAGE_LABEL, GATES, GATE_INFO,
-    levelOf, canonName, initial, replay, toText, pendingGate, gateCapOf,
+    levelOf, canonName, initial, replay, toText, itemStacks, pendingGate, gateCapOf,
     lastUserIndex, extractBlock, dayKey, calendarDateKey, START_DATE_KEY, appointmentKey,
     CHAR_BIRTHDAYS, CAL_WEEK, calendarLabel, diffDays, addDays, lunarMonthDay, calendarHolidays,
     slotBucket, seasonOfDate, getWeather, getWeatherHintForOrder, rollFateDice, rollTwist, generateBreakingNews,
@@ -1776,7 +1797,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.12';
+  const ZM_VER = '3.9.13';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
