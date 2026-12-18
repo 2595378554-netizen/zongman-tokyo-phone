@@ -1600,7 +1600,7 @@ if (/港区|督察馆|茶寮|镇守府|天守|船坞|码头|演武场|龙神/.te
 return s.split(/[·/｜|\s]/)[0];
   }
 
-function toText(st) {
+function toText(st, assets) {
 const rawKnown = Object.keys(st.角色).filter(n => st.角色[n].已认识);
 const orderSet = new Set(st.订单 ? (Array.isArray(st.订单.who) ? st.订单.who : [st.订单.who]).filter(Boolean) : []);
 const apptSet = new Set((st.日程 || []).filter(x => !x.done && x.who).map(x => x.who));
@@ -1652,9 +1652,27 @@ const lines = [
       `· 时间：${calendarLabel(st.calendarDate) || st.日期}｜${st.时刻}｜地点：${st.地点}${outlook ? '｜' + outlook : ''}${wxCue}`,
       `· 龙脉权限：Lv${st.等级}·${st.称号}（经验${st.经验}${st.下一级 ? '/' + st.下一级 : ' 已满级'}）｜钱包：${wal}${st.刚升级 ? `｜【刚刚升级到Lv${st.刚升级}！】` : ''}`,
       `· 同行女伴：${st.同行.length ? st.同行.join('、') : '独行'}｜专属学伴：${st.学伴.length ? st.学伴.join('、') : '暂无'}`,
-      `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${st.优惠券.join('、')}` : ''}`,
-      ...(st.自定义不动产 && st.自定义不动产.length ? [`· 名下自置不动产/载具：${st.自定义不动产.map(x => `${x.type === '车' ? '[载具]' : '[产业]'}${x.name}${x.desc ? '（' + x.desc + '）' : ''}`).join('、')}`] : [])
+      `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${st.优惠券.join('、')}` : ''}`
     ];
+
+// 车库购买记录保存在聊天资产中，剧情登记由当前楼层回放得出。
+const owned = new Set(Array.isArray(assets?.cars) ? assets.cars : []);
+const vehicles = new Map();
+for (const c of CARS_DEF) {
+if (!owned.has(c.id)) continue;
+const route = c.kind === '游艇' ? '，仅往返临海城区' : c.kind === '宇宙飞船' ? '，仅轨道出行' : '';
+      vehicles.set(c.id, `${c.id}（${c.kind}，限乘${c.cap}人${route}）`);
+    }
+const properties = [];
+for (const x of st.自定义不动产) {
+const label = x.name + (x.desc ? '（' + x.desc + '）' : '');
+if (x.type !== '车') properties.push(label);
+else if (!vehicles.has(x.name)) vehicles.set(x.name, label);
+else if (x.desc) vehicles.set(x.name, vehicles.get(x.name) + '（' + x.desc + '）');
+    }
+if (properties.length) lines.push('· 名下自置不动产：' + properties.join('、'));
+if (vehicles.size) lines.push('· {{user}}名下载具：' + [...vehicles.values()].join('、') +
+      '。按玩家指定的方式和既定行程出行。未指定时，优先考虑路线、人数合适的自有载具。');
 
 if (st.订单) {
 const o = st.订单;
@@ -1722,8 +1740,8 @@ return {
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
 const BTN = '📱 龙脉手机';
-const ZM_VER = '3.9.11';
-const ZM_BUILD = "f05c28f2";
+const ZM_VER = '3.9.12';
+const ZM_BUILD = "c3c8b461";
 const ZM_ID = Math.random().toString(36).slice(2);
 let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
 let updateBusy = false, forceUpdatedInSession = false;
@@ -2921,7 +2939,7 @@ const forPrompt = replacing ? ZM_ENGINE.replay(promptMsgs, null, extra) : full;
     applyCheats(full, ch);
 if (replacing) applyCheats(forPrompt, ch);
 
-let text = ZM_ENGINE.toText(forPrompt);
+let text = ZM_ENGINE.toText(forPrompt, v.zm_assets);
 const shops = bizAPI.zmBiz().shops;
 if (shops.length) {
       text += '\n· 名下商铺：' + shops.map(s => {
