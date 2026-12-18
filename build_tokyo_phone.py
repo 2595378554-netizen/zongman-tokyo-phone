@@ -808,16 +808,13 @@ const ZM_ENGINE = (function () {
     return c.好感 >= g.at ? g : null;
   }
 
-  function doBreakthrough(st, rawName, log, noPassiveXp) {
-    const n = canonName(st, rawName);
-    if (!n) return false;
-    const c = ensureChar(st, n);
-    if (!c) return false;
-    markKnown(st, n, c, log, false, noPassiveXp);
+  function doBreakthrough(st, n, log, noPassiveXp) {
+    const c = st.角色[n];
     const b = c.突破 || 0;
     if (b >= 4) return false;
     const g = GATE_INFO[b];
     if (c.好感 < g.at && !st.无视卡点) return false;
+    markKnown(st, n, c, log, false, noPassiveXp);
     c.突破 = b + 1;
     if (STAGE_ORDER.indexOf(g.to) > STAGE_ORDER.indexOf(c.阶段)) c.阶段 = g.to;
     const title = `${g.at}·${g.title}`;
@@ -890,7 +887,9 @@ const ZM_ENGINE = (function () {
     log.push(`移除${label} · ${removed}`);
   }
 
-  function applyFavDelta(st, n, c, rawDelta, exempt, log, reasonTag) {
+  function applyFavDelta(st, n, c, rawDelta, exempt, log, reasonTag, turn) {
+    // 先按原值确定增量。只有正增量可能被卡点挡住，扣分等其它操作保持原顺序。
+    if (rawDelta > 0) turn?.unlock(n);
     const old = c.好感 || 0;
     if (!rawDelta) return 0;
     if (rawDelta < 0) {
@@ -935,10 +934,11 @@ const ZM_ENGINE = (function () {
     } else if (hitDaily) {
       log.push(`🔒 ${n} 今日好感已达上限(+${st.好感上限})`);
     }
-    return c.好感 - old;
+    if (hitGate) turn?.unlock(n);
+    return next - old;
   }
 
-  function applyChar(st, rawName, val, log, favTouched, noPassiveXp) {
+  function applyChar(st, rawName, val, log, turn, noPassiveXp) {
     const n = canonName(st, rawName);
     if (!n || !CHAR_MAP[n]) return;
     if (!st.角色[n] && !/好感|阶段|关系|阶位|位置|认识|学伴|伴读|签证|醋意|危险/.test(String(val))) return;
@@ -950,13 +950,15 @@ const ZM_ENGINE = (function () {
       let m;
       const exempt = /免限|礼物|奖励|私聊/.test(tok);
       if ((m = tok.match(/^好感度?\s*[=：:]?\s*(\d+)\s*(?:→|->|>)\s*(\d+)/))) {
-        if (favTouched) favTouched.add(n);
-        applyFavDelta(st, n, c, (+m[2]) - (c.好感 || 0), exempt, log);
+        // 本楼若已发突破奖励，按原卡点写的「25→27」仍是 +2，不能倒扣奖励。
+        const fromGate = +m[1] === GATES[c.突破 - 1] && turn?.requests.get(n)?.has(+m[1]);
+        turn?.favTouched.add(n);
+        applyFavDelta(st, n, c, +m[2] - (fromGate ? +m[1] : c.好感), exempt, log, '', turn);
       } else if ((m = tok.match(/^好感度?\s*[：:]?\s*([=+\-－＋＝])?\s*(\d+)/))) {
         const s = normSign(m[1] || '='), v = +m[2], old = c.好感 || 0;
         const delta = s === '+' ? v : s === '-' ? -v : (v - old);
-        if (favTouched) favTouched.add(n);
-        applyFavDelta(st, n, c, delta, exempt, log);
+        turn?.favTouched.add(n);
+        applyFavDelta(st, n, c, delta, exempt, log, '', turn);
       } else if ((m = tok.match(/^阶段\s*(?:[=：:→]|->)?\s*(?:[①②③④1-4]\s*(?:→|->|>)\s*)?([①②③④1-4])/))) {
         const v = STAGES[m[1]] || m[1];
         const reqIdx = STAGE_ORDER.indexOf(v);
@@ -1036,13 +1038,20 @@ const ZM_ENGINE = (function () {
     });
   }
 
-  function applyLine(st, line, log, favTouched, noPassiveXp) {
+  function parseLine(st, line) {
     line = T(line).replace(/^[·•\-*]\s*/, '');
     if (!line) return;
     const cm = line.match(/^([^：:=+\-－＋＝]+?)\s*([+\-－＋=＝]?)\s*[：:]\s*(.*)$/);
     if (!cm) return;
-    let key = T(cm[1]), op = normSign(cm[2] || ''), val = T(cm[3]);
+    const key = T(cm[1]), op = normSign(cm[2] || ''), val = T(cm[3]);
     if (!key) return;
+    const gate = /^(突破|里程碑|里程碑完成)$/.test(key) ? canonName(st, val.split(/[｜|]/)[0]) : '';
+    return { key, op, val, gate };
+  }
+
+  function applyLine(st, line, log, turn, noPassiveXp) {
+    if (!line) return;
+    const { key, op, val } = line;
 
     if (key === '时间') {
       const p = val.split(/[｜|]/).map(T).filter(Boolean);
@@ -1402,8 +1411,9 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    if (key === '突破' || key === '里程碑' || key === '里程碑完成') {
-      doBreakthrough(st, val.split(/[｜|]/)[0], log, noPassiveXp);
+    if (line.gate) {
+      if (turn) turn.unlock(line.gate);
+      else doBreakthrough(st, line.gate, log, noPassiveXp);
       return;
     }
 
@@ -1412,7 +1422,7 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    applyChar(st, key, val, log, favTouched, noPassiveXp);
+    applyChar(st, key, val, log, turn, noPassiveXp);
   }
 
   function detHash(str) {
@@ -1422,7 +1432,7 @@ const ZM_ENGINE = (function () {
     return h;
   }
 
-  function parseSettlements(st, text, floorIdx, log, favTouched, noPassiveXp) {
+  function parseSettlements(st, text, floorIdx, log, turn, noPassiveXp) {
     const sm = String(text || '').match(/<约会结算>([\s\S]*?)<\/约会结算>/i);
     if (!sm) return;
     const blk = sm[1];
@@ -1446,9 +1456,9 @@ const ZM_ENGINE = (function () {
       if (fallbackDelta !== 0) {
         whoList.forEach(n => {
           const c = ensureChar(st, n);
-          if (c && (!favTouched || !favTouched.has(n))) {
-            applyFavDelta(st, n, c, fallbackDelta, false, log, '约会结算补录');
-            if (favTouched) favTouched.add(n);
+          if (c && !turn.favTouched.has(n)) {
+            applyFavDelta(st, n, c, fallbackDelta, false, log, '约会结算补录', turn);
+            turn.favTouched.add(n);
           }
         });
       }
@@ -1459,7 +1469,7 @@ const ZM_ENGINE = (function () {
     if (favBonus > 0 && whoList.length) {
       whoList.forEach(n => {
         const c = ensureChar(st, n);
-        if (c) applyFavDelta(st, n, c, favBonus, true, log, `约会保底[${rate}]`);
+        if (c) applyFavDelta(st, n, c, favBonus, true, log, `约会保底[${rate}]`, turn);
       });
     }
 
@@ -1510,6 +1520,45 @@ const ZM_ENGINE = (function () {
     return -1;
   }
 
+  // 同一楼按角色、节点合并确认。状态行可以连续突破，XML 与对应状态行只算一次。
+  function prepareTurn(st, raw, lines, after, log, isGreeting) {
+    const requests = new Map();
+    function add(n, at) {
+      if (!at) return;
+      if (!requests.has(n)) requests.set(n, new Set());
+      requests.get(n).add(at);
+    }
+    const marked = new Set();
+    for (const line of lines) {
+      const n = line.gate;
+      if (n && !marked.has(n)) {
+        add(n, GATES[st.角色[n].突破 + (requests.get(n)?.size || 0)]);
+        marked.add(n);
+      } else if (marked.size && line.val.includes('好感')) {
+        marked.delete(canonName(st, line.key));
+      }
+    }
+    for (const [tag] of raw.matchAll(/<里程碑完成\s+[^>]*>/gi)) {
+      const who = tag.match(/\s对象\s*=\s*["'“]([^"'”<>]+)["'”]/);
+      const n = who && canonName(st, who[1]);
+      const node = tag.match(/\s节点\s*=\s*["'“]?(\d+)/);
+      if (n) add(n, node ? +node[1] : GATES[st.角色[n].突破]);
+    }
+    // 只合并紧接本楼的单独「确认突破」，不跨越其它手机操作。after 是本次回放的临时分组。
+    while (after[0]?.lines?.length === 1) {
+      const n = parseLine(st, after[0].lines[0])?.gate;
+      if (!n) break;
+      add(n, GATES[st.角色[n].突破]);
+      after.shift();
+    }
+    function unlock(n) {
+      // 成功后 c.突破 自增，后续检查只会匹配下一个节点。
+      const at = GATES[st.角色[n].突破];
+      if (requests.get(n)?.has(at)) doBreakthrough(st, n, log, isGreeting);
+    }
+    return { favTouched: new Set(), requests, unlock };
+  }
+
   function replay(msgs, upto, extra) {
     const st = initial({
       favCap: (extra && typeof extra.favCap === 'number') ? extra.favCap : DEFAULT_FAV_CAP,
@@ -1524,30 +1573,29 @@ const ZM_ENGINE = (function () {
     });
     const logs = [];
     // Actions anchored before the greeting precede all later inventory transfers.
-    (lByFloor[0] || []).forEach(e => (e.lines || []).forEach(l => applyLine(st, l, logs)));
+    const applyEntry = e => (e.lines || []).forEach(l => applyLine(st, parseLine(st, l), logs));
+    (lByFloor[0] || []).forEach(applyEntry);
     for (let i = 0; i < limit; i++) {
       st.刚升级 = 0;
       const m = msgs[i];
+      const after = lByFloor[i + 1] || [];
       if (m && m.role === 'assistant') {
         const isGreeting = i === 0;
         const logStart = logs.length;
-        const favTouched = new Set();
         const rawMsg = m.message || '';
-        const mrx0 = /<里程碑完成\s+[^>]*对象\s*=\s*["']([^"']+)["'][^>]*\/?>/gi;
-        let mm0;
-        while ((mm0 = mrx0.exec(rawMsg))) doBreakthrough(st, mm0[1], logs, isGreeting);
         const blk = extractBlock(rawMsg);
-        if (blk) {
-          blk.split(/\r?\n/).forEach(l => applyLine(st, l, logs, favTouched, isGreeting));
-          if (!isGreeting) gainXP(st, TURN_XP, logs, '');
-        }
-        parseSettlements(st, rawMsg, i, logs, favTouched, isGreeting);
-        // Only the assistant's own settlement belongs on this message. Phone actions follow separately.
+        const lines = blk.split(/\r?\n/).map(l => parseLine(st, l)).filter(Boolean);
+        const turn = prepareTurn(st, rawMsg, lines, after, logs, isGreeting);
+        for (const line of lines) applyLine(st, line, logs, turn, isGreeting);
+        if (blk && !isGreeting) gainXP(st, TURN_XP, logs, '');
+        parseSettlements(st, rawMsg, i, logs, turn, isGreeting);
+        for (const n of turn.requests.keys()) turn.unlock(n);
+        // Include confirmations for this reply, but keep other phone actions off its receipt.
         if (extra && extra.onTurn && logs.length > logStart) {
           extra.onTurn(m.message_id ?? i, logs.slice(logStart));
         }
       }
-      (lByFloor[i + 1] || []).forEach(e => (e.lines || []).forEach(l => applyLine(st, l, logs)));
+      after.forEach(applyEntry);
     }
     st.最近 = logs.slice(-8);
     return st;
@@ -1710,7 +1758,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.10';
+  const ZM_VER = '3.9.11';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -2446,6 +2494,8 @@ HOST_JS = r"""
           if (Array.isArray(es) && es.some(e => !e.disable && /zm_status_text/.test(String(e.content || '')))) { hasBookVar = true; break; }
         }
       } catch (e) { }
+      // 查世界书期间可能切换了聊天、结束了重抽或收到了新回复。
+      if (ZM_STOPPED || text !== getV().zm_status_text) return;
       if (hasBookVar) {
         if (typeof uninjectPrompts === 'function') try { uninjectPrompts(['zm_tokyo_phone_state']); } catch (e) { }
         return;
@@ -2625,7 +2675,7 @@ HOST_JS = r"""
     decorateCharLinks(chat);
   }
 
-  function recompute() {
+  function recompute(generationType) {
     if (ZM_STOPPED) return;
     const msgs = readMsgs();
     const v = getV();
@@ -2645,9 +2695,12 @@ HOST_JS = r"""
     } });
     turnReceipts = receipts;
     renderTurnReceipts();
-    const ui = ZM_ENGINE.lastUserIndex(msgs);
-    const forPrompt = ui >= 0 ? ZM_ENGINE.replay(msgs, ui + 1, extra) : full;
-    applyCheats(full, ch); applyCheats(forPrompt, ch);
+    // 普通生成可能早于用户消息入列。仅重抽时排除即将替换的 AI 末楼。
+    const replacing = (generationType === 'swipe' || generationType === 'regenerate') && msgs.at(-1)?.role === 'assistant';
+    const promptMsgs = replacing ? msgs.slice(0, -1) : msgs;
+    const forPrompt = replacing ? ZM_ENGINE.replay(promptMsgs, null, extra) : full;
+    applyCheats(full, ch);
+    if (replacing) applyCheats(forPrompt, ch);
 
     let text = ZM_ENGINE.toText(forPrompt);
     const shops = bizAPI.zmBiz().shops;
@@ -2661,7 +2714,7 @@ HOST_JS = r"""
     } else if (forPrompt.开局商铺) {
       text += `\n· 名下商铺：${forPrompt.开局商铺.name}（星汉街临街铺面，待选业态挂牌开业）`;
     }
-    const sm = phoneSyncSummary(forPrompt, msgs);
+    const sm = phoneSyncSummary(forPrompt, promptMsgs);
     if (sm) text += '\n' + sm;
     text = text.replace(/\{\{user\}\}/g, userName());
 
@@ -2669,9 +2722,9 @@ HOST_JS = r"""
     if (sig === lastSig) return;
     lastSig = sig;
     saveV(v0 => { v0['zm_status'] = full; v0['zm_status_text'] = text; });
-    syncPromptInject(text);
     badge();
     refreshPhone();
+    return syncPromptInject(text);
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(recompute, 120); };
   let lastAiMeta = { finishReason: '', hasReasoning: false, rawText: '' };
@@ -5213,7 +5266,16 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   if (T_EV.GENERATION_ENDED) eventOn(T_EV.GENERATION_ENDED, () => setTimeout(checkMissing, 2000));
   [T_EV.CHARACTER_MESSAGE_RENDERED, T_EV.MORE_MESSAGES_LOADED].filter(Boolean).forEach(ev => eventOn(ev, renderTurnReceipts));
   if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; chatGeneration++; lastSig = ''; turnReceipts.clear(); renderTurnReceipts(); destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
-  [T_EV.GENERATION_STARTED, T_EV.GENERATION_AFTER_COMMANDS].filter(Boolean).forEach(ev => eventOn(ev, () => { lastSig = ''; recompute(); }));
+  [T_EV.GENERATION_STARTED, T_EV.GENERATION_AFTER_COMMANDS].filter(Boolean).forEach(ev => eventOn(ev, (type, opts, dryRun) => {
+    if (dryRun) return;
+    clearTimeout(timer); // MESSAGE_SWIPED 的延迟刷新不能覆盖重抽用的状态。
+    lastSig = '';
+    return recompute(type);
+  }));
+  [T_EV.GENERATION_ENDED, T_EV.GENERATION_STOPPED].filter(Boolean).forEach(ev => eventOn(ev, () => {
+    clearTimeout(timer);
+    return recompute();
+  }));
 
   try {
     if (typeof getButtonEvent === 'function') eventOn(getButtonEvent(BTN), open);
