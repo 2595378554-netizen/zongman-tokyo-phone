@@ -1050,6 +1050,34 @@ const ZM_ENGINE = (function () {
     });
   }
 
+  const houseField = /^(不动产|房产|地产|产业)$/;
+  const houseKey = name => name.replace(/[\s·・•「」『』“”《》]/g, '').toLowerCase();
+  function presetHomes(assets) {
+    const ids = new Set(Array.isArray(assets?.houses) ? assets.houses : []);
+    return HOUSES_DEF.filter(h => ids.has(h.id)).map(h => h.id);
+  }
+
+  // 钱包行可能排在房产行之前，按本楼开始时的产权识别重复购房。
+  function housePaymentGuard(st, lines, purchased) {
+    const owned = new Set(purchased);
+    for (const x of st.自定义不动产) if (x.type === '房') owned.add(houseKey(x.name));
+    const deeds = lines.filter(l => l.house);
+    const repeatsOnly = deeds.length && deeds.every(l => owned.has(l.house));
+    return reason => {
+      const why = houseKey(reason);
+      // 泛称只在本楼登记的全是旧房时匹配。具名款项要区分购房和购买屋内用品。
+      if (repeatsOnly && /^(?:支付|缴纳)?(?:购房|买房|房款|置业|房产过户|(?:购置|购入|购买|买下|置办)(?:私宅|房产|不动产|房屋|别墅))(?:首付|全款|款|费用)?$/.test(why)) return true;
+      for (const name of owned) {
+        const at = why.indexOf(name);
+        if (at < 0 || !name) continue;
+        const tail = why.slice(at + name.length);
+        if (/^[的：:]?(?:房款|购房|购置款|购置费|过户|交割|首付|全款)/.test(tail)) return true;
+        if (!tail && /(?:买下|购买|购置|购入|置办|置业|购房|房款|首付|过户)[：:]?$/.test(why.slice(0, at))) return true;
+      }
+      return false;
+    };
+  }
+
   function parseLine(st, line) {
     line = T(line).replace(/^[·•\-*]\s*/, '');
     if (!line) return;
@@ -1058,10 +1086,11 @@ const ZM_ENGINE = (function () {
     const key = T(cm[1]), op = normSign(cm[2] || ''), val = T(cm[3]);
     if (!key) return;
     const gate = /^(突破|里程碑|里程碑完成)$/.test(key) ? canonName(st, val.split(/[｜|]/)[0]) : '';
-    return { key, op, val, gate };
+    const house = op !== '-' && houseField.test(key) ? houseKey(baseName(val.split(/[｜|]/)[0])) : '';
+    return { key, op, val, gate, house };
   }
 
-  function applyLine(st, line, log, turn, noPassiveXp) {
+  function applyLine(st, line, log, purchased, turn, noPassiveXp) {
     if (!line) return;
     const { key, op, val } = line;
 
@@ -1114,7 +1143,9 @@ const ZM_ENGINE = (function () {
       const s = normSign(m[1] || op || '='), num = toNum(m[2]);
       if (isNaN(num)) return;
       const delta = s === '+' ? num : s === '-' ? -num : (num - (+st.钱包 || 0));
-      addMoney(st, delta, log, T(m[3]).replace(/^[（(]|[）)]$/g, ''));
+      const reason = T(m[3]).replace(/^[（(]|[）)]$/g, '');
+      if (delta < 0 && turn?.repeatHousePayment(reason)) return;
+      addMoney(st, delta, log, reason);
       return;
     }
 
@@ -1235,7 +1266,7 @@ const ZM_ENGINE = (function () {
       return;
     }
 
-    if (key === '不动产' || key === '房产' || key === '地产' || key === '产业' || key === '载具' || key === '座驾' || key === '车辆') {
+    if (houseField.test(key) || key === '载具' || key === '座驾' || key === '车辆') {
       const isVeh = key === '载具' || key === '座驾' || key === '车辆';
       if (op === '-') {
         splitList(val).forEach(x => {
@@ -1253,7 +1284,9 @@ const ZM_ENGINE = (function () {
           const bm = nm.match(/^(.+?)[（(]([^）)]+)[）)]$/);
           if (bm) { nm = T(bm[1]); ds = T(bm[2]); }
         }
-        if (nm && !/^(无|暂无|空)$/.test(nm) && !st.自定义不动产.some(it => it.name === nm)) {
+        if (line.house && purchased.has(line.house)) return;
+        const exists = st.自定义不动产.some(it => it.name === nm || (line.house && it.type === '房' && houseKey(it.name) === line.house));
+        if (nm && !/^(无|暂无|空)$/.test(nm) && !exists) {
           st.自定义不动产.push({ type: isVeh ? '车' : '房', name: nm, desc: ds });
           log.push(`${isVeh ? '🛸' : '🏛️'} 置办${isVeh ? '载具' : '不动产'}：${nm}`);
         }
@@ -1588,13 +1621,29 @@ const ZM_ENGINE = (function () {
     const limit = typeof upto === 'number' ? Math.min(upto, (msgs || []).length) : (msgs || []).length;
     const ledger = (extra && Array.isArray(extra.ledger)) ? extra.ledger : [];
     const lByFloor = {};
+    // 有购房流水的私宅从成交楼层开始生效。流水已被截断的旧档沿用名下产权。
+    const purchased = new Set(presetHomes(extra?.assets).map(houseKey));
+    const purchases = new Map();
     ledger.forEach(e => {
       const idx = typeof e.at === 'number' ? e.at : 0;
       if (idx <= limit) (lByFloor[idx] = lByFloor[idx] || []).push(e);
+      const sale = e.lines?.[0]?.match(/^钱包：-\d+（置业：(.+)）$/);
+      if (sale) {
+        const key = houseKey(sale[1]);
+        purchased.delete(key);
+        purchases.set(e, key);
+      }
     });
     const logs = [];
     // Actions anchored before the greeting precede all later inventory transfers.
-    const applyEntry = e => (e.lines || []).forEach(l => applyLine(st, parseLine(st, l), logs));
+    const applyEntry = e => {
+      const key = purchases.get(e);
+      if (key) {
+        purchased.add(key);
+        st.自定义不动产 = st.自定义不动产.filter(x => x.type !== '房' || houseKey(x.name) !== key);
+      }
+      for (const l of e.lines || []) applyLine(st, parseLine(st, l), logs, purchased);
+    };
     (lByFloor[0] || []).forEach(applyEntry);
     for (let i = 0; i < limit; i++) {
       st.刚升级 = 0;
@@ -1607,7 +1656,8 @@ const ZM_ENGINE = (function () {
         const blk = extractBlock(rawMsg);
         const lines = blk.split(/\r?\n/).map(l => parseLine(st, l)).filter(Boolean);
         const turn = prepareTurn(st, rawMsg, lines, after, logs, isGreeting);
-        for (const line of lines) applyLine(st, line, logs, turn, isGreeting);
+        turn.repeatHousePayment = housePaymentGuard(st, lines, purchased);
+        for (const line of lines) applyLine(st, line, logs, purchased, turn, isGreeting);
         if (blk && !isGreeting) gainXP(st, TURN_XP, logs, '');
         parseSettlements(st, rawMsg, i, logs, turn, isGreeting);
         for (const n of turn.requests.keys()) turn.unlock(n);
@@ -1710,7 +1760,9 @@ const ZM_ENGINE = (function () {
       `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${itemStacks(st.优惠券).map(x => x.label).join('、')}` : ''}`
     ];
 
-    // 车库购买记录保存在聊天资产中，剧情登记由当前楼层回放得出。
+    // 手机购置的房产和载具保存在聊天资产中，剧情登记由当前楼层回放得出。
+    const homes = presetHomes(assets);
+    if (homes.length) lines.push('· {{user}}名下私宅（已付清）：' + homes.join('、') + '。回家、入住或待客只更新地点，勿重复登记产权或扣房款。');
     const owned = new Set(Array.isArray(assets?.cars) ? assets.cars : []);
     const vehicles = new Map();
     for (const c of CARS_DEF) {
@@ -1797,7 +1849,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.13';
+  const ZM_VER = '3.9.14';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -2016,7 +2068,7 @@ HOST_JS = r"""
     const v = getV();
     if (v['zm_status'] && v['zm_status'].角色) return v['zm_status'];
     const ch = cheatCfg();
-    return ZM_ENGINE.replay(msgs || readMsgs(), null, { ledger: v[LEDGER_KEY] || [], favCap: ch.favCap, skipGate: ch.skipGate });
+    return ZM_ENGINE.replay(msgs || readMsgs(), null, { ledger: v[LEDGER_KEY] || [], assets: v.zm_assets, favCap: ch.favCap, skipGate: ch.skipGate });
   }
 
   function appendLedger(v, lines) {
@@ -2721,6 +2773,7 @@ HOST_JS = r"""
     const ch = cheatCfg();
     const extra = {
       ledger: Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY] : [],
+      assets: v.zm_assets,
       favCap: typeof ch.favCap === 'number' ? ch.favCap : ZM_ENGINE.DEFAULT_FAV_CAP,
       skipGate: !!ch.skipGate
     };

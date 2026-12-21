@@ -3109,9 +3109,12 @@ PHONE_UI_JS = r"""
     });
     $v.querySelectorAll('[data-buyhouse]').forEach(b => b.onclick = () => {
       const h = E.HOUSES_DEF.find(x => x.id === b.dataset.buyhouse); if (!h) return;
+      const assets = assetD();
+      if (assets.houses.includes(h.id)) return toast('已拥有这套私宅');
       if (st.钱包 !== '∞' && (+st.钱包 || 0) < h.price) return toast(`⚠️ 余额不足（需 ¥${fmtMoney(h.price)}）`);
-      patchExt(vv => { const a = vv.zm_assets || { cars: [], houses: [], keys: {} }; if (!a.houses.includes(h.id)) a.houses.push(h.id); vv.zm_assets = a; });
-      window.zmLedger([`钱包：-${h.price}（置业：${h.id}）`]);
+      if (!window.zmLedger([`钱包：-${h.price}（置业：${h.id}）`], v => {
+        v.zm_assets = { ...assets, houses: [...assets.houses, h.id] };
+      })) return toast('保存失败，请重试');
       checkAchieve(st, 'first_house'); if (h.id.includes('浮空神州')) checkAchieve(st, 'celestial_palace');
       showStamp(`🏠 置业成功`, true); render();
     });
@@ -3409,11 +3412,12 @@ PHONE_UI_JS = r"""
       <div class="acard"><div class="anm">🔑 备用钥匙管理（配钥匙修罗场）</div><div class="adesc">把这套私宅的备用钥匙配给她，她会随时上门等你，撞见别人将触发高危争宠修罗场！</div>
         <div class="chips" style="margin-top:6px">${known.slice(0, 16).map(n => `<button class="chip ${ks.includes(n) ? 'on' : ''}" data-keyg="${esc(n)}">${ks.includes(n) ? '🔑 ' : ''}${esc(n)}</button>`).join('') || '<span class="note">暂无可选角色</span>'}</div></div>`;
     page(`${h.icon} ${esc(h.id)}`, h.tag, body, { back: goBack });
-    document.getElementById('hHome').onclick = () => askSheet(`【🏠 回到私宅 · 安全屋日常】\n地点：${h.id}\n常驻/有钥匙成员：${regulars.length ? regulars.join('、') : '独自回家（或偶遇恰好来访的佳人）'}\n（请写出回到私宅后的私密互动与温馨/旖旎氛围）`, '🏠 回家看看');
-    document.getElementById('hWard').onclick = () => askSheet(`【👗 私宅衣帽间 · 专属换装秀】\n地点：${h.id}私人衣帽间\n在场对象：${regulars.length ? regulars.join('、') : '今日同行的她'}\n（我挑选收藏的高定穿搭让她当面一件件试穿给我看；换装与展示时她会流露出怎样的羞意或风情互动？）`, '👗 私宅换装');
+    const home = `我名下的私宅「${h.id}」`;
+    document.getElementById('hHome').onclick = () => askSheet(`【🏠 回到私宅 · 安全屋日常】\n地点：${home}\n常驻/有钥匙成员：${regulars.length ? regulars.join('、') : '独自回家（或偶遇恰好来访的佳人）'}\n（请写出回到私宅后的私密互动与温馨/旖旎氛围）`, '🏠 回家看看');
+    document.getElementById('hWard').onclick = () => askSheet(`【👗 私宅衣帽间 · 专属换装秀】\n地点：${home}私人衣帽间\n在场对象：${regulars.length ? regulars.join('、') : '今日同行的她'}\n（我挑选收藏的高定穿搭让她当面一件件试穿给我看；换装与展示时她会流露出怎样的羞意或风情互动？）`, '👗 私宅换装');
     const gVal = () => document.getElementById('hGuest') && document.getElementById('hGuest').value;
-    const hh = document.getElementById('hHide'); if (hh) hh.onclick = () => { const g = gVal(); if (g) askSheet(`【🙈 私宅做客 · 藏猫猫偷情】地点：${h.id}｜受邀客人：${g}｜屋里另有藏在衣帽间/门后偷听的佳人：${regulars.filter(x => x !== g).join('、') || '持有备用钥匙的她'}\n（请写出极致紧张感与暗处成员按性格做出的大胆小动作）`, '🙈 藏猫猫偷情'); };
-    const hs = document.getElementById('hShow'); if (hs) hs.onclick = () => { const g = gVal(); if (g) askSheet(`【🔥 私宅做客 · 多人齐聚修罗场】地点：${h.id}｜受邀客人：${g}｜在场其他佳人：${regulars.filter(x => x !== g).join('、') || '恰好拿着钥匙推门而入的她'}\n（请按各自人设写出争宠、暗中较劲与贴身拉扯的张力）`, '🔥 多人修罗场'); };
+    const hh = document.getElementById('hHide'); if (hh) hh.onclick = () => { const g = gVal(); if (g) askSheet(`【🙈 私宅做客 · 藏猫猫偷情】地点：${home}｜受邀客人：${g}｜屋里另有藏在衣帽间/门后偷听的佳人：${regulars.filter(x => x !== g).join('、') || '持有备用钥匙的她'}\n（请写出极致紧张感与暗处成员按性格做出的大胆小动作）`, '🙈 藏猫猫偷情'); };
+    const hs = document.getElementById('hShow'); if (hs) hs.onclick = () => { const g = gVal(); if (g) askSheet(`【🔥 私宅做客 · 多人齐聚修罗场】地点：${home}｜受邀客人：${g}｜在场其他佳人：${regulars.filter(x => x !== g).join('、') || '恰好拿着钥匙推门而入的她'}\n（请按各自人设写出争宠、暗中较劲与贴身拉扯的张力）`, '🔥 多人修罗场'); };
     $v.querySelectorAll('[data-keyg]').forEach(b => b.onclick = () => {
       const g = b.dataset.keyg;
       patchExt(vv => { const a = vv.zm_assets || { cars: [], houses: [], keys: {} }; const arr = a.keys[h.id] || []; const ix = arr.indexOf(g); if (ix >= 0) arr.splice(ix, 1); else arr.push(g); a.keys[h.id] = arr; vv.zm_assets = a; });
