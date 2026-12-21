@@ -1613,6 +1613,35 @@ const ZM_ENGINE = (function () {
     return { favTouched: new Set(), requests, unlock };
   }
 
+  // 手动补档只设定进度下限，不重复执行结识、突破和奖励结算。
+  function restoreBonds(st, bonds) {
+    for (const [name, b] of Object.entries(bonds)) {
+      const c = st.角色[name];
+      if (!Object.hasOwn(st.角色, name) || !b) continue;
+      if (b.好感 > c.好感 && b.好感 <= 100) c.好感 = +b.好感;
+      if (Number.isInteger(b.突破) && b.突破 > c.突破 && b.突破 <= GATES.length) {
+        c.突破 = b.突破;
+        c.溢出好感 = 0;
+      }
+      if (b.突破 === c.突破 && b.溢出好感 > c.溢出好感 && b.溢出好感 <= FAV_OVERFLOW_MAX) c.溢出好感 = +b.溢出好感;
+      if (STAGE_ORDER.indexOf(b.阶段) > STAGE_ORDER.indexOf(c.阶段)) c.阶段 = b.阶段;
+      if (c.好感 || c.突破) c.已认识 = true;
+    }
+  }
+
+  // 短分支补档后再次到达原楼层，只跳过备份已包含的手机好感与突破。
+  // 不改原始流水，同一笔的购物、醋意等照常执行。
+  function withoutRecoveredBonds(st, entry, bonds) {
+    const lines = entry.lines.flatMap(raw => {
+      const line = parseLine(st, raw);
+      if (line?.gate && bonds[line.gate]) return [];
+      if (!line || !Object.hasOwn(bonds, line.key)) return [raw];
+      const rest = line.val.split(/[｜|；;，,]/).filter(tok => !/^\s*(好感|阶段)/.test(tok));
+      return rest.length ? [line.key + '：' + rest.join('｜')] : [];
+    });
+    return { ...entry, lines };
+  }
+
   function replay(msgs, upto, extra) {
     const st = initial({
       favCap: (extra && typeof extra.favCap === 'number') ? extra.favCap : DEFAULT_FAV_CAP,
@@ -1624,8 +1653,14 @@ const ZM_ENGINE = (function () {
     // 有购房流水的私宅从成交楼层开始生效。流水已被截断的旧档沿用名下产权。
     const purchased = new Set(presetHomes(extra?.assets).map(houseKey));
     const purchases = new Map();
-    ledger.forEach(e => {
+    const restored = ledger.filter(e => e.bonds && e.coverTo > e.at && e.at <= limit);
+    ledger.forEach((e, i) => {
       const idx = typeof e.at === 'number' ? e.at : 0;
+      for (const r of restored) {
+        if (i < r.coverCount && idx > r.at && idx <= r.coverTo && idx <= limit) {
+          e = withoutRecoveredBonds(st, e, r.bonds);
+        }
+      }
       if (idx <= limit) (lByFloor[idx] = lByFloor[idx] || []).push(e);
       const sale = e.lines?.[0]?.match(/^钱包：-\d+（置业：(.+)）$/);
       if (sale) {
@@ -1637,6 +1672,7 @@ const ZM_ENGINE = (function () {
     const logs = [];
     // Actions anchored before the greeting precede all later inventory transfers.
     const applyEntry = e => {
+      if (e.bonds) restoreBonds(st, e.bonds);
       const key = purchases.get(e);
       if (key) {
         purchased.add(key);
@@ -1849,7 +1885,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.14';
+  const ZM_VER = '3.9.15';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -1864,6 +1900,7 @@ HOST_JS = r"""
   const UPDATE_META_KEY = (LOADER_CFG && LOADER_CFG.metaKey) || 'zm_tokyo_phone_update_meta_v1';
   const UPDATE_CHANNEL = (LOADER_CFG && LOADER_CFG.channel) || (UPDATE_BRANCH === 'main' ? '正式版' : UPDATE_BRANCH);
 
+  const FAV_BACKUPS = 'zm_fav_backups_v1';
   const SMS_KEY = 'zm_sms_v2', SMS_SET = 'zm_sms_cfg_v2', LEDGER_KEY = 'zm_ledger_v2',
         GRP_KEY = 'zm_groups_v2', MOM_KEY = 'zm_moments_v1', FORUM_KEY = 'zm_forum_v1', CHEAT_KEY = 'zm_cheat_v2', SIGN_KEY = 'zm_signin_v2',
         TWIST_SET = 'zm_twist_cfg_v1', NEWS_KEY = 'zm_breaking_news_v1';
@@ -1912,11 +1949,17 @@ HOST_JS = r"""
     return '华夏大人';
   }
 
-  function getV() { try { return (typeof getVariables === 'function' ? getVariables({ type: 'chat' }) : null) || {}; } catch (e) { return {}; } }
-  function saveV(fn) {
+  function readChatVars() {
     try {
-      if (typeof replaceVariables !== 'function') return false;
-      const v = { ...getV() }; fn(v);
+      const v = getVariables({ type: 'chat' });
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+    } catch { return null; }
+  }
+  function getV() { return readChatVars() || {}; }
+  function saveV(fn, source = readChatVars()) {
+    try {
+      if (!source || typeof replaceVariables !== 'function') return false;
+      const v = { ...source }; fn(v);
       replaceVariables(v, { type: 'chat' });
       return true;
     } catch (_) { return false; }
@@ -1935,7 +1978,7 @@ HOST_JS = r"""
     '4. 当任务为私聊或群聊时：严格还原角色原著性格、口癖、好感与防线阶段，用有活人感的手机聊天口吻表达，不写长篇旁白、不复读。'
   ].join('\n');
 
-  function cheatCfg() { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: ZM_ENGINE.DEFAULT_FAV_CAP, skipGate: false }, getV()[CHEAT_KEY] || {}); }
+  function cheatCfg(v = getV()) { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: ZM_ENGINE.DEFAULT_FAV_CAP, skipGate: false }, v[CHEAT_KEY] || {}); }
   function smsCfg() {
     const g = getG()[SMS_SET] || {};
     const every = typeof g.autoEvery === 'string' ? Number(g.autoEvery) : g.autoEvery;
@@ -2056,27 +2099,45 @@ HOST_JS = r"""
     badge();
   }
 
-  function readMsgs() {
+  // null 表示楼层尚不可用。仅展示摘要时允许降级为空数组，回放和记账必须拿到完整历史。
+  function readHistory(v) {
     try {
-      const last = typeof getLastMessageId === 'function' ? getLastMessageId() : -1;
-      if (last < 0) return [];
-      return (getChatMessages('0-' + last) || []).map(m => ({ message_id: m.message_id, role: m.role, message: m.message }));
-    } catch (e) { return []; }
+      const last = getLastMessageId();
+      if (last === -1) return v?.zm_status && v.zm_status.楼层数 !== 0 ? null : [];
+      if (!Number.isInteger(last) || last < 0) return null;
+      const msgs = getChatMessages('0-' + last);
+      if (!Array.isArray(msgs) || msgs.length !== last + 1) return null;
+      for (const [i, m] of msgs.entries()) {
+        if (typeof m?.message !== 'string' || !m.role || (m.message_id != null && +m.message_id !== i)) return null;
+      }
+      return msgs;
+    } catch { return null; }
   }
+  function readMsgs() { return readHistory() || []; }
 
+  let lastGood;
   function curState(msgs) {
-    const v = getV();
+    const current = readChatVars();
+    if (!current && lastGood && lastGood.chat === phoneChatId()) return lastGood.state;
+    const v = current || {};
     if (v['zm_status'] && v['zm_status'].角色) return v['zm_status'];
-    const ch = cheatCfg();
+    const ch = cheatCfg(v);
     return ZM_ENGINE.replay(msgs || readMsgs(), null, { ledger: v[LEDGER_KEY] || [], assets: v.zm_assets, favCap: ch.favCap, skipGate: ch.skipGate });
   }
 
-  function appendLedger(v, lines) {
-    // Shop inventory and income replay from this ledger. Keep their source history after opening a shop.
-    const start = v[BIZ_KEY]?.shops?.length ? 0 : -399;
-    const entries = Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY].slice(start) : [];
-    entries.push({ at: readMsgs().length, lines: lines || [], t: Date.now() });
-    v[LEDGER_KEY] = entries;
+  function appendLedger(v, lines, snapshot) {
+    const msgs = readHistory(v);
+    if (!msgs) throw new Error('聊天记录尚未加载完成，请稍后重试');
+    // 回放从初始状态开始，丢弃旧流水会永久丢失对应的好感、资产等进度。
+    const entry = { at: msgs.length, lines, t: Date.now() };
+    if (snapshot) {
+      entry.bonds = Object.fromEntries(snapshot.missing.map(n => [n, snapshot.bonds[n]]));
+      if (snapshot.at > entry.at && snapshot.ledgerCount) {
+        entry.coverTo = snapshot.at;
+        entry.coverCount = snapshot.ledgerCount;
+      }
+    }
+    v[LEDGER_KEY] = [...(v[LEDGER_KEY] || []), entry];
   }
 
   const SALON_CAP_KEY = 'zm_salon_cap_v1';
@@ -2093,8 +2154,8 @@ HOST_JS = r"""
 
   // 牌局和流水共用一次聊天变量写入。过期的牌桌必须重新加载。
   function saveSalon(key, title, previous, next, delta) {
-    const v = getVariables({ type: 'chat' }) || {};
-    if (ZM_STOPPED || previous === next || (v[key] || '') !== previous) return false;
+    const v = readChatVars();
+    if (!v || ZM_STOPPED || previous === next || (v[key] || '') !== previous) return false;
     const updated = { ...v, [key]: next };
     let actual = 0;
     if (delta !== 0) {
@@ -2141,8 +2202,8 @@ HOST_JS = r"""
 
   function ledgerPush(lines, update, syncSummary = false) {
     const saved = saveV(v => {
-      if (update) update(v);
       if (lines.length) appendLedger(v, lines);
+      if (update) update(v);
     });
     if (saved && (lines.length || syncSummary)) { lastSig = ''; recompute(); }
     else if (saved) refreshPhone();
@@ -2766,11 +2827,65 @@ HOST_JS = r"""
     decorateCharLinks(chat);
   }
 
-  function recompute(generationType) {
+  function recordFavBackup(v, st, at) {
+    const bonds = {};
+    for (const [name, c] of Object.entries(st.角色)) {
+      if (c.好感 || c.突破 || c.溢出好感) {
+        bonds[name] = { 好感: c.好感, 突破: c.突破, 溢出好感: c.溢出好感, 阶段: c.阶段 };
+      }
+    }
+    if (!Object.keys(bonds).length) return;
+    const recent = v[FAV_BACKUPS] || [];
+    const key = JSON.stringify(bonds);
+    if (key === JSON.stringify(recent[0]?.bonds)) return;
+    const t = Math.max(Date.now(), (recent[0]?.t || 0) + 1);
+    const older = recent.filter(x => JSON.stringify(x.bonds) !== key);
+    const ledgerCount = v[LEDGER_KEY]?.length || 0;
+    v[FAV_BACKUPS] = [{ t, at, ledgerCount, bonds }, ...older.slice(0, 2)];
+  }
+
+  function favBackups(v = getV()) {
+    const roles = v.zm_status?.角色;
+    if (!roles) return [];
+    return (v[FAV_BACKUPS] || []).map(s => {
+      const missing = Object.keys(s.bonds).filter(name => {
+        const c = roles[name], b = s.bonds[name];
+        return c && (c.好感 < b.好感 || c.突破 < b.突破 || c.阶段 < b.阶段 ||
+          (c.突破 === b.突破 && c.溢出好感 < b.溢出好感));
+      });
+      return { ...s, missing };
+    });
+  }
+
+  function restoreFav(t) {
+    const v = readChatVars();
+    const snapshot = v && favBackups(v).find(s => s.t === t);
+    if (!snapshot) return { ok: false, err: '好感备份已变化，请重新选择' };
+    if (!snapshot.missing.length) return { ok: false, err: '当前进度无需补回' };
+    if (!saveV(next => appendLedger(next, [], snapshot), v)) {
+      return { ok: false, err: '聊天记录读取或保存失败，请稍后重试' };
+    }
+    lastSig = '';
+    return { ok: true, count: snapshot.missing.length, pending: recompute() === false };
+  }
+
+  let retryTimer;
+  function recompute(generationType, attempt = 0) {
     if (ZM_STOPPED) return;
-    const msgs = readMsgs();
-    const v = getV();
-    const ch = cheatCfg();
+    clearTimeout(retryTimer);
+    const retry = () => {
+      if (attempt < 2) {
+        const chatId = phoneChatId();
+        retryTimer = setTimeout(() => {
+          if (chatId === phoneChatId()) recompute(generationType, attempt + 1);
+        }, attempt ? 1000 : 300);
+      }
+      return false;
+    };
+    const v = readChatVars();
+    const msgs = v && readHistory(v);
+    if (!msgs) return retry();
+    const ch = cheatCfg(v);
     const extra = {
       ledger: Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY] : [],
       assets: v.zm_assets,
@@ -2785,8 +2900,7 @@ HOST_JS = r"""
         !(ch.unlockAll && line.startsWith('✨ 结识 ')));
       if (visible.length) receipts.set(Number(id), visible);
     } });
-    turnReceipts = receipts;
-    renderTurnReceipts();
+    full.楼层数 = msgs.length;
     // 普通生成可能早于用户消息入列。仅重抽时排除即将替换的 AI 末楼。
     const replacing = (generationType === 'swipe' || generationType === 'regenerate') && msgs.at(-1)?.role === 'assistant';
     const promptMsgs = replacing ? msgs.slice(0, -1) : msgs;
@@ -2811,9 +2925,22 @@ HOST_JS = r"""
     text = text.replace(/\{\{user\}\}/g, userName());
 
     const sig = JSON.stringify(full) + text;
-    if (sig === lastSig) return;
+    if (sig === lastSig && v.zm_status && v.zm_status_text === text) {
+      turnReceipts = receipts;
+      renderTurnReceipts();
+      return;
+    }
+    if (!saveV(next => {
+      // 首次升级时保留旧版最后一次有效的角色进度。
+      if (!next[FAV_BACKUPS] && v.zm_status?.角色 && v.zm_status.楼层数 == null) recordFavBackup(next, v.zm_status);
+      recordFavBackup(next, full, msgs.length);
+      next.zm_status = full;
+      next.zm_status_text = text;
+    }, v)) return retry();
     lastSig = sig;
-    saveV(v0 => { v0['zm_status'] = full; v0['zm_status_text'] = text; });
+    lastGood = { chat: phoneChatId(), state: full };
+    turnReceipts = receipts;
+    renderTurnReceipts();
     badge();
     refreshPhone();
     return syncPromptInject(text);
@@ -3029,15 +3156,12 @@ HOST_JS = r"""
     if (!c.已认识 && !toks.length && !opts.skipMeet) toks.push('关系=初识');
 
     if (toks.length) {
-      if (appliedFav > 0) {
-        saveV(v0 => {
-          const rec = (v0.zm_sms_fav_day && v0.zm_sms_fav_day.day === info.dk) ? v0.zm_sms_fav_day : { day: info.dk, used: {} };
-          rec.used = rec.used || {};
-          rec.used[name] = (+rec.used[name] || 0) + appliedFav;
-          v0.zm_sms_fav_day = rec;
-        });
-      }
-      ledgerPush([`${name}：${toks.join('｜')}`]);
+      const saved = ledgerPush([`${name}：${toks.join('｜')}`], v => {
+        if (appliedFav <= 0) return;
+        const used = v.zm_sms_fav_day?.day === info.dk ? v.zm_sms_fav_day.used || {} : {};
+        v.zm_sms_fav_day = { day: info.dk, used: { ...used, [name]: (+used[name] || 0) + appliedFav } };
+      });
+      if (!saved) return { fav: 0, jea: 0, capped: false, gated: 0 };
     }
     return { fav: appliedFav, jea, capped, gated };
   }
@@ -5204,7 +5328,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   }
 
   function exportPhoneSave() {
-    const v = getV();
+    const v = readChatVars();
+    if (!v) return '';
     const vars = {};
     Object.keys(v).forEach(k => {
       if (k.startsWith('zm_') && k !== 'zm_status' && k !== 'zm_status_text') {
@@ -5238,6 +5363,21 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       clean[k] = val;
       keyCount++;
     }
+    // 先校验备份和恢复流水，再覆盖本聊天的变量。旧版存档没有快照字段。
+    const within = (n, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+    const validBonds = bonds => bonds && typeof bonds === 'object' && !Array.isArray(bonds) &&
+      Object.values(bonds).every(b => b && within(b.好感, 100) && within(b.突破, ZM_ENGINE.GATES.length) &&
+        within(b.溢出好感, ZM_ENGINE.FAV_OVERFLOW_MAX) && ['①', '②', '③', '④'].includes(b.阶段));
+    const ledger = clean[LEDGER_KEY] ?? [];
+    const backups = clean[FAV_BACKUPS] ?? [];
+    if (!keyCount || !Array.isArray(ledger) || ledger.some((e, i) => !e || !Array.isArray(e.lines) ||
+        (e.bonds && !validBonds(e.bonds)) || (e.coverTo != null && (!within(e.coverTo) || !within(e.coverCount, i))))) {
+      return { ok: false, err: '存档为空或手机账本损坏，已保留原进度。' };
+    }
+    if (!Array.isArray(backups) || backups.length > 3 || backups.some(s => !s || !within(s.t, 8640000000000000) ||
+        (s.at != null && !within(s.at)) || !within(s.ledgerCount, ledger.length) || !validBonds(s.bonds))) {
+      return { ok: false, err: '好感备份格式错误，已保留原进度。' };
+    }
     const ok = saveV(v => {
       Object.keys(v).forEach(k => {
         if (k.startsWith('zm_') && k !== 'zm_status' && k !== 'zm_status_text' && !(k in clean)) {
@@ -5248,9 +5388,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     });
     if (!ok) return { ok: false, err: '写入酒馆聊天变量失败，请检查酒馆助手状态。' };
     lastSig = '';
-    recompute();
-    const after = backupMeta();
-    return { ok: true, keyCount, ...after };
+    const pending = recompute() === false;
+    return { ok: true, keyCount, pending, ...backupMeta() };
   }
 
   P.__ZM_close = close;
@@ -5339,7 +5478,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmCheatSave: o => { saveV(v => { v[CHEAT_KEY] = Object.assign({}, cheatCfg(), o); }); lastSig = ''; recompute(); },
     zmSendChat: (txt, go) => sendToChat(txt, go),
     zmRepairLast: () => { const id = typeof getLastMessageId === 'function' ? getLastMessageId() : -1; if (id > 0) return repairStatus(id); },
-    zmRecompute: () => { lastSig = ''; recompute(); },
+    zmRecompute: () => { lastSig = ''; return recompute(); },
     zmUpdateInfo: () => getUpdateInfo(),
     zmCheckUpdate: opts => checkPhoneUpdate(opts),
     zmHotApplyUpdate: () => hotApplyUpdate(),
@@ -5347,6 +5486,8 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmOpenGirl: name => open({ girl: name }),
     zmDecorateLinks: () => { const c = D.getElementById('chat'); if (c) decorateCharLinks(c); },
     zmBackupMeta: () => backupMeta(),
+    zmFavBackups: () => favBackups(),
+    zmRestoreFav: restoreFav,
     zmExportSave: () => exportPhoneSave(),
     zmImportSave: raw => importPhoneSave(raw)
   };
@@ -5357,7 +5498,18 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
   if (T_EV.MESSAGE_RECEIVED) eventOn(T_EV.MESSAGE_RECEIVED, () => { setTimeout(checkMissing, 1800); scheduleAutoActive(); try { refreshBreakingNews(false, true); } catch (e) { } });
   if (T_EV.GENERATION_ENDED) eventOn(T_EV.GENERATION_ENDED, () => setTimeout(checkMissing, 2000));
   [T_EV.CHARACTER_MESSAGE_RENDERED, T_EV.MORE_MESSAGES_LOADED].filter(Boolean).forEach(ev => eventOn(ev, renderTurnReceipts));
-  if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => { if (ZM_STOPPED) return; chatGeneration++; lastSig = ''; turnReceipts.clear(); renderTurnReceipts(); destroy(); setTimeout(() => { recompute(); bubble(); wand(); }, 300); });
+  if (T_EV.CHAT_CHANGED) eventOn(T_EV.CHAT_CHANGED, () => {
+    if (ZM_STOPPED) return;
+    clearTimeout(timer);
+    clearTimeout(retryTimer);
+    chatGeneration++;
+    lastSig = '';
+    lastGood = null;
+    turnReceipts.clear();
+    renderTurnReceipts();
+    destroy();
+    setTimeout(() => { recompute(); bubble(); wand(); }, 300);
+  });
   [T_EV.GENERATION_STARTED, T_EV.GENERATION_AFTER_COMMANDS].filter(Boolean).forEach(ev => eventOn(ev, (type, opts, dryRun) => {
     if (dryRun) return;
     clearTimeout(timer); // MESSAGE_SWIPED 的延迟刷新不能覆盖重抽用的状态。
@@ -5385,6 +5537,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     receiptObserver?.disconnect();
     if (receiptFrame) P.cancelAnimationFrame(receiptFrame);
     clearTimeout(timer);
+    clearTimeout(retryTimer);
     clearInterval(beat);
   }
   P.__ZM_INSTANCE = { ver: ZM_VER, build: ZM_BUILD, id: ZM_ID, stop };

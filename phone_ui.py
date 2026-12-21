@@ -3623,7 +3623,7 @@ PHONE_UI_JS = r"""
       ['smsset', 'AI 接口设置', '私聊 / 群聊 / 朋友圈 / 匿名论坛 / 商店与盲盒共用'],
       ['theme', '显示模式', '当前：' + ({ auto: '跟随系统', dark: '暗夜黑金', light: '樱粉浅色' }[tm] || tm)],
       ['charlink', '正文人名直达档案', clOn ? '已开启 · 轻点AI正文已结识角色名直达档案' : '已关闭 · 不给正文角色名加交互下划线'],
-      ['backup', '存档备份与迁移', '导出/导入完整手机数据 · 跨分支与换设备防丢'],
+      ['backup', '存档备份与迁移', '好感自动备份 · 恢复进度 · 导出和导入手机数据'],
       ['update', '检查更新', updSub],
       ['cheat', '龙傲天金手指', '无限黑卡∞ · 一键满级Lv5 · 全员/全玩法解锁']
     ];
@@ -5554,6 +5554,8 @@ PHONE_UI_JS = r"""
   function backupView(st) {
     const m = window.zmBackupMeta ? window.zmBackupMeta() : { knownCount: 0, ledgerCount: 0, dmCount: 0, grpCount: 0, momCount: 0, forumCount: 0, shopCount: 0, varKeys: 0 };
     const expTxt = UI.bkpOut || '';
+    const backups = window.zmFavBackups();
+    const backupTime = s => new Date(s.t).toLocaleString('zh-CN', { hour12: false });
     const body = `<div class="bkp-stats">
       <div class="bkp-stat"><b>${m.knownCount}</b><small>已结识佳人</small></div>
       <div class="bkp-stat"><b>${m.ledgerCount}</b><small>终端账本条</small></div>
@@ -5563,11 +5565,18 @@ PHONE_UI_JS = r"""
       <div class="bkp-stat"><b>${m.shopCount}</b><small>名下商铺数</small></div>
     </div>
     <div class="bkp-box">
+      <h4>💗 好感自动备份</h4>
+      <div class="note" style="margin-bottom:8px">本聊天保留最近 3 份不同的有效进度。好感异常时，先等原聊天加载完毕，点击「重算同步状态」。仍有缺失再选择备份。</div>
+      ${backups.map((s, i) => `<button class="mrow" id="bkpFav${i}" ${s.missing.length ? '' : 'disabled'}>
+        <span>${backupTime(s)}<small>${s.at == null ? '升级前' : '共 ' + esc(s.at) + ' 楼'} · ${Object.keys(s.bonds).length} 人 · ${s.missing.length ? '可补回 ' + s.missing.length + ' 人 ›' : '无需补回'}</small></span>
+      </button>`).join('') || '<div class="note">获得好感后会在这里自动备份。</div>'}
+      <button class="btn sub" id="bkpRecomputeBtn">🔧 重算同步状态</button>
+    </div>
+    <div class="bkp-box">
       <h4>📤 导出完整龙脉存档（含私聊 / 群聊 / 商铺 / 资产 / 签到）</h4>
-      <div class="note" style="margin:0 0 8px">用于跨设备迁移或在酒馆创建分支（Branch）后无缝找回全部手机数据（共打包 ${m.varKeys} 项终端变量，不修改其他酒馆预设变量）。</div>
+      <div class="note" style="margin:0 0 8px">打包 ${m.varKeys} 项手机变量，包含账本与好感备份。存档码不含酒馆正文，换设备时请一并迁移原聊天。</div>
       <div class="actions" style="margin:0 0 8px">
         <button class="btn main" id="bkpExportBtn">📋 生成并复制存档码</button>
-        <button class="btn sub" id="bkpRecomputeBtn">🔧 重算同步状态</button>
       </div>
       ${expTxt ? `<textarea id="bkpOutTa" class="bkp-ta" readonly>${esc(expTxt)}</textarea>` : ''}
     </div>
@@ -5582,10 +5591,23 @@ PHONE_UI_JS = r"""
 
     page('💾 存档备份与迁移', '完整备份账本、聊天记录、商铺与资产', body, { back: goBack });
 
+    backups.forEach((s, i) => {
+      if (!s.missing.length) return;
+      document.getElementById('bkpFav' + i).onclick = () => {
+        const preview = s.missing.slice(0, 5).join('、') + (s.missing.length > 5 ? '等' : '');
+        confirmSheet('补回好感进度', `${backupTime(s)}\n将为${preview}共 ${s.missing.length} 人补回好感、溢出、阶段和突破。保留当前更高进度，不重复发放经验。恢复记录会记在当前楼层。`, '确认补回', () => {
+          const res = window.zmRestoreFav(s.t);
+          if (!res.ok) return toast(res.err);
+          toast(res.pending ? '已写入账本，等待聊天重新同步' : `已补回 ${res.count} 人的好感进度`);
+          render();
+        });
+      };
+    });
     const expBtn = document.getElementById('bkpExportBtn');
     if (expBtn) expBtn.onclick = () => {
       if (!window.zmExportSave) return toast('当前宿主页不支持导出');
       const code = window.zmExportSave();
+      if (!code) return toast('暂时无法读取手机数据，请稍后重试');
       UI.bkpOut = code;
       render();
       try {
@@ -5598,7 +5620,7 @@ PHONE_UI_JS = r"""
     };
     const recBtn = document.getElementById('bkpRecomputeBtn');
     if (recBtn) recBtn.onclick = () => {
-      if (window.zmRecompute) window.zmRecompute();
+      if (window.zmRecompute() === false) return toast('聊天暂时无法同步，已保留原进度，稍后自动重试');
       toast('🔧 已强制重算状态并同步至世界书变量');
       render();
     };
@@ -5612,7 +5634,7 @@ PHONE_UI_JS = r"""
       const res = window.zmImportSave(raw);
       if (!res || !res.ok) return toast('❌ ' + ((res && res.err) || '导入失败'));
       UI.bkpIn = '';
-      toast(`✅ 存档导入成功！已恢复 ${res.keyCount} 项终端数据（结识 ${res.knownCount} 人）`);
+      toast(res.pending ? '存档已导入，等待聊天重新同步' : `✅ 存档导入成功！已恢复 ${res.keyCount} 项终端数据（结识 ${res.knownCount} 人）`);
       render();
     };
   }
