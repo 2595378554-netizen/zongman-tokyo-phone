@@ -84,6 +84,8 @@ const ZM_ENGINE = (function () {
   const ART_REVISION = __ART_REVISION_JSON__;
   const GAME_SERIES = __GAME_SERIES_JSON__;
   const WB_ENTRY_TO_CHAR = __WB_ENTRY_TO_CHAR_JSON__;
+  const WB_LOC_BINDINGS = __WB_LOC_BINDINGS_JSON__;
+  const WB_LOC_EXTRA = __WB_LOC_EXTRA_JSON__;
 
   const START_WALLET = 6000;
   const LV_XP = [0, 150, 450, 950, 1800];
@@ -815,6 +817,48 @@ const ZM_ENGINE = (function () {
       return WB_ENTRY_TO_CHAR[raw];
     }
     return '';
+  }
+
+  function areaEnabledChars(st, areaId) {
+    if (!st || !st.角色 || !areaId) return [];
+    const seen = new Set();
+    const out = [];
+    const push = n => {
+      if (n && st.角色[n] && !seen.has(n)) { seen.add(n); out.push(n); }
+    };
+    const areaObj = (MAP_DEF || []).find(a => a.id === areaId);
+    if (areaObj && Array.isArray(areaObj.subs)) {
+      areaObj.subs.forEach(s => {
+        (s.chars || []).forEach(push);
+        ((WB_LOC_EXTRA && WB_LOC_EXTRA[s.id]) || []).forEach(push);
+      });
+    }
+    Object.keys(st.角色).forEach(n => {
+      if (areaBucketOf(st.角色[n].位置) === areaId) push(n);
+    });
+    return out;
+  }
+
+  function wbLocEntryChars(entry) {
+    if (!entry || typeof entry !== 'object') return null;
+    const raw = T(entry.name || entry.comment || '');
+    const bind = WB_LOC_BINDINGS && WB_LOC_BINDINGS[raw];
+    if (!bind) return null;
+    const seen = new Set();
+    const out = [];
+    const push = n => { if (n && CHAR_MAP[n] && !seen.has(n)) { seen.add(n); out.push(n); } };
+    const areaObj = (MAP_DEF || []).find(a => a.id === bind.area);
+    if (bind.sub) {
+      const subObj = areaObj && Array.isArray(areaObj.subs) ? areaObj.subs.find(s => s.id === bind.sub) : null;
+      if (subObj && Array.isArray(subObj.chars)) subObj.chars.forEach(push);
+      ((WB_LOC_EXTRA && WB_LOC_EXTRA[bind.sub]) || []).forEach(push);
+    } else if (areaObj && Array.isArray(areaObj.subs)) {
+      areaObj.subs.forEach(s => {
+        (s.chars || []).forEach(push);
+        ((WB_LOC_EXTRA && WB_LOC_EXTRA[s.id]) || []).forEach(push);
+      });
+    }
+    return out;
   }
 
   function normalizeDisabled(list) {
@@ -1969,6 +2013,23 @@ const ZM_ENGINE = (function () {
     if (restKnown.length) {
       lines.push(`· 其他已结识角色（共${restKnown.length}人）：${restKnown.map(n => `${n}(♥${st.角色[n].好感}${st.角色[n].阶段 !== '①' ? '·' + st.角色[n].阶段 : ''})`).join('、')}`);
     }
+    if (curArea) {
+      const areaMeta = (MAP_DEF || []).find(a => a.id === curArea);
+      if (areaMeta) {
+        const localAll = areaEnabledChars(st, curArea);
+        const localUnmet = localAll.filter(n => !st.角色[n].已认识);
+        if (localUnmet.length) {
+          const slice = localUnmet.slice(0, 24).map(n => {
+            const role = String(st.角色[n].关系 || '').split(/[·/／(（]/)[0].slice(0, 10);
+            return role ? `${n}(${role})` : n;
+          });
+          const more = localUnmet.length > 24 ? `等共${localUnmet.length}人` : '';
+          lines.push(`· 本区可偶遇启用角色（${areaMeta.name}，供自然选角）：${slice.join('、')}${more}`);
+        } else if (!localAll.length) {
+          lines.push(`· 本区当前暂无已启用的常驻收录角色（${areaMeta.name}）`);
+        }
+      }
+    }
     return lines.join('\n');
   }
 
@@ -1988,8 +2049,8 @@ const ZM_ENGINE = (function () {
     KNOWN_XP, APPT_XP, TURN_XP, SIGN_XP, BIZ_SHOP_XP, BIZ_DAILY_XP_CAP, DEFAULT_FAV_CAP, DEFAULT_SMS_FAV_CAP,
     SETTLE_CASH, SETTLE_HIDDEN_CASH,
     SALON_DAILY_CAP, PAYDAY_STIPEND, HOUSE_RENT_RATE,
-    TIERS, STAGE_LABEL, GATES, GATE_INFO, GAME_SERIES, WB_ENTRY_TO_CHAR,
-    charRosterGroups, wbEntryCharName, normalizeDisabled, applyDisabled, formatDisabledSummary,
+    TIERS, STAGE_LABEL, GATES, GATE_INFO, GAME_SERIES, WB_ENTRY_TO_CHAR, WB_LOC_BINDINGS, WB_LOC_EXTRA,
+    charRosterGroups, wbEntryCharName, wbLocEntryChars, areaEnabledChars, normalizeDisabled, applyDisabled, formatDisabledSummary,
     levelOf, canonName, initial, replay, toText, itemStacks, pendingGate, gateCapOf, isVowFree,
     lastUserIndex, extractBlock, dayKey, calendarDateKey, START_DATE_KEY, appointmentKey,
     CHAR_BIRTHDAYS, CAL_WEEK, calendarLabel, diffDays, addDays, lunarMonthDay, calendarHolidays,
@@ -2053,7 +2114,7 @@ HOST_JS = r"""
 大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明
 悬赏+：正经委托标题｜赏金数字｜目标说明｜地点｜委托方（或达成验收时写 悬赏完成：委托标题）
 </状态更新>
-3. 按需任务与结算约束：仅当上方状态栏存在【进行中的密约订单】或【进行中的悬赏委托】时，按状态栏内联提示执行订单服装玩法、悬赏推进与到时 <约会结算>；日常自由互动回合严禁输出 <约会结算> 或 <隐藏任务>。请紧扣玩家最新输入推进正文。`;
+3. 按需任务与结算约束：仅当上方状态栏存在【进行中的密约订单】或【进行中的悬赏委托】时，按状态栏内联提示执行订单服装玩法、悬赏推进与到时 <约会结算>；日常自由互动回合严禁输出 <约会结算> 或 <隐藏任务>。若状态栏列明【本局已关闭角色】，严禁在正文或 <状态更新> 中提及或安排其出场；偶遇新角色优先参考【本区可偶遇启用角色】。请紧扣玩家最新输入推进正文。`;
 
   const PHONE_HTML = __PHONE_HTML_JSON__;
 
@@ -2677,9 +2738,17 @@ HOST_JS = r"""
     if (!Array.isArray(entries)) return { changed: false, entries };
     let changed = false;
     const next = entries.map(entry => {
+      let want = null;
       const charName = ZM_ENGINE.wbEntryCharName(entry);
-      if (!charName) return entry;
-      const want = !disabledSet.has(charName);
+      if (charName) {
+        want = !disabledSet.has(charName);
+      } else {
+        const locChars = ZM_ENGINE.wbLocEntryChars ? ZM_ENGINE.wbLocEntryChars(entry) : null;
+        if (Array.isArray(locChars) && locChars.length) {
+          want = locChars.some(n => !disabledSet.has(n));
+        }
+      }
+      if (want === null) return entry;
       const hasEnabled = typeof entry.enabled === 'boolean';
       const hasDisable = typeof entry.disable === 'boolean';
       const cur = hasEnabled ? entry.enabled : (hasDisable ? !entry.disable : true);
@@ -2924,7 +2993,14 @@ HOST_JS = r"""
         return nm && cands.some(c => c.length >= 2 && (nm === c || nm.includes(c)));
       });
     }
-    return hit ? wbCleanContent(hit.content) : '';
+    if (!hit || !hit.content) return '';
+    let txt = wbCleanContent(hit.content);
+    const dis = getDisabledChars();
+    if (dis.length) {
+      txt = txt.replace(/(?:^|\n)核心关系:\s*\n(?:(?:[ \t]+.*|)\n)*/g, '\n');
+      txt = txt.split('\n').filter(ln => !dis.some(dn => dn.length >= 2 && ln.includes(dn))).join('\n');
+    }
+    return txt.replace(/\n{3,}/g, '\n\n').trim();
   }
 
   function buildStorySnapshot(st, focusName) {
@@ -6257,6 +6333,8 @@ def main():
         .replace("__ART_REVISION_JSON__", js_json(revision.hexdigest()[:12]))
         .replace("__GAME_SERIES_JSON__", js_json(td.GAME_SERIES))
         .replace("__WB_ENTRY_TO_CHAR_JSON__", js_json(td.WB_ENTRY_TO_CHAR))
+        .replace("__WB_LOC_BINDINGS_JSON__", js_json(td.WB_LOC_BINDINGS))
+        .replace("__WB_LOC_EXTRA_JSON__", js_json(td.WB_LOC_EXTRA))
     )
     phone_html = build_phone_html()
     with open(os.path.join(HERE, "phone_biz.js"), encoding="utf-8") as f:
@@ -6317,7 +6395,7 @@ def main():
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
                 "position": 4, "role": 0, "depth": 0, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 全员好感 0 起步：普通日常 +1～+4（寒暄 0～+1），开心约会/互动 +4～+8，深层交心/大事件 +6～+10，冒犯 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心底矜持挣扎分开写，严禁无铺垫白给；事件或温存告一段落后若玩家未挽留，女角应自然整理仪容回归各自日常职责，不死缠烂打。\n- 终端内置每日好感限制器、25/50/75/100 里程碑卡点及「权限 × 防线」双锁尺度机制：专属突破剧情演完后在末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的171位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；已在状态栏【专属学伴】名单中后勿重复写）\n签证+：角色名（或 签证-：角色名；赐予或收回浮空神州签证时写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜形态→形态名（仅限双形态角色切换体型时）｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（消耗/送出/丢失写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复记账）\n不动产+：RP剧情中购置/获赠的房产或领地（格式：名称｜说明；车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（或达成验收时写 悬赏完成：委托标题）\n</状态更新>\n3. 按需任务与结算约束：仅当上方状态栏存在【进行中的密约订单】或【进行中的悬赏委托】时，严格遵循状态栏内联提示落实服装玩法、务实推进委托，并在订单到时结束回合按状态栏格式输出 <约会结算>；日常自由互动回合严禁输出 <约会结算> 或 <隐藏任务>。请紧扣玩家最新一轮输入推进正文。\n</龙脉密约终端规范>",
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 全员好感 0 起步：普通日常 +1～+4（寒暄 0～+1），开心约会/互动 +4～+8，深层交心/大事件 +6～+10，冒犯 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心底矜持挣扎分开写，严禁无铺垫白给；事件或温存告一段落后若玩家未挽留，女角应自然整理仪容回归各自日常职责，不死缠烂打。\n- 终端内置每日好感限制器、25/50/75/100 里程碑卡点及「权限 × 防线」双锁尺度机制：专属突破剧情演完后在末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的171位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；已在状态栏【专属学伴】名单中后勿重复写）\n签证+：角色名（或 签证-：角色名；赐予或收回浮空神州签证时写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜形态→形态名（仅限双形态角色切换体型时）｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（消耗/送出/丢失写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复记账）\n不动产+：RP剧情中购置/获赠的房产或领地（格式：名称｜说明；车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（或达成验收时写 悬赏完成：委托标题）\n</状态更新>\n3. 按需任务与结算约束：仅当上方状态栏存在【进行中的密约订单】或【进行中的悬赏委托】时，严格遵循状态栏内联提示落实服装玩法、务实推进委托，并在订单到时结束回合按状态栏格式输出 <约会结算>；日常自由互动回合严禁输出 <约会结算> 或 <隐藏任务>。若上方状态栏列明【本局已关闭角色】，严禁在正文、对白或 <状态更新> 中提及或安排其出场；偶遇新角色时优先参考【本区可偶遇启用角色】。请紧扣玩家最新一轮输入推进正文。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }

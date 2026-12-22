@@ -2653,6 +2653,58 @@ WB_ENTRY_TO_CHAR = {
     "阿格莱雅": "阿格莱亚",
 }
 
+# 33 条 [地点] 世界书条目与城区/子区绑定表（全员被禁用时自动级联关闭对应地点条目）
+WB_LOC_BINDINGS = {
+    "[地点]天枢联合学园（总览）": {"area": "academy"},
+    "[地点]镇抚司东京总部（总览）": {"area": "bureau"},
+    "[地点]灵山圣域与鸣神大社（总览）": {"area": "shrine"},
+    "[地点]星汉不夜城（总览）": {"area": "chinatown"},
+    "[地点]罗德岛与联合研究所（总览）": {"area": "rhodes"},
+    "[地点]天朝特区（总览）": {"area": "special_zone"},
+    "[地点]港区（总览）": {"area": "port"},
+    "[地点]天枢联合学园/研讨会与C&C": {"area": "academy", "sub": "academy_seminar"},
+    "[地点]天枢联合学园/三一·格黑娜·山海经": {"area": "academy", "sub": "academy_trinity"},
+    "[地点]天枢联合学园/星炬学部": {"area": "academy", "sub": "academy_torch"},
+    "[地点]天枢联合学园/特教班与校医室": {"area": "academy", "sub": "academy_mmr"},
+    "[地点]天枢联合学园/普通科与交流生": {"area": "academy", "sub": "academy_normal"},
+    "[地点]天枢联合学园/高中部学生会与番剧社团": {"area": "academy", "sub": "academy_anime"},
+    "[地点]镇抚司/高层中枢与统筹部": {"area": "bureau", "sub": "bureau_hq"},
+    "[地点]镇抚司/对空六课与武道部": {"area": "bureau", "sub": "bureau_sec6"},
+    "[地点]镇抚司/金库防卫与反击执法队": {"area": "bureau", "sub": "bureau_vault"},
+    "[地点]镇抚司/暗面特勤与战术人形部": {"area": "bureau", "sub": "bureau_ops"},
+    "[地点]镇抚司/番剧特异对策协力组": {"area": "bureau", "sub": "bureau_anime"},
+    "[地点]灵山圣域/鸣神大社与稻妻神职": {"area": "shrine", "sub": "shrine_narukami"},
+    "[地点]灵山圣域/后山仙居与天朝别院": {"area": "shrine", "sub": "shrine_mountain"},
+    "[地点]灵山圣域/圣堂与隐修礼拜堂": {"area": "shrine", "sub": "shrine_chapel"},
+    "[地点]星汉不夜城/星环演艺与歌剧音乐厅": {"area": "chinatown", "sub": "ct_theater"},
+    "[地点]星汉不夜城/女仆咖啡厅与甜品商店街": {"area": "chinatown", "sub": "ct_maid"},
+    "[地点]星汉不夜城/秋叶原Livehouse与电玩街": {"area": "chinatown", "sub": "ct_akiba"},
+    "[地点]星汉不夜城/高定名流沙龙与暗巷": {"area": "chinatown", "sub": "ct_salon"},
+    "[地点]罗德岛/医疗部与干员驻地": {"area": "rhodes", "sub": "rhodes_med"},
+    "[地点]联合研究所/生命与星象观测室": {"area": "rhodes", "sub": "rhodes_lab"},
+    "[地点]联合研究所/工坊·禁书库与特摄据点": {"area": "rhodes", "sub": "rhodes_lib"},
+    "[地点]天朝特区/群玉阁总督府与执政商馆": {"area": "special_zone", "sub": "sz_jade"},
+    "[地点]天朝特区/外邦使馆与枢密院": {"area": "special_zone", "sub": "sz_embassy"},
+    "[地点]港区/东煌督察馆与镇守府主殿": {"area": "port", "sub": "port_donghuang"},
+    "[地点]港区/巡防码头与剑道演武场": {"area": "port", "sub": "port_dock"},
+    "[地点]港区/船坞·海滨商业街与龙神祠": {"area": "port", "sub": "port_shrine"},
+}
+
+# 补充归属（将未列在 MAP_AREAS.subs 中的 18 位新增角色一并精确归入对应子区）
+WB_LOC_EXTRA = {
+    "academy_trinity": ["狐坂若藻", "锭前纱织"],
+    "bureau_ops": ["吟霖"],
+    "shrine_mountain": ["守岸人", "照美冥"],
+    "ct_theater": ["弗洛洛"],
+    "ct_salon": ["椿", "妮可", "时崎狂三", "蕾塞"],
+    "rhodes_lib": ["丽莎", "艾姬多娜"],
+    "sz_jade": ["夜兰"],
+    "sz_embassy": ["冰之女皇", "阿蕾奇诺"],
+    "port_donghuang": ["赤城", "长门"],
+    "port_dock": ["加贺"],
+}
+
+
 
 
 
