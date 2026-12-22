@@ -685,7 +685,7 @@ const ZM_ENGINE = (function () {
   function canonName(st, raw) {
     let n = baseName(raw).replace(/^[+＋@＠「『《【\[*·•\s]+|[」』》】\]*\s]+$/g, '').trim();
     if (!n || /^(无|暂无|没有|大家|众人|路人|陌生人|全员|所有人|全体)$/.test(n)) return '';
-    // 严格白名单：仅放行内置 154 位固定角色，拦截已移除角色、错字分身、男性角色与口胡路人。
+    // 严格白名单：仅放行内置 171 位固定角色，拦截已移除角色、错字分身、男性角色与口胡路人。
     if (/^(?:[禅禪]院)?真希$/.test(n)) return '';
     if (CHAR_MAP[n]) return n;
     if (NAME_ALIAS[n] && CHAR_MAP[NAME_ALIAS[n]]) return NAME_ALIAS[n];
@@ -808,6 +808,11 @@ const ZM_ENGINE = (function () {
     return c.好感 >= g.at ? g : null;
   }
 
+  function isVowFree(st, c) {
+    if (!c || (+c.好感 || 0) < 100) return false;
+    return (+c.突破 || 0) >= 4 || !!(st && st.无视卡点);
+  }
+
   function doBreakthrough(st, n, log, noPassiveXp) {
     const c = st.角色[n];
     const b = c.突破 || 0;
@@ -835,7 +840,7 @@ const ZM_ENGINE = (function () {
         favNote = `，心动好感 +${gained}${ov > 0 ? `（含释放暂存+${ov}）` : ''}（${beforeFav} → ${afterFav}）`;
       }
     }
-    log.push(`💞 ${n} 完成「${g.at}·${g.title}」里程碑突破！${g.at < 100 ? '防线→' + c.阶段 + '，解锁上限→' + GATES[c.突破] + favNote : '达成100终极誓约！'}`);
+    log.push(`💞 ${n} 完成「${g.at}·${g.title}」里程碑突破！${g.at < 100 ? '防线→' + c.阶段 + '，解锁上限→' + GATES[c.突破] + favNote : '达成100终极誓约，解锁终身免料金直约！'}`);
     return true;
   }
 
@@ -1771,6 +1776,7 @@ const ZM_ENGINE = (function () {
       const dayUsed = (st.每日好感 && st.每日好感[n]) || 0;
       const favTag = pg ? `好感${c.好感}[💌待触发${pg.at}突破]` : (st.好感上限 > 0 && dayUsed >= st.好感上限 ? `好感${c.好感}[今日已达上限+${st.好感上限}]` : `好感${c.好感}`);
       const tags = [c.阶位, `防线${c.阶段}(${STAGE_LABEL[c.阶段] || ''})`, favTag];
+      if (isVowFree(st, c)) tags.push('终极誓约');
       const cf = currentCharForm(st, n);
       if (cf) tags.push(`当前形态:${cf.name}(${cf.height})`);
       if (c.醋意) tags.push(`醋意★${c.醋意}`);
@@ -1819,11 +1825,14 @@ const ZM_ENGINE = (function () {
 
     if (st.订单) {
       const o = st.订单;
-      const whoStr = Array.isArray(o.who) ? o.who.join('、') : (o.who || '未知');
+      const whoArr = Array.isArray(o.who) ? o.who : (o.who ? [o.who] : []);
+      const whoStr = whoArr.join('、') || '未知';
+      const vowOrd = !!(o.vow || (whoArr.length > 0 && whoArr.every(n => isVowFree(st, st.角色[n]))));
       const formStr = o.forms && typeof o.forms === 'object'
         ? Object.entries(o.forms).map(([k, v]) => `${k}:${v}`).join('、')
         : '';
-      lines.push(`· 🔥【进行中的密约订单】：对象「${whoStr}」${formStr ? `｜指定形态「${formStr}」` : ''}｜时长 ${o.hours || 2}小时｜场地「${o.place || '自定'}」${o.prem ? '（💎高级包场免撞人）' : ''}${o.stealth ? '（隐匿令免撞人）' : ''}｜穿搭「${o.outfit || '默认'}」｜侍奉与玩法：${(o.acts && o.acts.length) ? o.acts.join('、') : '自然相处'}`);
+      lines.push(`· ${vowOrd ? '💍【进行中的恋人约会（满好感终极誓约）】' : '🔥【进行中的密约订单】'}：对象「${whoStr}」${formStr ? `｜指定形态「${formStr}」` : ''}｜时长 ${o.hours || 2}小时｜场地「${o.place || '自定'}」${o.prem ? '（💎高级包场免撞人）' : ''}${o.stealth ? '（隐匿令免撞人）' : ''}｜穿搭「${o.outfit || '默认'}」｜侍奉与玩法：${(o.acts && o.acts.length) ? o.acts.join('、') : '自然相处'}`);
+      if (vowOrd) lines.push(`  ※ 誓约氛围：她已对你满心倾慕并立下终极誓约，本次是纯粹的恋人私密约会（无金钱雇佣与交易感），请自然展现她的满腔偏爱与亲密默契。`);
       if (o.bonds && o.bonds.length) lines.push(`  ※ 羁绊共鸣：${o.bonds.join('；')}（请在正文放大她们之间的专属默契、吐槽、醋意较劲或跨界火花）`);
       if (o.twist) lines.push(`  ※ 本场暗骰插曲：${o.twist}（请在约会推进中自然引爆并演绎）`);
       lines.push(`  ※ 约会提示：请严格按玩家下单的服装（含6部位混搭与真空/不穿要求）及侍奉玩法推进剧情；中途可偶发1次 <隐藏任务>内容：...\n奖励：...\n期限：本次约会结束前</隐藏任务>；约会到时结束那一回合，在正文末尾、<状态更新>前输出 <约会结算>\n对象：${whoStr}\n评分：S（或A/B/C）\n隐藏任务：完成（或 无）\n好感：原值→新值\n</约会结算>（系统将按 S/A/B/C 自动发放赏金、经验与特权券），并在<状态更新>里写“订单：无”与好感变化。`);
@@ -1871,7 +1880,7 @@ const ZM_ENGINE = (function () {
     SETTLE_CASH, SETTLE_HIDDEN_CASH,
     SALON_DAILY_CAP, PAYDAY_STIPEND, HOUSE_RENT_RATE,
     TIERS, STAGE_LABEL, GATES, GATE_INFO,
-    levelOf, canonName, initial, replay, toText, itemStacks, pendingGate, gateCapOf,
+    levelOf, canonName, initial, replay, toText, itemStacks, pendingGate, gateCapOf, isVowFree,
     lastUserIndex, extractBlock, dayKey, calendarDateKey, START_DATE_KEY, appointmentKey,
     CHAR_BIRTHDAYS, CAL_WEEK, calendarLabel, diffDays, addDays, lunarMonthDay, calendarHolidays,
     slotBucket, seasonOfDate, getWeather, getWeatherHintForOrder, rollFateDice, rollTwist, generateBreakingNews,
@@ -1885,7 +1894,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.15';
+  const ZM_VER = '3.9.16';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -1918,7 +1927,7 @@ HOST_JS = r"""
 <状态更新>
 时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点
 钱包：-金额（缘由） 或 +金额（来源）
-认识+：新结识的收录女角色标准全名（仅限内置154位可攻略女性，勿写男性、路人或自造称呼）
+认识+：新结识的收录女角色标准全名（仅限内置171位可攻略女性，勿写男性、路人或自造称呼）
 同行+：角色名（或 同行-：角色名）
 学伴+：角色名（或 学伴-：角色名；已在【专属学伴】中勿重复写）
 签证+：角色名（或 签证-：角色名；赐予或收回浮空神州签证时写）
@@ -5969,7 +5978,7 @@ def main():
                 "key": [], "selectiveLogic": 0, "keysecondary": [],
                 "scanDepth": None, "vectorized": False,
                 "position": 4, "role": 0, "depth": 0, "order": 901,
-                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 全员好感 0 起步：普通日常 +1～+4（寒暄 0～+1），开心约会/互动 +4～+8，深层交心/大事件 +6～+10，冒犯 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心底矜持挣扎分开写，严禁无铺垫白给；事件或温存告一段落后若玩家未挽留，女角应自然整理仪容回归各自日常职责，不死缠烂打。\n- 终端内置每日好感限制器、25/50/75/100 里程碑卡点及「权限 × 防线」双锁尺度机制：专属突破剧情演完后在末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的154位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；已在状态栏【专属学伴】名单中后勿重复写）\n签证+：角色名（或 签证-：角色名；赐予或收回浮空神州签证时写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜形态→形态名（仅限双形态角色切换体型时）｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（消耗/送出/丢失写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复记账）\n不动产+：RP剧情中购置/获赠的房产或领地（格式：名称｜说明；车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（或达成验收时写 悬赏完成：委托标题）\n</状态更新>\n3. 按需任务与结算约束：仅当上方状态栏存在【进行中的密约订单】或【进行中的悬赏委托】时，严格遵循状态栏内联提示落实服装玩法、务实推进委托，并在订单到时结束回合按状态栏格式输出 <约会结算>；日常自由互动回合严禁输出 <约会结算> 或 <隐藏任务>。请紧扣玩家最新一轮输入推进正文。\n</龙脉密约终端规范>",
+                "content": "<龙脉密约终端规范>\n1. 好感与防线节奏铁律（防一步攻略，兼顾多线爽感）：\n- 全员好感 0 起步：普通日常 +1～+4（寒暄 0～+1），开心约会/互动 +4～+8，深层交心/大事件 +6～+10，冒犯 -1～-5；一律用“好感+数值”或“好感-数值”写法。\n- 被点约会 ≠ 动心：前期约会只是契约或龙脉威压下的配合，要把嘴上配合与心底矜持挣扎分开写，严禁无铺垫白给；事件或温存告一段落后若玩家未挽留，女角应自然整理仪容回归各自日常职责，不死缠烂打。\n- 终端内置每日好感限制器、25/50/75/100 里程碑卡点及「权限 × 防线」双锁尺度机制：专属突破剧情演完后在末尾输出 <里程碑完成 对象=\"角色名\" 节点=\"25\"/>（或在 <状态更新> 写“突破：角色名”）。\n2. 每次回复末尾务必输出 <状态更新>...</状态更新>（只写本回合变化）：\n<状态更新>\n时间：2077年X月X日（周X）｜时段 HH:MM｜当前所在具体地点\n钱包：-金额（缘由） 或 +金额（来源）\n认识+：新结识的收录女角色标准全名（仅登记终端内置的171位可攻略女性，勿写男性角色、路人NPC或自造称呼）\n同行+：角色名（或 同行-：角色名；仅限已收录女角色）\n学伴+：角色名（或 学伴-：角色名；已在状态栏【专属学伴】名单中后勿重复写）\n签证+：角色名（或 签证-：角色名；赐予或收回浮空神州签证时写）\n角色名：好感+数值｜关系→新关系｜阶位→新阶位｜形态→形态名（仅限双形态角色切换体型时）｜醋意+1｜位置→地点（角色名务必用已收录女角色标准全名）\n突破：完成25/50/75/100里程碑突破的角色名（仅专属突破剧情结束时写）\n撞见：撞见本次约会的熟人角色名（触发吃醋修罗场，绝不NTR玩家）\n物品+：RP剧情中随事件获得或他人赠予的物品名（消耗/送出/丢失写 物品-：名称）\n商铺+：星汉店名｜业态(或待选)｜区域（仅开局或剧情正式盘下新店时写，日常营业已在手机自动结算，勿重复记账）\n不动产+：RP剧情中购置/获赠的房产或领地（格式：名称｜说明；车/船/飞船写 载具+：名称｜说明）\n礼物+：获得的礼物（或 礼物-：送出的礼物）\n日程+：角色名｜哪天｜时段｜地点｜事件（或 赴约：角色名）\n大事件+：日期｜城中活动或主线伏笔标题｜地点｜简短说明\n悬赏+：正经赚钱委托标题｜赏金数字｜任务目标说明｜地点｜委托方（或达成验收时写 悬赏完成：委托标题）\n</状态更新>\n3. 按需任务与结算约束：仅当上方状态栏存在【进行中的密约订单】或【进行中的悬赏委托】时，严格遵循状态栏内联提示落实服装玩法、务实推进委托，并在订单到时结束回合按状态栏格式输出 <约会结算>；日常自由互动回合严禁输出 <约会结算> 或 <隐藏任务>。请紧扣玩家最新一轮输入推进正文。\n</龙脉密约终端规范>",
                 "useProbability": True, "probability": 100
             }
         }

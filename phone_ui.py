@@ -144,6 +144,22 @@ PHONE_UI_JS = r"""
     }
     return tier;
   }
+  function isVowFree(st, c) {
+    if (!c || (+c.好感 || 0) < 100) return false;
+    if (E && typeof E.isVowFree === 'function' && E.isVowFree(st, c)) return true;
+    const ch = cheatD();
+    return (+c.突破 || 0) >= 4 || !!(ch.skipGate || (st && st.无视卡点));
+  }
+  function isVowOrder(st, ord) {
+    if (!ord) return false;
+    if (ord.vow) return true;
+    const who = Array.isArray(ord.who) ? ord.who : (ord.who ? [ord.who] : []);
+    return who.length > 0 && who.every(n => isVowFree(st, st && st.角色 && st.角色[n]));
+  }
+  function isHourlyCoupon(name) {
+    const ci = cpInfo(name);
+    return ci.g === 'book' && !ci.prem && (ci.k.some(k => /免费|半价|多人/.test(k)) || /免费|半价|多人/.test(String(name || '')));
+  }
   function menuCheck(st, reqLv, reqStage, curStage) {
     const ch = cheatD();
     if (ch.unlockAllMenu) return { ok: true, why: '' };
@@ -883,12 +899,13 @@ PHONE_UI_JS = r"""
       <button id="qaBiz"><i>🏪</i>商铺</button>
     </div>`;
 
+    const isVowOrd = isVowOrder(st, st.订单);
     const orderCard = st.订单 ? `<div class="ordercard">
-      <div class="ol"><b>🔥 进行中的密约：</b>${esc(Array.isArray(st.订单.who) ? st.订单.who.join('、') : st.订单.who)}</div>
+      <div class="ol"><b>${isVowOrd ? '💍 进行中的恋人约会：' : '🔥 进行中的密约：'}</b>${esc(Array.isArray(st.订单.who) ? st.订单.who.join('、') : st.订单.who)}</div>
       <div class="rem">📍 ${esc(st.订单.place || '自定')} · 👗 ${esc(st.订单.outfit || '默认装').slice(0, 32)}</div>
       ${(st.订单.acts && st.订单.acts.length) ? `<div class="note" style="margin-top:4px">✨ ${esc(st.订单.acts.join('、'))}</div>` : ''}
       <div class="oops">
-        <button class="btn sub" id="ordExt">⏱ 延长1小时</button>
+        <button class="btn sub" id="ordExt">${isVowOrd ? '⏱ 多陪1小时' : '⏱ 延长1小时'}</button>
         <button class="btn main" id="ordEnd">💗 结束并结算</button>
       </div>
     </div>` : '';
@@ -910,14 +927,16 @@ PHONE_UI_JS = r"""
       ${liveRecs.length ? liveRecs.map(({ it, k }) => {
         const tr = REC_TIER[it.tier] || REC_TIER['中'];
         const n = it.who[0], c = st.角色[n] || {};
+        const isVow = isVowFree(st, c), isCel = c.阶位 === '纯血天朝';
+        const priceTag = isVow ? '<span class="tag vow">💍 誓约免单</span>' : isCel ? '<span class="tag">📜 天朝私宴</span>' : `<span class="tag">折扣 ${Math.round(tr.off * 10)}折</span>`;
         return `<div class="rcard ${it.tier === '稀' ? 'rare' : ''}">
           <div class="rcard-hd">${avHtml(n)}
             <div class="rcard-ttl"><b>${esc(n)} · ${esc(c.阶位 || '')}</b>
-              <div class="rcard-badges"><span class="risk ${it.tier}">${tr.ic} ${tr.nm}</span><span class="tag">折扣 ${Math.round(tr.off * 10)}折</span>${tr.bounty ? `<span class="tag">赏金+¥${fmtMoney(tr.bounty)}</span>` : ''}</div>
+              <div class="rcard-badges"><span class="risk ${it.tier}">${tr.ic} ${tr.nm}</span>${priceTag}${tr.bounty ? `<span class="tag">赏金+¥${fmtMoney(tr.bounty)}</span>` : ''}</div>
             </div>
           </div>
           <div class="rcard-bd">📍 推荐地点：<b>${esc(it.place)}</b><div class="rcard-ln">✨ ${esc(it.cond)}</div></div>
-          <div class="rcard-ft"><button class="btn main sm" style="flex:1" data-accrec="${k}">💗 接受推荐去下单</button><button class="btn sub sm" data-skiprec="${k}">换个</button></div>
+          <div class="rcard-ft"><button class="btn main sm" style="flex:1" data-accrec="${k}">${isVow ? '💍 接受邀约去赴约' : '💗 接受推荐去下单'}</button><button class="btn sub sm" data-skiprec="${k}">换个</button></div>
         </div>`;
       }).join('') : '<div class="ibempty">今日推荐已处理完毕，可点右上角「🔄 换一批」或去「约会」自由点单。</div>'}`);
 
@@ -1060,10 +1079,19 @@ PHONE_UI_JS = r"""
     const signBtn = document.getElementById('qaSign');
     if (signBtn && !signed) signBtn.onclick = () => calendarSignIn(st);
     const fr = document.getElementById('foldRec'); if (fr) fr.onclick = () => { UI.homeFolds.recent = !UI.homeFolds.recent; render(); };
-    const oe = document.getElementById('ordExt'); if (oe) oe.onclick = () => askSheet('【龙脉密约·延长订单】我将本次密约延长1小时。（听闻我主动加钟留她，她会流露出怎样的神情反应，接下来这一小时气氛会如何升温？）', '⏱ 延长订单');
+    const oe = document.getElementById('ordExt'); if (oe) oe.onclick = () => {
+      if (isVowOrd) {
+        askSheet('【恋人约会·多陪一会】我舍不得这么早分开，拉住她的手提议再多相处1小时。（听闻我想多留她一会儿，满心偏爱我的她会流露出怎样的甜笑与神情，接下来这一小时气氛会如何升温？）', '⏱ 多陪 1 小时');
+      } else {
+        askSheet('【龙脉密约·延长订单】我将本次密约延长1小时。（听闻我主动加钟留她，她会流露出怎样的神情反应，接下来这一小时气氛会如何升温？）', '⏱ 延长订单');
+      }
+    };
     const od = document.getElementById('ordEnd'); if (od) od.onclick = () => {
       const who = Array.isArray(st.订单.who) ? st.订单.who[0] : (st.订单.who || '对方');
-      askSheet(`这次和${who}的密约圆满结束，我们依依惜别。（请在本回合按规则输出<约会结算>，并在<状态更新>里写“订单：无”）`, '💗 结束并结算', () => window.zmLedger(['订单：无']));
+      const endTxt = isVowOrd
+        ? `这次和${who}的甜蜜约会圆满结束，我们依依惜别。（请在本回合按规则输出<约会结算>，并在<状态更新>里写“订单：无”）`
+        : `这次和${who}的密约圆满结束，我们依依惜别。（请在本回合按规则输出<约会结算>，并在<状态更新>里写“订单：无”）`;
+      askSheet(endTxt, '💗 结束并结算', () => window.zmLedger(['订单：无']));
     };
     $v.querySelectorAll('[data-gogate]').forEach(b => b.onclick = () => { UI.girl = b.dataset.gogate; UI.gOpen = ''; UI.view = 'girl'; render(); });
     $v.querySelectorAll('[data-go-sch]').forEach(b => b.onclick = () => {
@@ -1158,8 +1186,9 @@ PHONE_UI_JS = r"""
 
   function dateView(st) {
     const attCnt = Object.keys(st.角色).filter(n => st.角色[n].学伴).length;
+    const vowCnt = Object.keys(st.角色).filter(n => (+st.角色[n].好感 || 0) >= 100).length;
     const filts = [
-      ['ok', '✨ 当前可约'], ['all', `全部 (${rosterCount})`], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
+      ['ok', '✨ 当前可约'], ['vow', `💍 满好感 (${vowCnt})`], ['all', `全部 (${rosterCount})`], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
       ['二阶·银印', '二阶银印'], ['三阶·金印', '三阶金印'], ['四阶', '四阶主母'],
       ['纯血天朝', '📜 纯血天朝'], ['att', `📚 专属学伴 (${attCnt})`]
     ];
@@ -1169,6 +1198,7 @@ PHONE_UI_JS = r"""
       const c = st.角色[n], d = E.CHAR_MAP[n] || {};
       if (UI.dateQ && !n.includes(UI.dateQ) && !(d.series || '').includes(UI.dateQ) && !(c.位置 || '').includes(UI.dateQ)) return false;
       if (UI.dateFilt === 'ok') return lvOk(st, c.需求等级 || 1);
+      if (UI.dateFilt === 'vow') return (+c.好感 || 0) >= 100;
       if (UI.dateFilt === 'att') return !!c.学伴;
       if (UI.dateFilt !== 'all') return (c.阶位 || '').includes(UI.dateFilt);
       return true;
@@ -1176,15 +1206,25 @@ PHONE_UI_JS = r"""
       const ca = st.角色[a], cb = st.角色[b];
       const ua = lvOk(st, ca.需求等级 || 1) ? 1 : 0, ub = lvOk(st, cb.需求等级 || 1) ? 1 : 0;
       if (ua !== ub) return ub - ua;
-      return (ca.需求等级 - cb.需求等级) || (cb.好感 - ca.好感);
+      const va = isVowFree(st, ca) ? 1 : 0, vb = isVowFree(st, cb) ? 1 : 0;
+      if (va !== vb) return vb - va;
+      const fa = +ca.好感 || 0, fb = +cb.好感 || 0;
+      if (fa !== fb) return fb - fa;
+      const ka = ca.已认识 ? 1 : 0, kb = cb.已认识 ? 1 : 0;
+      if (ka !== kb) return kb - ka;
+      const aa = ca.学伴 ? 1 : 0, ab = cb.学伴 ? 1 : 0;
+      if (aa !== ab) return ab - aa;
+      return ca.需求等级 - cb.需求等级;
     });
 
     const cards = list.map(n => {
       const c = st.角色[n], d = E.CHAR_MAP[n] || { color: '#777', series: '综漫', role: '' };
-      const ok = lvOk(st, c.需求等级 || 1), isCel = c.阶位 === '纯血天朝', isAtt = !!c.学伴, isSel = UI.multi && UI.sel.includes(n);
-      const badge = !ok ? `<span class="fbadge lk">🔒 Lv${c.需求等级}</span>` : isAtt ? '<span class="fbadge hm">📚 专属学伴</span>' : isCel ? '<span class="fbadge cel">📜 私人拜帖</span>' : c.好感 >= 60 ? '<span class="fbadge hot">常约指名</span>' : '<span class="fbadge">本日可约</span>';
+      const ok = lvOk(st, c.需求等级 || 1), isCel = c.阶位 === '纯血天朝', isAtt = !!c.学伴, isVow = isVowFree(st, c), waitVow = !isVow && (+c.好感 || 0) >= 100, isSel = UI.multi && UI.sel.includes(n);
+      const badge = !ok ? `<span class="fbadge lk">🔒 Lv${c.需求等级}</span>` : isVow ? '<span class="fbadge vow">💍 誓约免单</span>' : waitVow ? '<span class="fbadge hot">💌 破100免单</span>' : isAtt ? '<span class="fbadge hm">📚 专属学伴</span>' : isCel ? '<span class="fbadge cel">📜 私人拜帖</span>' : c.好感 >= 60 ? '<span class="fbadge hot">常约指名</span>' : '<span class="fbadge">本日可约</span>';
       const pImg = characterImgTag(n, true);
       const cf = charFormObj(n);
+      const priceHtml = isVow ? '<b>恋人直约 · ¥0</b>' : isCel ? '<b>天朝私宴</b>' : `60分 <b>¥${fmtMoney(c.时薪)}</b>`;
+      const ctaTxt = !ok ? `🔒 需 Lv${c.需求等级}` : UI.multi ? (isSel ? '✓ 已选中' : '+ 加入同场') : isVow ? '💍 甜蜜邀约' : isCel ? '📜 呈递拜帖' : '💗 指名预约';
       return `<div class="card fcard ${ok ? '' : 'lk'} ${isSel ? 'sel' : ''}" data-pick="${esc(n)}">
         <div class="ck">✓</div>
         <div class="fphoto ${pImg ? '' : 'fphoto-txt'}" style="background:linear-gradient(145deg,${d.color},#1d1526)">${badge}${cf ? `<span class="form-pill">${esc(cf.short || '双形态')}</span>` : ''}${pImg}
@@ -1192,10 +1232,10 @@ PHONE_UI_JS = r"""
           <div class="fgrad"><div class="fname">${esc(n)}</div><div class="fsub">${esc(d.series)} · ${esc(c.位置.split('·')[0])}</div></div>
         </div>
         <div class="finfo">
-          <div class="ftags"><span class="ftag">${esc(c.阶位)}</span><span class="ftag">防线${esc(c.阶段)}</span></div>
-          <div class="fprice"><span>${isCel ? '<b>天朝私宴</b>' : `60分 <b>¥${fmtMoney(c.时薪)}</b>`}</span><small>♥ ${c.好感}</small></div>
+          <div class="ftags"><span class="ftag">${esc(c.阶位)}</span><span class="ftag">${isVow ? '终极誓约' : '防线' + esc(c.阶段)}</span></div>
+          <div class="fprice"><span>${priceHtml}</span><small>♥ ${c.好感}</small></div>
           <div class="jfav"><i style="width:${Math.min(100, c.好感)}%"></i></div>
-          <div class="fcta">${!ok ? `🔒 需 Lv${c.需求等级}` : UI.multi ? (isSel ? '✓ 已选中' : '+ 加入同场') : (isCel ? '📜 呈递拜帖' : '💗 指名预约')}</div>
+          <div class="fcta">${ctaTxt}</div>
         </div>
       </div>`;
     }).join('');
@@ -1213,7 +1253,7 @@ PHONE_UI_JS = r"""
       <div class="card fqcard" id="randCard"><i>🎲</i><div><b>随机邂逅匹配</b><small>按年龄·职业·性格·禁忌风味抽选路人美少女</small></div><span>›</span></div>
       <div class="card fqcard gold" id="blindCard"><i>🎁</i><div><b>盲盒秘密指名（半价）</b><small>${lvOk(st, 3) ? '从当前已解锁角色里随机派单，见面揭晓' : 'Lv3 解锁（或使用盲盒订单券）'}</small></div><span>›</span></div>
     </div>` : ''}
-    <div class="fwall ${UI.multi ? 'multi' : ''}">${cards || '<div class="empty" style="grid-column:1/-1">该筛选下暂无角色</div>'}</div>
+    <div class="fwall ${UI.multi ? 'multi' : ''}">${cards || `<div class="empty" style="grid-column:1/-1">${UI.dateFilt === 'vow' ? '暂无满好感角色（好感达 100 并完成终极誓约突破后，约会免时薪、服装与互动料金）' : '该筛选下暂无角色'}</div>`}</div>
     ${UI.multi ? `<div class="fbar-stick"><div class="fsum">已选 ${UI.sel.length} 位对象<strong>${lvOk(st, 5) ? '多人同场（不限人数）' : '双人同场（Lv5解锁3人+）'}</strong></div><button class="btn main" id="goMulti" ${UI.sel.length < 2 ? 'disabled' : ''}>💗 下一步（${UI.sel.length}人）</button></div>` : ''}`;
 
     page('💗 专属预约墙', '随龙脉等级解锁更高阶位与玩法', body);
@@ -1254,16 +1294,27 @@ PHONE_UI_JS = r"""
     const B = UI.blind, R = UI.random && !B, names = (B || R) ? [] : UI.sel;
     const one = B || R || names.length === 1;
     const isCel = !B && !R && names.length > 0 && names.every(n => st.角色[n] && st.角色[n].阶位 === '纯血天朝');
-    const cnt = Math.max(1, names.length);
+    const vowNames = (B || R) ? [] : names.filter(n => isVowFree(st, st.角色[n]));
+    const allVow = !B && !R && names.length > 0 && vowNames.length === names.length;
+    const hasVow = vowNames.length > 0;
+    const paidHourNames = (B || R) ? [] : names.filter(n => {
+      const c = st.角色[n];
+      return c && c.阶位 !== '纯血天朝' && !isVowFree(st, c);
+    });
+    const paidOptNames = (B || R) ? [] : names.filter(n => !isVowFree(st, st.角色[n]));
+    const optCnt = (B || R) ? 1 : paidOptNames.length;
 
-    // 费用计算
+    // 费用计算（满好感终极誓约免除个人时薪、服装指名与侍奉玩法费，仅保留外部包场与惊喜加项费）
     const uoDisc = 1, gwDisc = 1, mkDisc = 1;
-    const baseRate = names.reduce((s, n) => s + ((st.角色[n] && st.角色[n].时薪) || 0), 0);
-    let hourCost = (B || R || isCel) ? 0 : Math.round(baseRate * UI.bHours * uoDisc);
+    const baseRate = paidHourNames.reduce((s, n) => s + ((st.角色[n] && st.角色[n].时薪) || 0), 0);
+    if (UI.cpSel && isHourlyCoupon(UI.cpSel) && (baseRate <= 0 || (/多人/.test(UI.cpSel) && paidHourNames.length < 2))) {
+      UI.cpSel = '';
+    }
+    let hourCost = (B || R || baseRate <= 0) ? 0 : Math.round(baseRate * UI.bHours * uoDisc);
     if (UI.rec && REC_TIER[UI.rec.tier]) hourCost = Math.round(hourCost * REC_TIER[UI.rec.tier].off);
     if (UI.cpSel && cpInfo(UI.cpSel).k.some(k => /免费/.test(k))) hourCost = Math.max(0, hourCost - Math.round(baseRate * 2 * uoDisc));
     if (UI.cpSel && /半价/.test(UI.cpSel)) hourCost = Math.round(hourCost * 0.5);
-    if (UI.cpSel && /多人/.test(UI.cpSel) && names.length > 1) hourCost = Math.round(hourCost * 0.72);
+    if (UI.cpSel && /多人/.test(UI.cpSel) && paidHourNames.length > 1) hourCost = Math.round(hourCost * 0.72);
 
     // 双锁制：计算本场目标角色的最低突破防线阶段（盲盒/随机暂按玩家等级）并自动清理超出当前防线的旧勾选项
     const curStage = (B || R || !names.length) ? null : Math.min(...names.map(n => charStageTier(st, st.角色[n])));
@@ -1291,18 +1342,18 @@ PHONE_UI_JS = r"""
     let outfitCost = 0, outfitDesc = UI.oSel;
     if (UI.oMode === 'mix') {
       const mp = mixPick(st);
-      if (mp) { outfitCost = mp.p * cnt; outfitDesc = mp.n; } else { outfitDesc = '自由混搭（未选部位，按默认服装）'; }
+      if (mp) { outfitCost = mp.p * optCnt; outfitDesc = mp.n; } else { outfitDesc = '自由混搭（未选部位，按默认服装）'; }
     } else {
       const found = E.MENU_OUTFITS_GROUPS.flatMap(g => g.items).find(x => x.n === UI.oSel);
       if (found) {
-        outfitCost = Math.round(found.p * gwDisc * mkDisc) * cnt;
+        outfitCost = Math.round(found.p * gwDisc * mkDisc) * optCnt;
         outfitDesc = found.custom ? (UI.oCustom.trim() || found.n) : found.n;
       }
     }
     // 行为/侍奉费用
     const allActs = E.MENU_ACTS_GROUPS.flatMap(g => g.items);
     const pickedActs = UI.aSel.map(n => allActs.find(x => x.n === n)).filter(Boolean);
-    const actsCost = pickedActs.reduce((s, x) => s + x.p, 0) * cnt;
+    const actsCost = pickedActs.reduce((s, x) => s + x.p, 0) * optCnt;
     // 高级包场费用
     let premCost = 0, premDesc = '';
     const hasPremCp = UI.cpSel && cpInfo(UI.cpSel).prem;
@@ -1335,38 +1386,42 @@ PHONE_UI_JS = r"""
         <div class="sec"><label>外貌与禁忌风味</label><input id="fLook" value="${esc(UI.fLook)}" placeholder="如：黑长直、黑丝、眼镜、反差人妻"></div>`;
     } else if (one) {
       const n = names[0], c = st.角色[n] || {}, d = E.CHAR_MAP[n] || { color: '#666', series: '', role: '', voice: '' };
-      const isAtt = !!c.学伴;
+      const isAtt = !!c.学伴, isVow = isVowFree(st, c), waitVow = !isVow && (+c.好感 || 0) >= 100;
       const cf = charFormObj(n, UI.bForms && UI.bForms[n]);
-      const tone = isAtt ? '📚 你的专属学伴，随时随地贴身侍候' : c.好感 >= 70 ? '防线已近瓦解，私下对你极度顺从' : c.好感 >= 35 ? '芳心已有隐秘动摇，越界时嘴硬心软' : '尚存礼教与矜持，但难抗纯血龙脉威压';
+      const tone = isVow ? '💍 已立下满好感终极誓约，毫无保留地偏爱你、满心期待与你独处' : isAtt ? '📚 你的专属学伴，随时随地贴身侍候' : c.好感 >= 70 ? '防线已近瓦解，私下对你极度顺从' : c.好感 >= 35 ? '芳心已有隐秘动摇，越界时嘴硬心软' : '尚存礼教与矜持，但难抗纯血龙脉威压';
       const bImg = characterImgTag(n, true, cf ? cf.id : '');
       const fSw = formSwitchHtml(n, cf ? cf.id : '', 'book');
       head = `<div class="bhero">
         <div class="bhero-img" style="background:linear-gradient(145deg,${d.color},#1b1424)">${bImg ? `${bImg}<span class="av-fb">${esc(n[0])}</span>` : esc(n[0])}</div>
         <div class="bhero-info">
-          <div><div class="bhero-nm">${esc(n)} <span class="fbadge ${isAtt ? 'hm' : isCel ? 'cel' : 'hot'}" style="position:static">${isAtt ? '📚 学伴' : isCel ? '📜 拜帖' : '指名中'}</span></div>
+          <div><div class="bhero-nm">${esc(n)} <span class="fbadge ${isVow ? 'vow' : isAtt ? 'hm' : isCel ? 'cel' : 'hot'}" style="position:static">${isVow ? '💍 终极誓约' : isAtt ? '📚 学伴' : isCel ? '📜 拜帖' : '指名中'}</span></div>
             <div class="bhero-sub">${esc(d.series)} · ${esc(cf ? (cf.role || c.关系) : c.关系)}</div>
-            <div class="tags" style="margin-top:4px"><span class="tag">${esc(c.阶位)}</span><span class="tag">防线${esc(c.阶段)}</span>${cf ? `<span class="tag">${esc(cf.badge || cf.name)}</span>` : ''}</div>
+            <div class="tags" style="margin-top:4px"><span class="tag">${esc(c.阶位)}</span><span class="tag">${isVow ? '终极誓约' : '防线' + esc(c.阶段)}</span>${cf ? `<span class="tag">${esc(cf.badge || cf.name)}</span>` : ''}</div>
           </div>
-          <div><div class="bhero-rate">${isCel ? '天朝私宴拜帖 · 免时薪' : `基本料金：60分 ¥${fmtMoney(c.时薪)}`} ｜ ♥ ${c.好感}/100</div>
+          <div><div class="bhero-rate">${isVow ? '💍 终极誓约直约 · 时薪/装扮/互动全免' : isCel ? '天朝私宴拜帖 · 免时薪' : `基本料金：60分 ¥${fmtMoney(c.时薪)}`} ｜ ♥ ${c.好感}/100</div>
             <div class="jfav" style="margin-top:4px"><i style="width:${Math.min(100, c.好感)}%"></i></div>
           </div>
         </div>
       </div>
       ${fSw}
-      <div class="sysprof"><b>📡 龙脉终端侧写 · 专属档案</b>${esc(n)}${cf ? `【${esc(cf.name)}·${esc(cf.height)}】` : ''}：好感 ${c.好感}/100 · 防线${esc(c.阶段)}（${esc(E.STAGE_LABEL[c.阶段] || '')}）${c.醋意 ? ' · 醋意' + '★'.repeat(c.醋意) : ''}｜${tone}<br>💬 ${esc(cf && cf.voice ? cf.voice : d.voice)}</div>`;
+      <div class="sysprof"><b>📡 龙脉终端侧写 · 专属档案</b>${esc(n)}${cf ? `【${esc(cf.name)}·${esc(cf.height)}】` : ''}：好感 ${c.好感}/100 · 防线${esc(c.阶段)}（${esc(E.STAGE_LABEL[c.阶段] || '')}）${c.醋意 ? ' · 醋意' + '★'.repeat(c.醋意) : ''}｜${tone}<br>💬 ${esc(cf && cf.voice ? cf.voice : d.voice)}</div>
+      ${waitVow ? '<div class="note lr-tip-pink" style="margin-top:6px">💌 她已满好感 100！前往她的档案完成「100 · 终极誓约」突破后，约会即可永久免除时薪、装扮与互动料金。</div>' : ''}`;
     } else {
       const multiForms = names.map(n => formSwitchHtml(n, UI.bForms && UI.bForms[n], 'book')).filter(Boolean).join('');
       const bonds = E.matchBonds ? E.matchBonds(names) : [];
       const bondHtml = bonds.map(b => `<div class="bond-card"><div class="bond-hd"><strong>✨ 羁绊共鸣 · ${esc(b.name)}</strong><span class="bond-tag">${esc(b.tag)}</span></div><div class="bond-cue">${esc(b.cue)}</div></div>`).join('');
+      const multiVowNote = allVow
+        ? '<br><small>💍 全员均已立下终极誓约，时薪、装扮与亲密互动全部免单（仅外部包场及惊喜加项照常计费）。</small>'
+        : (hasVow ? `<br><small>💍 ${esc(vowNames.join('、'))} 已享终极誓约免单，本次个人料金仅按其余 ${paidOptNames.length} 位计算。</small>` : '');
       head = `<div class="avs">${names.map(n => avHtml(n, '', UI.bForms && UI.bForms[n])).join('')}</div>
         ${multiForms}${bondHtml}
-        <div class="sysprof"><b>👯 多人同场指名（${names.length}位）</b>${names.map(n => { const cf = charFormObj(n, UI.bForms && UI.bForms[n]); return `${esc(n)}${cf ? `[${esc(cf.name)}]` : ''}(${esc(st.角色[n].阶位)}·♥${st.角色[n].好感})`; }).join(' ｜ ')}</div>`;
+        <div class="sysprof"><b>${allVow ? `💍 满好感誓约同游（${names.length}位）` : `👯 多人同场指名（${names.length}位）`}</b>${names.map(n => { const cf = charFormObj(n, UI.bForms && UI.bForms[n]); return `${esc(n)}${cf ? `[${esc(cf.name)}]` : ''}(${esc(st.角色[n].阶位)}·♥${st.角色[n].好感}${isVowFree(st, st.角色[n]) ? '·💍免单' : ''})`; }).join(' ｜ ')}${multiVowNote}</div>`;
     }
 
     // STEP 1: 时长套餐
-    const step1 = `<div class="sec"><div class="stephd"><span class="stp">STEP 1</span> 选择派遣套餐（COURSE）</div>
+    const step1 = `<div class="sec"><div class="stephd"><span class="stp">STEP 1</span> ${allVow ? '选择相处时长（DATE）' : '选择派遣套餐（COURSE）'}</div>
       <div class="cgrid">${[2, 3, 4, 6].map(h => {
-        const pr = (B || R) ? '见面结算' : isCel ? '天朝私宴' : ('¥' + fmtMoney(Math.round(baseRate * h * uoDisc)));
+        const pr = (B || R) ? '见面结算' : allVow ? '💍 恋人直约 ¥0' : (baseRate <= 0 && isCel) ? '天朝私宴' : ('¥' + fmtMoney(Math.round(baseRate * h * uoDisc)));
         return `<button type="button" class="ccard ${UI.bHours === h ? 'on' : ''}" data-hrs="${h}"><b>${h === 6 ? '通宵（6小时）' : h * 60 + '分（' + h + '小时）'}</b><small>${B ? '盲盒半价' : pr}</small></button>`;
       }).join('')}</div></div>`;
 
@@ -1379,7 +1434,7 @@ PHONE_UI_JS = r"""
     const allOwnHouses = A.houses.concat(custProps.map(x => x.name));
     const allOwnCars = A.cars.map(cid => { const co = E.CARS_DEF.find(x => x.id === cid) || { icon: '🚗' }; return { id: cid, icon: co.icon }; }).concat(custVehs.map(x => ({ id: x.name, icon: '🛸' })));
     const isMirrorCar = !!(UI.bCar && (E.CARS_DEF.find(x => x.id === UI.bCar && x.mirror) || /魔镜/.test(UI.bCar)));
-    const step2 = `<div class="sec"><div class="stephd"><span class="stp">STEP 2</span> 选择派遣地点与迎送专车</div>
+    const step2 = `<div class="sec"><div class="stephd"><span class="stp">STEP 2</span> ${allVow ? '选择约会地点与出行载具' : '选择派遣地点与迎送专车'}</div>
       ${UI.rec ? `<div class="note lr-tip-pink"><b>🔒 今日推荐限定地点：${esc(UI.rec.place)}</b><br><span class="subnote">享受推荐折扣与赏金，地点已锁定</span></div>` : `
       <div class="chips">${E.COMMON_PLACES.map(p => `<button type="button" class="chip ${UI.bPlace === p ? 'on' : ''}" data-plc="${esc(p)}">${esc(p)}</button>`).join('')}</div>
       ${allOwnHouses.length ? `<div style="margin:4px 0"><small class="mu">🏠 我的名下房产 / 产业（免开房费·绝对主场）：</small><div class="chips">${allOwnHouses.map(h => `<button type="button" class="chip ${UI.bPlace.includes(h) ? 'on' : ''}" data-plc="${esc(h)}（我的名下产业）">🏠 ${esc(h)}</button>`).join('')}</div></div>` : ''}
@@ -1408,7 +1463,7 @@ PHONE_UI_JS = r"""
       const nw = (MIX_MENU[tab] || []).flatMap(G => G.items).filter(x => isNoWear(x.n));
       const topRow = `<div class="chips" style="margin:6px 0 4px">
         <button type="button" class="chip ${!UI.mixSel[tab] ? 'on' : ''}" data-mixself="1">🙂 她自己挑<small style="opacity:.75;margin-left:4px">免费</small></button>
-        ${nw.map(x => { const chk = menuCheck(st, x.lv, x.lv, curStage); const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>🚫 ${esc(x.n)}<small style="opacity:.75;margin-left:4px">${chk.ok ? (pr ? '¥' + pr : '免费') : '🔒' + esc(chk.why)}</small></button>`; }).join('')}
+        ${nw.map(x => { const chk = menuCheck(st, x.lv, x.lv, curStage); const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>🚫 ${esc(x.n)}<small style="opacity:.75;margin-left:4px">${chk.ok ? (allVow ? '免单' : pr ? '¥' + pr : '免费') : '🔒' + esc(chk.why)}</small></button>`; }).join('')}
       </div>`;
       const grps = (MIX_MENU[tab] || []).map(G => ({ ...G, items: G.items.filter(x => !isNoWear(x.n)) })).filter(G => G.items.length).map(G => {
         const chk = menuCheck(st, G.lv, G.lv, curStage), gk = 'mix:' + tab + ':' + G.g, open = !!UI.mOpen[gk];
@@ -1416,12 +1471,12 @@ PHONE_UI_JS = r"""
         return `<div class="mgrp ${chk.ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
           <span>${open ? '▾' : '▸'} ${chk.ok ? '' : '🔒 '}${esc(G.g)}${hasSel ? ' <b style="color:#ff5f8f">· 已选</b>' : ''}</span>
           <small>${G.items.length}款${chk.ok ? '' : ' · ' + esc(chk.why)}</small></button>
-          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${pr}</small></button>`; }).join('')}</div>` : ''}
+          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.mixSel[tab] === x.n ? 'on' : ''}" data-mixit="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${esc(x.n)}<small style="opacity:.75;margin-left:4px">${allVow ? '免单' : '¥' + pr}</small></button>`; }).join('')}</div>` : ''}
         </div>`;
       }).join('');
       const mp = mixPick(st);
       outfitBody = `<div class="chips">${pTabs}</div>${topRow}${grps}
-        ${mp ? `<div class="msum">当前混搭（${mp.cnt}部位 · ¥${fmtMoney(mp.p * cnt)}）：${esc(mp.parts.join(' ｜ '))}</div>` : `<div class="note">点选6大部位自由搭配（${MIX_TOTAL}款精选单品）；未选部位由她自己挑，想要真空/赤足请点上方「🚫 不穿」。</div>`}`;
+        ${mp ? `<div class="msum">当前混搭（${mp.cnt}部位 · ${allVow ? '💍 誓约免单 ¥0' : '¥' + fmtMoney(mp.p * optCnt) + (hasVow ? ' · 含誓约免单' : '')}）：${esc(mp.parts.join(' ｜ '))}</div>` : `<div class="note">点选6大部位自由搭配（${MIX_TOTAL}款精选单品）；未选部位由她自己挑，想要真空/赤足请点上方「🚫 不穿」。</div>`}`;
     } else {
       const freeO = ['默认约会装', '她自己挑'];
       if (one && names[0] && (st.角色[names[0]].约会次数 || 0) >= 3) freeO.push('✨ 她的专属约会装');
@@ -1431,13 +1486,13 @@ PHONE_UI_JS = r"""
         return `<div class="mgrp ${chk.ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
           <span>${open ? '▾' : '▸'} ${chk.ok ? '' : '🔒 '}${esc(G.g)}${hasSel ? ' · 已选' : ''}</span>
           <small>${G.items.length}套${chk.ok ? '' : ' · ' + esc(chk.why)}</small></button>
-          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.oSel === x.n ? 'on' : ''}" data-mo="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${pr}</small></button>`; }).join('')}</div>` : ''}
+          ${open ? `<div class="chips mgb">${G.items.map(x => { const pr = Math.round(x.p * gwDisc * mkDisc); return `<button type="button" class="chip ${UI.oSel === x.n ? 'on' : ''}" data-mo="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">${allVow ? '免单' : '¥' + pr}</small></button>`; }).join('')}</div>` : ''}
         </div>`;
       }).join('');
       const needCust = E.MENU_OUTFITS_GROUPS.flatMap(g => g.items).some(x => x.custom && UI.oSel === x.n);
       outfitBody = `<div class="chips">${freeO.map(n => `<button type="button" class="chip ${UI.oSel === n ? 'on' : ''}" data-mo="${esc(n)}">${esc(n)}<small style="opacity:.75;margin-left:4px">免费</small></button>`).join('')}</div>
         ${grps}${needCust ? `<input id="oCustom" value="${esc(UI.oCustom)}" placeholder="写下你想让她穿的整套定制服装…" style="margin-top:6px">` : ''}
-        <div class="msum">已选穿搭：${esc(outfitDesc)}${outfitCost ? ' · ¥' + fmtMoney(outfitCost) : '（免费）'}</div>`;
+        <div class="msum">已选穿搭：${esc(outfitDesc)}${allVow ? '（💍 誓约免单 ¥0）' : outfitCost ? ' · ¥' + fmtMoney(outfitCost) + (hasVow ? ' · 含誓约免单' : '') : '（免费）'}</div>`;
     }
     const step4 = `<div class="sec"><div class="stephd"><span class="stp">STEP 4</span> 👗 服装指名（整套 / 6部位自由混搭）</div>
       <div class="chips"><button type="button" class="chip ${UI.oMode === 'set' ? 'on' : ''}" data-omode="set">👗 整套指名（${OUTFIT_TOTAL}套）</button><button type="button" class="chip ${UI.oMode === 'mix' ? 'on' : ''}" data-omode="mix">✨ 自由混搭（6部位·${MIX_TOTAL}款）</button></div>${outfitBody}</div>`;
@@ -1449,7 +1504,7 @@ PHONE_UI_JS = r"""
       return `<div class="mgrp ${chk.ok ? '' : 'lk'}"><button type="button" class="mgh ${open ? 'on' : ''}" data-mg="${esc(gk)}">
         <span>${open ? '▾' : '▸'} ${chk.ok ? '' : '🔒 '}${esc(G.g)}</span>
         <small>${G.items.length}项${selN ? ' · 已选' + selN : (chk.ok ? '' : ' · ' + esc(chk.why))}</small></button>
-        ${open ? `<div class="chips mgb">${G.items.map(x => `<button type="button" class="chip ${UI.aSel.includes(x.n) ? 'on' : ''}" data-ma="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">¥${x.p}</small></button>`).join('')}</div>` : ''}
+        ${open ? `<div class="chips mgb">${G.items.map(x => `<button type="button" class="chip ${UI.aSel.includes(x.n) ? 'on' : ''}" data-ma="${esc(x.n)}" ${chk.ok ? '' : 'disabled'}>${x.custom ? '✏️ ' : ''}${esc(x.n)}<small style="opacity:.75;margin-left:4px">${allVow ? '免单' : '¥' + x.p}</small></button>`).join('')}</div>` : ''}
       </div>`;
     }).join('');
     const needActCust = pickedActs.some(x => x.custom);
@@ -1461,7 +1516,7 @@ PHONE_UI_JS = r"""
     const step5 = `<div class="sec"><div class="stephd"><span class="stp">STEP 5</span> 💗 侍奉与玩法选配（96项 · 双锁制 · 可多选）</div>
       ${stageTip}${actGrps}
       ${needActCust ? `<textarea id="aCustom" rows="2" placeholder="写下你希望她做的专属要求…" style="margin-top:6px">${esc(UI.aCustom)}</textarea>` : ''}
-      ${pickedActs.length ? `<div class="msum">已选 ${pickedActs.length} 项：${esc(pickedActs.map(x => x.custom ? (UI.aCustom.trim() || x.n) : x.n).join('、'))} · ¥${fmtMoney(actsCost)}</div>` : ''}
+      ${pickedActs.length ? `<div class="msum">已选 ${pickedActs.length} 项：${esc(pickedActs.map(x => x.custom ? (UI.aCustom.trim() || x.n) : x.n).join('、'))} · ${allVow ? '💍 誓约免单 ¥0' : '¥' + fmtMoney(actsCost) + (hasVow ? ' · 含誓约免单' : '')}</div>` : ''}
     </div>`;
 
     // STEP 6: 💎 高级包场约会（Lv3解锁或有高级约会券）
@@ -1487,14 +1542,24 @@ PHONE_UI_JS = r"""
       }
     }
 
-    // STEP 7: 优惠券
-    const usableCp = E.itemStacks(st.优惠券).filter(({ item }) => {
+    // STEP 7: 优惠券（免时薪时自动收起时薪类特权券，避免白白消耗）
+    const allBookCp = E.itemStacks(st.优惠券).filter(({ item }) => {
       const ci = cpInfo(item);
       return B ? ci.g === 'blind' : ci.g === 'book';
     });
-    const step7 = usableCp.length ? `<div class="sec"><label>🎟 使用特权优惠券</label><div class="chips">
-      ${usableCp.map(({ item, label }) => `<button type="button" class="chip ${UI.cpSel === item ? 'on' : ''}" data-cp="${esc(item)}">${cpInfo(item).i} ${esc(label)}</button>`).join('')}
-    </div></div>` : '';
+    const usableCp = allBookCp.filter(({ item }) => {
+      if (B) return true;
+      if (!isHourlyCoupon(item)) return true;
+      if (baseRate <= 0) return false;
+      if (/多人/.test(item) && paidHourNames.length < 2) return false;
+      return true;
+    });
+    const hiddenHourlyCnt = allBookCp.length - usableCp.length;
+    const step7 = usableCp.length
+      ? `<div class="sec"><label>🎟 使用特权优惠券</label><div class="chips">
+        ${usableCp.map(({ item, label }) => `<button type="button" class="chip ${UI.cpSel === item ? 'on' : ''}" data-cp="${esc(item)}">${cpInfo(item).i} ${esc(label)}</button>`).join('')}
+      </div>${hiddenHourlyCnt ? '<div class="note" style="margin-top:4px">💍 本次无需支付时薪（或无可叠多人计费），已自动隐藏时薪类特权券以防误用。</div>' : ''}</div>`
+      : (hiddenHourlyCnt ? `<div class="sec"><label>🎟 特权优惠券</label><div class="note" style="margin-top:0">💍 本次基础料金已免除，已自动收起时薪类特权券以防白白消耗。</div></div>` : '');
 
     // STEP 8: 约会暗骰意外 & 天气联动提示（模块 A）
     const tCfg = getTwistCfg();
@@ -1507,9 +1572,15 @@ PHONE_UI_JS = r"""
       ${tCfg.dateRate > 0 ? `<div class="chips" style="margin-top:4px">${[['mix', '🎭 综合（含偶发险情）'], ['date', '💞 纯约会日常/修罗场'], ['action', '⚔️ 必出遇敌/特勤险情']].map(([fv, lb]) => `<button type="button" class="chip ${tCfg.dateFlavor === fv ? 'on' : ''}" data-dflav="${fv}">${lb}</button>`).join('')}</div>` : ''}
     </div>`;
 
-    const title = B ? '🎁 盲盒秘密指名' : R ? '🎲 随机邂逅匹配' : isCel ? '📜 呈递天朝私人拜帖' : (one ? `预约 ${names[0]}` : `多人同场（${names.length}人）`);
+    const title = B ? '🎁 盲盒秘密指名' : R ? '🎲 随机邂逅匹配' : allVow ? (one ? `💍 邀约 ${names[0]}` : `💍 恋人同游（${names.length}人）`) : isCel ? '📜 呈递天朝私人拜帖' : (one ? `预约 ${names[0]}` : `多人同场（${names.length}人）`);
+    const dockSumTxt = st.钱包 === '∞'
+      ? '合计：¥0（真龙黑卡免单）'
+      : allVow
+        ? (total === 0 ? '合计：¥0（💍 终极誓约免单）' : `外部包场费：¥${fmtMoney(total)}（💍 个人料金全免）`)
+        : `合计经费：¥${fmtMoney(total)}`;
+    const dockBtnTxt = allVow ? '💍 生成约会邀约' : isCel ? '📜 生成拜帖回执' : '💗 生成预约回执';
     const body = `${head}${step1}${step2}${step3}${step4}${step5}${step6}${step7}${step8}
-      <div class="bk-dock"><div class="bk-sum"><b>${st.钱包 === '∞' ? '合计：¥0（真龙黑卡免单）' : `合计经费：¥${fmtMoney(total)}`}</b>${st.钱包 !== '∞' && total > st.钱包 ? '<span style="color:#d0342c">余额不足</span>' : `${UI.bHours || 1} 小时`}</div><button class="btn main" id="bkGo">${isCel ? '📜 生成拜帖回执' : '💗 生成预约回执'}</button></div>`;
+      <div class="bk-dock"><div class="bk-sum"><b>${dockSumTxt}</b>${st.钱包 !== '∞' && total > st.钱包 ? '<span style="color:#d0342c">余额不足</span>' : `${UI.bHours || 1} 小时`}</div><button class="btn main" id="bkGo">${dockBtnTxt}</button></div>`;
 
     page(title, `当前权限 Lv${st.等级} · 余额 ${st.钱包 === '∞' ? '∞' : '¥' + fmtMoney(st.钱包)}`, body, { back: goBack });
 
@@ -1597,10 +1668,13 @@ PHONE_UI_JS = r"""
           }
         }
         const hiddenRoll = hiddenLines.length ? `<抽取>\n${hiddenLines.join('\n')}\n</抽取>` : '';
-        const headLine = isCel ? `【天朝私帖·特邀私宴同游】` : B ? `【龙脉密约·盲盒秘密指名】` : R ? `【龙脉密约·随机邂逅匹配】` : `【龙脉密约·新订单】`;
+        const headLine = allVow ? `【龙脉私约·满心恋人甜蜜邀约】` : isCel ? `【天朝私帖·特邀私宴同游】` : B ? `【龙脉密约·盲盒秘密指名】` : R ? `【龙脉密约·随机邂逅匹配】` : `【龙脉密约·新订单】`;
         const tgtLine = B ? '盲盒对象（见面揭晓）' : R ? tgtNames.join('、') : tgtNames.map(n => {
           const tc = st.角色[n];
-          return tc ? `${n}（好感${tc.好感}｜防线${tc.阶段}·${E.STAGE_LABEL[tc.阶段] || ''}）` : n;
+          if (!tc) return n;
+          return isVowFree(st, tc)
+            ? `${n}（好感${tc.好感}｜终极誓约·满心恋人）`
+            : `${n}（好感${tc.好感}｜防线${tc.阶段}·${E.STAGE_LABEL[tc.阶段] || ''}）`;
         }).join('、');
         const paceNote = cheatD().unlockAllMenu
           ? ''
@@ -1634,11 +1708,13 @@ PHONE_UI_JS = r"""
           ...(wxOrderCue ? [`气象氛围：${wxOrderCue}`] : []),
           ...(UI.cpSel ? [`使用优惠券：${UI.cpSel}`] : []),
           ...(UI.rec ? [`推荐条件：${UI.rec.cond}`] : []),
-          `（我在龙脉手机按下了【立即预约】，我们按约会面。面对这次邀约、指定装扮与当前心防阶段，她赴约现身时会是怎样的神态、衣着细节与开场反应？）${paceNote}`
+          allVow
+            ? `（我通过龙脉手机直接向已立下终极誓约的她发出约会邀约，我们按约会面。这是满好感恋人之间不含金钱雇佣关系的甜蜜独处，面对这次邀约与期待的装扮，她赴约现身时会是怎样的神态、衣着细节与开场反应？）`
+            : `（我在龙脉手机按下了【立即预约】，我们按约会面。面对这次邀约、指定装扮与当前心防阶段，她赴约现身时会是怎样的神态、衣着细节与开场反应？）${paceNote}`
         ];
         return { txt: lines.join('\n'), tgtNames, finalPlace, actNames, twist: rolledTwist, forms: chosenForms, bonds: matchedBonds };
       };
-      previewReceipt(st, buildReceipt, { total, isCel, B, R, prem: !!(UI.pmOn || hasPremCp || isBizRoom()) });
+      previewReceipt(st, buildReceipt, { total, isCel, allVow, B, R, prem: !!(UI.pmOn || hasPremCp || isBizRoom()) });
     };
   }
 
@@ -1651,11 +1727,16 @@ PHONE_UI_JS = r"""
 
     const renderPv = () => {
       const sealed = hasSealed();
-      const body = `<div class="receipt"><div class="receipt-hd"><strong>🎫 龙脉电子回执</strong><span>单号 ${oid}</span></div>
+      const pvHead = meta.allVow ? '💍 恋人私约邀请函' : '🎫 龙脉电子回执';
+      const pvTitle = meta.allVow ? '💍 恋人约会邀约' : '电子预约回执';
+      const pvSub = meta.total > 0 && st.钱包 !== '∞'
+        ? (meta.allVow ? '确认后将扣除外部包场/加项费并同步至酒馆对话' : '确认后将自动扣费并同步至酒馆对话')
+        : '本次免单直约，确认后将同步至酒馆对话';
+      const body = `<div class="receipt"><div class="receipt-hd"><strong>${pvHead}</strong><span>单号 ${oid}</span></div>
         <pre id="pvPre" style="margin:0;border:none;padding:0;background:transparent">${esc(showTxt())}</pre></div>
         ${(meta.B || meta.R || sealed) ? `<div class="qf"><button class="btn sub" id="pvPeek">${peek ? '🙈 收起偷看' : (cur.twist && !meta.B && !meta.R ? '👀 偷看暗骰插曲' : '👀 偷看暗箱结果')}</button><button class="btn sub" id="pvReroll">🎲 重新抽取</button></div>` : ''}
-        <div class="actions"><button class="btn sub" id="pvFill">✍️ 放进输入框</button><button class="btn main" id="pvSend">💘 发送订单</button></div>`;
-      page('电子预约回执', '确认后将自动扣费并同步至酒馆对话', body, { back: () => { UI.view = 'book'; render(); } });
+        <div class="actions"><button class="btn sub" id="pvFill">✍️ 放进输入框</button><button class="btn main" id="pvSend">${meta.allVow ? '💍 发送甜蜜邀约' : '💘 发送订单'}</button></div>`;
+      page(pvTitle, pvSub, body, { back: () => { UI.view = 'book'; render(); } });
       if (meta.B || meta.R || sealed) {
         document.getElementById('pvPeek').onclick = () => { peek = !peek; renderPv(); };
         document.getElementById('pvReroll').onclick = () => { cur = buildFn(); renderPv(); toast('🎲 已重新抽取'); };
@@ -1664,7 +1745,7 @@ PHONE_UI_JS = r"""
         const ord = {
           who: cur.tgtNames, hours: UI.bHours, place: cur.finalPlace,
           outfit: UI.oMode === 'mix' ? '6部位自由混搭' : UI.oSel,
-          acts: cur.actNames, prem: meta.prem, stealth: UI.cpSel.includes('隐匿'), invite: meta.isCel,
+          acts: cur.actNames, prem: meta.prem, stealth: UI.cpSel.includes('隐匿'), invite: meta.isCel, vow: !!meta.allVow,
           ...(cur.forms && Object.keys(cur.forms).length ? { forms: cur.forms } : {}),
           ...(cur.bonds && cur.bonds.length ? { bonds: cur.bonds.map(b => `【${b.name}】${b.cue}`) } : {}),
           ...(cur.twist ? { twist: `${cur.twist.icon} ${cur.twist.title}：${cur.twist.desc.slice(0, 72)}` } : {})
@@ -1674,7 +1755,7 @@ PHONE_UI_JS = r"""
           Object.entries(cur.forms).forEach(([nm, fv]) => lns.push(`${nm}：形态→${fv}`));
         }
         if (!meta.R) lns.push(`同行：${cur.tgtNames.join('、')}`);
-        if (meta.total > 0 && st.钱包 !== '∞') lns.push(`钱包：-${meta.total}（${meta.isCel ? '天朝私宴筹备' : '龙脉密约下单'}）`);
+        if (meta.total > 0 && st.钱包 !== '∞') lns.push(`钱包：-${meta.total}（${meta.allVow ? '终极誓约约会·外部包场' : meta.isCel ? '天朝私宴筹备' : '龙脉密约下单'}）`);
         if (UI.cpSel) lns.push(`优惠券-：${UI.cpSel}`);
         if (UI.rec) {
           const rk = UI.rec.k;
@@ -1685,7 +1766,7 @@ PHONE_UI_JS = r"""
         }
         window.zmLedger(lns);
         checkAchieve(st, 'first_order');
-        showStamp(UI.rec && UI.rec.tier === '高' ? '🎯 高危赏金单 · LOCKED' : '💗 订单成立 · DISPATCHED', !!(UI.rec && UI.rec.tier === '高'));
+        showStamp(UI.rec && UI.rec.tier === '高' ? '🎯 高危赏金单 · LOCKED' : meta.allVow ? '💍 甜蜜邀约 · LOCKED' : '💗 订单成立 · DISPATCHED', !!(UI.rec && UI.rec.tier === '高'));
         UI.view = 'home'; UI.nav = 'home';
         window.zmSendChat(cur.txt, !fill);
       };
@@ -2552,7 +2633,7 @@ PHONE_UI_JS = r"""
     const capTxt = st.好感上限 > 0 ? `今日正文好感 +${dayUsed}/${st.好感上限}（私聊/送礼/保底免限）` : '今日好感：无限制模式';
     const gateCard = pg ? `<div class="gsec" style="border:1.5px solid rgba(255,95,143,.55);background:linear-gradient(135deg,rgba(255,95,143,.10),rgba(176,143,233,.08))">
       <h4>💌 里程碑突破就绪：${pg.at} · ${esc(pg.title)}</h4>
-      <div class="note" style="margin:0 0 8px">${esc(pg.desc)}${pg.at < 100 ? ` · 当前好感已锁定在 ${pg.at}，完成突破剧情后晋升防线 ${pg.to}、解锁上限至 ${E.GATES[brkCnt + 1]}，并获得 +${E.BREAKTHROUGH_XP || 30}XP 与 +${E.BREAKTHROUGH_FAV || 3} 心动好感${ovFav > 0 ? `（含暂存溢出 +${ovFav} 一并释放）` : ''}` : ` · 触发满好感终极专属誓约剧情（+${E.BREAKTHROUGH_XP || 30}XP）`}！</div>
+      <div class="note" style="margin:0 0 8px">${esc(pg.desc)}${pg.at < 100 ? ` · 当前好感已锁定在 ${pg.at}，完成突破剧情后晋升防线 ${pg.to}、解锁上限至 ${E.GATES[brkCnt + 1]}，并获得 +${E.BREAKTHROUGH_XP || 30}XP 与 +${E.BREAKTHROUGH_FAV || 3} 心动好感${ovFav > 0 ? `（含暂存溢出 +${ovFav} 一并释放）` : ''}` : ` · 触发满好感终极专属誓约剧情（+${E.BREAKTHROUGH_XP || 30}XP，完成后解锁终身免料金直约）`}！</div>
       <div class="ops" style="display:flex;gap:6px">
         <button class="btn main sm" style="flex:1" id="gaGateGo">💌 触发 ${pg.at} 专属突破剧情</button>
         <button class="btn sub sm" id="gaGateDone" title="剧情已演完但AI漏写标记时点此手动确认">✅ 确认突破</button>
@@ -2562,7 +2643,7 @@ PHONE_UI_JS = r"""
       <div class="dxr"><span class="dxn">已突破 ${brkCnt}/4</span>
         ${E.GATE_INFO.map((g, idx) => `<span class="dx ${idx < brkCnt ? 'on' : (pg && pg.idx === idx ? 'H on' : '')}" title="${esc(g.title)}">${g.at}${idx < brkCnt ? '✓' : (pg && pg.idx === idx ? '!' : '')}</span>`).join('')}
       </div>
-      <div class="note" style="margin-top:4px">${brkCnt >= 4 ? '✨ 已完成全部 4 阶段里程碑，彼此彻底交心！' : `下一节点：<b>${E.GATE_INFO[brkCnt].at} · ${esc(E.GATE_INFO[brkCnt].title)}</b>（${esc(E.GATE_INFO[brkCnt].desc)}）`}</div>
+      <div class="note" style="margin-top:4px">${brkCnt >= 4 ? '✨ 已完成全部 4 阶段里程碑，彼此彻底交心！（💍 满好感约会免时薪·服装·侍奉费）' : `下一节点：<b>${E.GATE_INFO[brkCnt].at} · ${esc(E.GATE_INFO[brkCnt].title)}</b>（${esc(E.GATE_INFO[brkCnt].desc)}）`}</div>
     </div>`;
 
     let giftBox = '';
@@ -2584,6 +2665,7 @@ PHONE_UI_JS = r"""
     }
 
     const isCel = c.阶位 === '纯血天朝';
+    const isVow = isVowFree(st, c);
     const cTier = charStageTier(st, c);
     const ATT_MAX = 5;
     const attCntAll = Object.keys(st.角色).filter(k => st.角色[k].学伴).length;
@@ -2608,14 +2690,14 @@ PHONE_UI_JS = r"""
 
     const body = `<div class="gh">${portThumb}
         <div class="tx"><div class="nm">${esc(n)} <span class="tag">${esc(d.series)}</span></div>
-          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}·${esc(E.STAGE_LABEL[c.阶段] || '')}</span>${cf ? `<span class="tag">${esc(cf.badge || cf.name)}</span>` : ''}${c.学伴 ? '<span class="tag">📚 专属学伴</span>' : ''}${c.签证 && !isCel ? '<span class="tag">🛸 神州签证</span>' : ''}${c.醋意 ? `<span class="dg">醋意${'★'.repeat(c.醋意)}</span>` : ''}</div>
+          <div class="meta"><span>${esc(c.阶位)}</span><span>防线${esc(c.阶段)}·${esc(E.STAGE_LABEL[c.阶段] || '')}</span>${isVow ? '<span class="tag vow">💍 誓约免单</span>' : ''}${cf ? `<span class="tag">${esc(cf.badge || cf.name)}</span>` : ''}${c.学伴 ? '<span class="tag">📚 专属学伴</span>' : ''}${c.签证 && !isCel ? '<span class="tag">🛸 神州签证</span>' : ''}${c.醋意 ? `<span class="dg">醋意${'★'.repeat(c.醋意)}</span>` : ''}</div>
           <div class="gauge"><i style="width:${Math.min(100, c.好感)}%"></i></div>
         </div>
         <div class="fv">${c.好感}<small>好感</small></div>
       </div>
       ${fSw}
       <div class="gact">
-        <button class="btn main" id="gaBook" ${okLv ? '' : 'disabled'}>${okLv ? (isCel ? '📜 呈递拜帖' : '💗 指名约会') : `🔒 需Lv${c.需求等级}`}</button>
+        <button class="btn main" id="gaBook" ${okLv ? '' : 'disabled'}>${okLv ? (isVow ? '💍 甜蜜邀约' : isCel ? '📜 呈递拜帖' : '💗 指名约会') : `🔒 需Lv${c.需求等级}`}</button>
         <button class="btn sub" id="gaSms">💬 私聊</button>
         <button class="btn sub" id="gaGift">🎁 送礼</button>
       </div>
@@ -5500,7 +5582,7 @@ PHONE_UI_JS = r"""
     const curCap = typeof ch.favCap === 'number' ? ch.favCap : (E.DEFAULT_FAV_CAP || 20);
     const row = (id, title, sub, on) => `<div class="sdrow"><div><b>${title}</b><small>${sub}</small></div><button class="chip ${on ? 'on' : ''}" id="${id}">${on ? '已开启' : '开启'}</button></div>`;
     const body = `<div class="gsec"><h4>🔒 好感度限制器 & 破防卡点</h4>
-      <div class="note" style="margin:0 0 8px">防止单回合直接攻略，同时兼顾 154 人多线爽感：每名角色每天通过正文剧情最多上涨以下上限（私聊、送礼、约会保底与签证不占正文额度）；到 25 / 50 / 75 节点触发突破剧情升阶，撞线溢出最多暂存 +${E.FAV_OVERFLOW_MAX || 10} 并在突破时随 +${E.BREAKTHROUGH_FAV || 3} 心动好感一并释放。</div>
+      <div class="note" style="margin:0 0 8px">防止单回合直接攻略，同时兼顾 ${rosterCount} 人多线爽感：每名角色每天通过正文剧情最多上涨以下上限（私聊、送礼、约会保底与签证不占正文额度）；到 25 / 50 / 75 节点触发突破剧情升阶，撞线溢出最多暂存 +${E.FAV_OVERFLOW_MAX || 10} 并在突破时随 +${E.BREAKTHROUGH_FAV || 3} 心动好感一并释放。</div>
       <div class="chips" style="margin-bottom:8px">
         ${[[10, '10（慢热）'], [20, '20（标准·推荐）'], [35, '35（爽快）'], [0, '无限制']].map(([v, l]) => `<button class="chip ${curCap === v ? 'on' : ''}" data-fcap="${v}">${l}</button>`).join('')}
       </div>
