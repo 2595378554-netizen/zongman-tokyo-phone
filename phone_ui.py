@@ -7,6 +7,7 @@ PHONE_UI_JS = r"""
   const E = window.zmEngine ? window.zmEngine() : null;
   const $v = document.getElementById('view');
   const rosterCount = E ? E.CHARS_DEF.length : 0;
+  const activeRosterCount = st => (st && st.角色) ? Object.keys(st.角色).length : rosterCount;
 
   /* ===== 金额友好格式化（1万以上写X万，与原版一致） ===== */
   function fmtMoney(n) {
@@ -64,6 +65,7 @@ PHONE_UI_JS = r"""
     theme: '<svg class="lric" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
     update: '<svg class="lric" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.3 6.4"/><path d="M3 12a9 9 0 0 1 15.3-6.4"/><path d="M18.3 2.5v3.2h-3.2"/><path d="M5.7 21.5v-3.2h3.2"/></svg>',
     twist: '<svg class="lric" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor"/></svg>',
+    roster: '<svg class="lric" viewBox="0 0 24 24"><path class="du" d="M4 5h16v14H4z"/><path d="M4 5h16v14H4zM8 9h8M8 13h5M15 13l1.5 1.5L19 12"/></svg>',
     cheat: '<svg class="lric" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
     th_auto: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></svg>',
     th_dark: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
@@ -83,6 +85,7 @@ PHONE_UI_JS = r"""
     backup: ['#eff6ff', '#2563eb', 'rgba(37,99,235,.18)', '#93c5fd'],
     update: ['#ecfdf5', '#059669', 'rgba(16,185,129,.18)', '#6ee7b7'],
     twist: ['#fef2f2', '#dc2626', 'rgba(220,38,38,.18)', '#fca5a5'],
+    roster: ['#faf5ff', '#9333ea', 'rgba(147,51,234,.20)', '#d8b4fe'],
     cheat: ['#fff7ed', '#ea580c', 'rgba(234,88,12,.18)', '#fdba74']
   };
 
@@ -102,6 +105,7 @@ PHONE_UI_JS = r"""
     smsTab: 'dm', smsQ: '', chatWith: '', chatDraft: {}, grpWith: '', momFilt: 'all', momCompose: false, momReplyId: '',
     forumBoard: 'all', forumCompose: false, forumPostBoard: 'city', forumReplyId: '', forumHandle: '', forumExp: {},
     herFilt: 'known', herArea: 'all', herQ: '', girl: '', gOpen: '', gSrc: 'bag', gBag: -1, gTier: 1, gText: '', gSay: '',
+    rosterQ: '', rosterOpen: {}, rosterDraft: null, rosterBusy: false,
     bagSeg: 'bag', bagSub: 'items', itemFilt: 'all', tradeTab: 'shop', gachaAI: false, aiBusy: '', estateFilt: 'all', estAddOpen: false, estAddType: '房', houseId: '', gres: '', mres: '', gsK: -1, gsTo: '', gsSay: '',
     useK: -1, useTo: '', useText: '', suK: -1, suTo: '', suText: '', manual: '', cpK: -1, cpTo: '', cpTxt: '',
     mapArea: 'academy', zmpView: null, zmpSel: '', zmpFilt: 'all', zmpLayers: { char: true, sched: true, bounty: true, house: true }, zmpDest: '', zmpMode: '', zmpFocus: '', sgTab: 'slot', sgBet: 50, sgMsg: '选个筹码，试试今天的龙脉手气吧！', sgLog: [], sgBusy: false, sgResCls: '', bj: null,
@@ -1185,10 +1189,11 @@ PHONE_UI_JS = r"""
   }
 
   function dateView(st) {
+    const activeCnt = activeRosterCount(st);
     const attCnt = Object.keys(st.角色).filter(n => st.角色[n].学伴).length;
     const vowCnt = Object.keys(st.角色).filter(n => (+st.角色[n].好感 || 0) >= 100).length;
     const filts = [
-      ['ok', '✨ 当前可约'], ['vow', `💍 满好感 (${vowCnt})`], ['all', `全部 (${rosterCount})`], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
+      ['ok', '✨ 当前可约'], ['vow', `💍 满好感 (${vowCnt})`], ['all', `全部 (${activeCnt})`], ['未入会', '未入会'], ['一阶·灰印', '一阶灰印'],
       ['二阶·银印', '二阶银印'], ['三阶·金印', '三阶金印'], ['四阶', '四阶主母'],
       ['纯血天朝', '📜 纯血天朝'], ['att', `📚 专属学伴 (${attCnt})`]
     ];
@@ -1247,7 +1252,7 @@ PHONE_UI_JS = r"""
         <button class="btn sub ${UI.multi ? 'on' : ''}" id="m2">${lvOk(st, 4) ? '多人同场指名' : '🔒 多人指名 Lv4'}</button>
       </div>
     </div>
-    <div class="searchbar"><input id="dateSearch" value="${esc(UI.dateQ)}" placeholder="🔍 搜索${rosterCount}位角色名 / 作品 / 城区…"></div>
+    <div class="searchbar"><input id="dateSearch" value="${esc(UI.dateQ)}" placeholder="🔍 搜索${activeCnt}位已启用角色名 / 作品 / 城区…"></div>
     <div class="fbar">${filts.map(([k, l]) => `<button class="fchip ${UI.dateFilt === k ? 'on' : ''}" data-df="${esc(k)}">${esc(l)}</button>`).join('')}</div>
     ${!UI.multi ? `<div class="fquick">
       <div class="card fqcard" id="randCard"><i>🎲</i><div><b>随机邂逅匹配</b><small>按年龄·职业·性格·禁忌风味抽选路人美少女</small></div><span>›</span></div>
@@ -1797,18 +1802,20 @@ PHONE_UI_JS = r"""
     </div>`;
     let body = '';
     if (UI.smsTab === 'grp') {
+      const grpActive = g => g.members.filter(n => !!st.角色[n]);
       const grpKnown = g => g.members.filter(n => st.角色[n] && st.角色[n].已认识);
-      const unlockedGrps = E.GROUPS_DEF.filter(g => grpKnown(g).length > 0);
-      const lockedGrps = E.GROUPS_DEF.filter(g => grpKnown(g).length === 0);
+      const activeGrps = E.GROUPS_DEF.filter(g => grpActive(g).length > 0);
+      const unlockedGrps = activeGrps.filter(g => grpKnown(g).length > 0);
+      const lockedGrps = activeGrps.filter(g => grpKnown(g).length === 0);
       const renderOpenGrp = g => {
-        const km = grpKnown(g);
+        const km = grpKnown(g), am = grpActive(g);
         const last = (gd.msgs[g.id] || []).slice(-1)[0];
         const gun = (gd.unread && gd.unread[g.id]) || 0;
         const gm = (gd.memos && gd.memos[g.id]) || {};
         const pinTag = gm.pin ? '📌 ' : (gm.text ? '📝 ' : '');
         return `<div class="th" data-gid="${esc(g.id)}"><div class="av" style="background:linear-gradient(135deg,#ff5f8f,#b08fe9)">📡</div>
           <div class="tx"><b>${pinTag}${esc(g.name)}</b><div>${last ? esc(last.from + ': ' + last.text) : `已结识 ${km.slice(0, 3).join('、')}${km.length > 3 ? '等' : ''} · 点击进入群聊`}</div></div>
-          ${gun ? `<span class="bd">${gun > 9 ? '9+' : gun}</span>` : `<span class="tag">已识${km.length}/${g.members.length}</span>`}</div>`;
+          ${gun ? `<span class="bd">${gun > 9 ? '9+' : gun}</span>` : `<span class="tag">已识${km.length}/${am.length}</span>`}</div>`;
       };
       const renderLockedGrp = g => `<div class="th locked" data-glock="${esc(g.id)}"><div class="av" style="background:#b99ca8">🔒</div>
         <div class="tx"><b>${esc(g.name)}</b><div>结识该区至少 1 位成员后自动拉群（${esc(g.desc.slice(0, 22))}…）</div></div>
@@ -2365,6 +2372,7 @@ PHONE_UI_JS = r"""
   function grpThreadView(st) {
     const g = E.GROUPS_DEF.find(x => x.id === UI.grpWith);
     if (!g) { UI.view = 'sms'; return render(); }
+    const activeMems = g.members.filter(n => !!st.角色[n]);
     const knownMems = g.members.filter(n => st.角色[n] && st.角色[n].已认识);
     if (!knownMems.length) {
       UI.view = 'sms'; UI.smsTab = 'grp';
@@ -2396,7 +2404,7 @@ PHONE_UI_JS = r"""
         <input id="gInp" value="${esc(UI.grpDraft || '')}" placeholder="在地方频道发言（点 @ 可点名熟人）…">
         <button class="btn main sm" id="gSend">发送</button>
       </div>`;
-    page(esc(g.name), `群内已识 ${knownMems.length} 人（本区共 ${g.members.length} 人） · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpMemoOpen = false; UI.grpDraft = ''; goBack(); }, right: `<div class="bar-acts"><button class="${gMemoCls}" id="gMemoBtn" type="button" title="群聊记忆摘要与正文同步">${mInfo.busy ? '⏳' : (mInfo.pin ? '📌' : '📝')}</button><button class="btn main sm" id="gGen">✨ 刷群聊</button></div>` });
+    page(esc(g.name), `群内已识 ${knownMems.length} 人（本区启用 ${activeMems.length} 人） · 点头像私聊`, body, { smsBody: true, back: () => { UI.grpAtOpen = false; UI.grpMemoOpen = false; UI.grpDraft = ''; goBack(); }, right: `<div class="bar-acts"><button class="${gMemoCls}" id="gMemoBtn" type="button" title="群聊记忆摘要与正文同步">${mInfo.busy ? '⏳' : (mInfo.pin ? '📌' : '📝')}</button><button class="btn main sm" id="gGen">✨ 刷群聊</button></div>` });
     const gb = document.getElementById('gBox'); if (gb) gb.scrollTop = scrollTop ?? gb.scrollHeight;
     bindMessageActions('grp', g.id, list);
     const gmBtn = document.getElementById('gMemoBtn');
@@ -2496,8 +2504,9 @@ PHONE_UI_JS = r"""
       return (cb.醋意 || 0) - (ca.醋意 || 0);
     });
 
+    const activeCnt = activeRosterCount(st);
     const dash = `<div class="bond-dash">
-      <button class="bd-kpi ${UI.herFilt === 'known' ? 'on' : ''}" data-hf="known"><b>${knownCnt}<small style="font-size:10px;font-weight:600">/${rosterCount}</small></b><span>💞 已结识</span></button>
+      <button class="bd-kpi ${UI.herFilt === 'known' ? 'on' : ''}" data-hf="known"><b>${knownCnt}<small style="font-size:10px;font-weight:600">/${activeCnt}</small></b><span>💞 已结识</span></button>
       <button class="bd-kpi ${UI.herFilt === 'gate' ? 'on' : ''} ${gateCnt ? 'hot' : ''}" data-hf="gate"><b>${gateCnt}</b><span>💌 待突破</span></button>
       <button class="bd-kpi ${UI.herFilt === 'att' ? 'on' : ''}" data-hf="att"><b>${attCnt}/5</b><span>📚 专属学伴</span></button>
       <button class="bd-kpi ${UI.herFilt === 'j' ? 'on' : ''} ${maxJ >= 3 ? 'hot' : ''}" data-hf="j"><b>${jCnt}</b><span>⚡ 吃醋中</span></button>
@@ -2550,22 +2559,24 @@ PHONE_UI_JS = r"""
     }).join('');
 
     const emptyTxt = UI.herFilt === 'known'
-      ? '暂无符合条件的已结识角色，可切换到「🗺️ 全' + rosterCount + '人寻访」查看各城区偶遇线索。'
+      ? '暂无符合条件的已结识角色，可切换到「🗺️ 全' + activeCnt + '人寻访」查看各城区偶遇线索。'
       : (UI.herFilt === 'gate' ? '当前没有待突破里程碑的角色（好感满 25/50/75/100 时会出现在这里）。' : '暂无符合条件的角色');
 
     const body = `${dash}
       <div class="dgl ${maxJ >= 4 ? 'danger-hot' : ''}"><span>⚡ 醋意修罗场</span><div class="gauge d"><i style="width:${maxJ * 20}%"></i></div><b>${maxJ >= 4 ? '暗流汹涌' : maxJ >= 2 ? '略有吃醋' : '风平浪静'}</b></div>
-      <div class="searchbar"><input id="herQ" value="${esc(UI.herQ)}" placeholder="${isExplore ? `🔍 搜索全${rosterCount}位角色/出处/地点…` : '🔍 搜索已结识角色…'}"></div>
+      <div class="searchbar"><input id="herQ" value="${esc(UI.herQ)}" placeholder="${isExplore ? `🔍 搜索已启用 ${activeCnt} 位角色/出处/地点…` : '🔍 搜索已结识角色…'}"></div>
       <div class="fbar">${[
         ['known', `💞 已结识(${knownCnt})`],
         ['gate', `💌 待突破(${gateCnt})`],
         ['att', `📚 学伴(${attCnt})`],
         ['j', `⚡ 吃醋(${jCnt})`],
-        ['explore', `🗺️ 全${rosterCount}人寻访`]
+        ['explore', `🗺️ 全${activeCnt}人寻访`]
       ].map(([k, l]) => `<button class="fchip ${(UI.herFilt === k || (k === 'explore' && UI.herFilt === 'all')) ? 'on' : ''}" data-hf="${k}">${l}</button>`).join('')}</div>
       ${areaChips}
       ${cards ? `<div class="her-grid">${cards}</div>` : `<div class="empty">${emptyTxt}</div>`}`;
-    page('👥 她们', '立绘羁绊墙 · 里程碑养成 · 城区寻访', body);
+    page('👥 她们', `立绘羁绊墙 · 已启用 ${activeCnt}/${rosterCount} 人`, body, { right: '<button class="icon-btn" id="goRosterMgr" title="角色池与世界书开关">🎭</button>' });
+    const grm = document.getElementById('goRosterMgr');
+    if (grm) grm.onclick = () => { UI.rosterDraft = null; UI.view = 'roster'; render(); };
 
     const hq = document.getElementById('herQ'); if (hq) hq.oninput = e => { UI.herQ = e.target.value.trim(); UI._wantScroll = $v.scrollTop || 0; render(); const i = document.getElementById('herQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
     $v.querySelectorAll('[data-hf]').forEach(b => b.onclick = () => { UI.herFilt = b.dataset.hf; render(); });
@@ -3697,7 +3708,10 @@ PHONE_UI_JS = r"""
     const updSub = up.hasPending
       ? `✨ 新版 v${up.cachedVer || up.ver} 已下载 · 点此免刷新热应用`
       : `当前 v${up.ver}${up.build ? ' (' + up.build + ')' : ''} · 手动拉取最新版`;
+    const activeCnt = activeRosterCount(st);
+    const disCnt = Math.max(0, rosterCount - activeCnt);
     const rows = [
+      ['roster', '角色池与世界书', disCnt ? `已启用 ${activeCnt}/${rosterCount} 位 · 已关闭 ${disCnt} 位（点此半路开关并同步世界书）` : `全部 ${rosterCount} 位角色已开启 · 按作品分组随时开关并同步世界书`],
       ['biz', '我的商铺', shops.length ? `已拥 ${shops.length}/3 家店 · ${shops.filter(s => !s.settledDays[st.calendarDate]).length} 家今日待营业` : (window.zmBizCanFreeStarter(st) ? '🎉 星汉首店待免费挂牌开业！' : '盘下星汉街铺面 · 排班经营与客流互动')],
       ['ach', '成就中心', E.ACHIEVEMENTS_DEF.length + '项隐藏成就与人民币赏金'],
       ['wallet', '钱包明细', '查看近期每一笔人民币收支流水'],
@@ -3730,6 +3744,7 @@ PHONE_UI_JS = r"""
         return render();
       }
       if (k === 'biz') return gotoShops(true);
+      if (k === 'roster') { UI.rosterDraft = null; UI.view = 'roster'; return render(); }
       if (k === 'cal') return openCalendar();
       UI.view = k; render();
     });
@@ -3999,7 +4014,7 @@ PHONE_UI_JS = r"""
     const sel = ZmMap.AREAS[UI.zmpSel] ? UI.zmpSel : '';
     const areaDef = id => E.MAP_DEF.find(a => a.id === id);
     const filt = UI.zmpFilt;
-    const roster = E.CHARS_DEF.map(x => x[0]).map(n => ({ n, c: st.角色[n] || {} })).map(o => Object.assign(o, { pos: mapCharPos(o.n, o.c) }));
+    const roster = E.CHARS_DEF.map(x => x[0]).filter(n => !!st.角色[n]).map(n => ({ n, c: st.角色[n] || {} })).map(o => Object.assign(o, { pos: mapCharPos(o.n, o.c) }));
     const shown = roster.filter(o => o.pos && (filt !== 'known' || o.c.已认识) && (filt !== 'near' || !me || o.pos.area === me.area));
     const companions = st.同行 || [];
     const avatars = [], counts = {};
@@ -4961,7 +4976,7 @@ PHONE_UI_JS = r"""
     const showSuggestions = () => {
       const query = normalized(whoInput.value || '');
       const aliases = new Set(Object.entries(E.NAME_ALIAS).filter(([alias]) => normalized(alias).includes(query)).map(([, name]) => name));
-      const candidates = Object.values(E.CHAR_MAP).filter(d => normalized(d.name).includes(query) || aliases.has(d.name));
+      const candidates = Object.values(E.CHAR_MAP).filter(d => st.角色[d.name] && (normalized(d.name).includes(query) || aliases.has(d.name)));
       candidates.sort((a, b) => {
         const ca = st.角色[a.name], cb = st.角色[b.name];
         return Number(cb.已认识) - Number(ca.已认识) || cb.好感 - ca.好感 ||
@@ -5577,12 +5592,173 @@ PHONE_UI_JS = r"""
     };
   }
 
+  function rosterView(st) {
+    const groups = E.charRosterGroups ? E.charRosterGroups() : { games: [], anime: { id: 'anime_all', name: '番剧角色', members: [] } };
+    const savedList = window.zmDisabledChars ? window.zmDisabledChars() : (st.disabledChars || []);
+    const savedSet = new Set(savedList);
+    if (!UI.rosterDraft) {
+      UI.rosterDraft = {};
+      savedList.forEach(n => { UI.rosterDraft[n] = true; });
+    }
+    const draft = UI.rosterDraft;
+    const allNames = E.CHARS_DEF.map(x => x[0]);
+    const q = (UI.rosterQ || '').trim().toLowerCase();
+    const curOff = allNames.filter(n => !!draft[n]);
+    const curOn = allNames.length - curOff.length;
+    let addedOn = 0, addedOff = 0;
+    allNames.forEach(n => {
+      const wasOff = savedSet.has(n), nowOff = !!draft[n];
+      if (wasOff && !nowOff) addedOn++;
+      if (!wasOff && nowOff) addedOff++;
+    });
+    const dirty = addedOn > 0 || addedOff > 0;
+
+    const renderGrp = (gid, title, members, isAnime) => {
+      const matched = !q ? members : members.filter(m =>
+        m.name.toLowerCase().includes(q) || (m.series || title).toLowerCase().includes(q));
+      if (q && !matched.length) return '';
+      const onCnt = members.filter(m => !draft[m.name]).length;
+      const isOpen = !!UI.rosterOpen[gid] || !!q;
+      const chkCls = onCnt === members.length ? 'all' : (onCnt > 0 ? 'part' : '');
+      const chkTxt = onCnt === members.length ? '✓' : (onCnt > 0 ? '−' : '');
+      const bodyHtml = isOpen
+        ? `<div class="rst-bd">${matched.map(m => {
+          const on = !draft[m.name];
+          return `<button type="button" class="rst-c ${on ? 'on' : 'off'}" data-rc="${esc(m.name)}">${esc(m.name)}${isAnime ? ` <small>${esc(m.series)}</small>` : ''}</button>`;
+        }).join('')}</div>`
+        : '';
+      return `<div class="rst-grp ${onCnt === 0 ? 'off' : ''}">
+        <div class="rst-hd" data-rexp="${esc(gid)}">
+          <span class="rst-chk ${chkCls}" data-rgrp="${esc(gid)}" title="${onCnt === members.length ? '点击关闭整组' : '点击开启整组'}">${chkTxt}</span>
+          <span class="rst-nm">${esc(title)}</span>
+          <span class="rst-cnt">${onCnt}/${members.length}</span>
+          <span class="rst-exp">${isOpen ? '▾' : '▸'}</span>
+        </div>${bodyHtml}</div>`;
+    };
+
+    const gamesHtml = groups.games.map(g => renderGrp('g_' + g.id, g.name, g.members, false)).join('');
+    const animeHtml = renderGrp('anime_all', '番剧角色（含全部番剧与客串）', groups.anime.members, true);
+    const prof = window.zmProfile ? window.zmProfile() : (st.profile || null);
+    const profHtml = `<details class="gsec" style="margin-top:8px"><summary style="cursor:pointer;font-weight:700;font-size:13px;color:#d4547f">📜 主角开局档案（选填微调）</summary>
+      <div style="margin-top:8px;display:grid;gap:7px">
+        <input id="rpId" value="${esc((prof && prof.identity) || '')}" placeholder="表层身份（如：浮空神州空降交流生）">
+        <input id="rpAge" value="${esc((prof && prof.age) || '')}" placeholder="年龄（如：21岁）">
+        <input id="rpAura" value="${esc((prof && prof.aura) || '')}" placeholder="气质与风格（如：温润从容、慵懒腹黑）">
+        <input id="rpCall" value="${esc((prof && prof.callPref) || '')}" placeholder="私下称呼偏好（如：先生 / 公子 / 大人）">
+        <button type="button" class="btn sub sm" id="rpSave">💾 保存主角档案</button>
+      </div>
+    </details>`;
+
+    const stickTxt = dirty
+      ? `待应用变更：${addedOn ? `<b>+${addedOn} 重新开启</b>` : ''}${addedOn && addedOff ? ' · ' : ''}${addedOff ? `<b>-${addedOff} 关闭隐藏</b>` : ''}<br>将同步开关对应世界书条目`
+      : `当前已启用 <b>${curOn}/${allNames.length}</b> 位角色 · 世界书已同步`;
+
+    const body = `<div class="gsec" style="margin-top:0">
+        <h4>🎭 启用池与世界书双向同步</h4>
+        <div class="note" style="margin:0">关闭的角色会同步关闭其世界书条目并在预约、地图、群聊、商铺与盲盒中隐藏；半路重新开启将立即恢复对应世界书条目与原有好感进度。每个聊天存档独立生效，互不串台。</div>
+        <div class="searchbar" style="margin-top:8px"><input id="rstSearch" value="${esc(UI.rosterQ)}" placeholder="🔍 搜索角色名或作品名…"></div>
+        <div class="rst-bar">
+          <button type="button" class="btn sub sm" id="rstAllOn">✨ 全开 (${allNames.length})</button>
+          <button type="button" class="btn sub sm" id="rstGames">🎮 仅二游</button>
+          <button type="button" class="btn sub sm" id="rstAnime">📺 仅番剧</button>
+          <button type="button" class="btn sub sm" id="rstReset">↩ 撤销改动</button>
+        </div>
+      </div>
+      <div class="rst-ttl">🎮 二游作品（按作品分类）</div>
+      ${gamesHtml || '<div class="empty">无匹配二游角色</div>'}
+      <div class="rst-ttl">📺 番剧角色（统一大类）</div>
+      ${animeHtml || '<div class="empty">无匹配番剧角色</div>'}
+      ${profHtml}
+      <div class="rst-stick">
+        <div class="tx">${stickTxt}</div>
+        <button type="button" class="btn main sm" id="rstApply" ${UI.rosterBusy ? 'disabled' : ''}>${UI.rosterBusy ? '⏳ 同步中…' : (dirty ? '✨ 应用并同步世界书' : '🔄 立即同步世界书')}</button>
+      </div>`;
+
+    page('🎭 角色池与世界书', `已启用 ${curOn}/${allNames.length} 位 · 随时半路开关`, body, { back: () => { UI.rosterDraft = null; goBack(); } });
+
+    const gsMap = {};
+    groups.games.forEach(g => { gsMap['g_' + g.id] = g.members.map(m => m.name); });
+    gsMap['anime_all'] = groups.anime.members.map(m => m.name);
+
+    const sq = document.getElementById('rstSearch');
+    if (sq) sq.oninput = e => {
+      UI.rosterQ = e.target.value;
+      UI._wantScroll = $v.scrollTop || 0;
+      render();
+      const i = document.getElementById('rstSearch');
+      if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    };
+    const keepScrollRender = () => { UI._wantScroll = $v.scrollTop || 0; render(); };
+    document.getElementById('rstAllOn').onclick = () => { UI.rosterDraft = {}; keepScrollRender(); };
+    document.getElementById('rstGames').onclick = () => {
+      const next = {};
+      groups.anime.members.forEach(m => { next[m.name] = true; });
+      UI.rosterDraft = next; keepScrollRender();
+    };
+    document.getElementById('rstAnime').onclick = () => {
+      const next = {};
+      groups.games.forEach(g => g.members.forEach(m => { next[m.name] = true; }));
+      UI.rosterDraft = next; keepScrollRender();
+    };
+    document.getElementById('rstReset').onclick = () => { UI.rosterDraft = null; keepScrollRender(); };
+    $v.querySelectorAll('[data-rgrp]').forEach(el => el.onclick = ev => {
+      ev.stopPropagation();
+      const names = gsMap[el.dataset.rgrp] || [];
+      const onCnt = names.filter(n => !draft[n]).length;
+      const turnOn = onCnt < names.length;
+      names.forEach(n => { if (turnOn) delete draft[n]; else draft[n] = true; });
+      keepScrollRender();
+    });
+    $v.querySelectorAll('[data-rexp]').forEach(el => el.onclick = () => {
+      const gid = el.dataset.rexp;
+      UI.rosterOpen[gid] = !UI.rosterOpen[gid];
+      keepScrollRender();
+    });
+    $v.querySelectorAll('[data-rc]').forEach(el => el.onclick = () => {
+      const n = el.dataset.rc;
+      if (draft[n]) delete draft[n]; else draft[n] = true;
+      keepScrollRender();
+    });
+    const rps = document.getElementById('rpSave');
+    if (rps) rps.onclick = () => {
+      if (!window.zmSaveProfile) return;
+      const ok = window.zmSaveProfile({
+        identity: (document.getElementById('rpId').value || '').trim(),
+        age: (document.getElementById('rpAge').value || '').trim(),
+        aura: (document.getElementById('rpAura').value || '').trim(),
+        callPref: (document.getElementById('rpCall').value || '').trim()
+      });
+      toast(ok ? '✅ 主角档案已保存并同步至状态栏' : '⚠️ 保存失败，请重试');
+    };
+    document.getElementById('rstApply').onclick = async () => {
+      if (UI.rosterBusy || !window.zmSetDisabledChars) return;
+      UI.rosterBusy = true; keepScrollRender();
+      try {
+        const nextDis = allNames.filter(n => !!draft[n]);
+        const res = await window.zmSetDisabledChars(nextDis);
+        UI.rosterBusy = false;
+        UI.rosterDraft = null;
+        if (res && res.ok) {
+          toast(`✅ 已启用 ${res.enabledCount}/${allNames.length} 位角色${res.wbTouched ? '，并同步更新世界书条目！' : '（世界书已是最新状态）'}`);
+        } else {
+          toast('⚠️ ' + ((res && res.err) || '同步失败'));
+        }
+        render();
+      } catch (e) {
+        UI.rosterBusy = false;
+        toast('⚠️ 同步异常：' + ((e && e.message) || e));
+        render();
+      }
+    };
+  }
+
   function cheatView(st) {
+    const activeCnt = activeRosterCount(st);
     const ch = cheatD();
     const curCap = typeof ch.favCap === 'number' ? ch.favCap : (E.DEFAULT_FAV_CAP || 20);
     const row = (id, title, sub, on) => `<div class="sdrow"><div><b>${title}</b><small>${sub}</small></div><button class="chip ${on ? 'on' : ''}" id="${id}">${on ? '已开启' : '开启'}</button></div>`;
     const body = `<div class="gsec"><h4>🔒 好感度限制器 & 破防卡点</h4>
-      <div class="note" style="margin:0 0 8px">防止单回合直接攻略，同时兼顾 ${rosterCount} 人多线爽感：每名角色每天通过正文剧情最多上涨以下上限（私聊、送礼、约会保底与签证不占正文额度）；到 25 / 50 / 75 节点触发突破剧情升阶，撞线溢出最多暂存 +${E.FAV_OVERFLOW_MAX || 10} 并在突破时随 +${E.BREAKTHROUGH_FAV || 3} 心动好感一并释放。</div>
+      <div class="note" style="margin:0 0 8px">防止单回合直接攻略，同时兼顾 ${activeCnt} 人多线爽感：每名角色每天通过正文剧情最多上涨以下上限（私聊、送礼、约会保底与签证不占正文额度）；到 25 / 50 / 75 节点触发突破剧情升阶，撞线溢出最多暂存 +${E.FAV_OVERFLOW_MAX || 10} 并在突破时随 +${E.BREAKTHROUGH_FAV || 3} 心动好感一并释放。</div>
       <div class="chips" style="margin-bottom:8px">
         ${[[10, '10（慢热）'], [20, '20（标准·推荐）'], [35, '35（爽快）'], [0, '无限制']].map(([v, l]) => `<button class="chip ${curCap === v ? 'on' : ''}" data-fcap="${v}">${l}</button>`).join('')}
       </div>
@@ -5592,7 +5768,7 @@ PHONE_UI_JS = r"""
       ${row('cMoney', '无限真龙黑卡（余额 ∞）', '约会、包场、买房买车、盲盒全部免单', ch.infMoney)}
       ${row('cLv', '一键直通满级 Lv5', '立即解锁纯血拜帖、四阶主母与多人同场（约会尺度仍按各角色防线解锁）', ch.maxLv)}
       ${row('cMenu', '全服装 / 全侍奉无视等级与防线', `Lv1 或 0 好感也能立即解锁全部称呼、${OUTFIT_TOTAL} 套整装、${MIX_TOTAL} 款混搭与 ${ACT_TOTAL} 项侍奉`, ch.unlockAllMenu)}
-      ${row('cAll', `全 ${rosterCount} 名角色立即结识`, '全部角色加入可私信与档案列表', ch.unlockAll)}
+      ${row('cAll', `当前已启用 ${activeCnt} 名角色立即结识`, '全部已启用角色加入可私信与档案列表', ch.unlockAll)}
     </div>
     <div class="gsec"><h4>⚡ 一键快捷发放</h4>
       <div class="cgrid">
@@ -5887,7 +6063,7 @@ PHONE_UI_JS = r"""
     else if (UI.view === 'chat') chatThreadView(st);
     else if (UI.view === 'grp') grpThreadView(st);
     else if (UI.view === 'her') herView(st);
-    else if (UI.view === 'girl') girlView(st);
+    else if (UI.view === 'girl') { if (UI.girl && st.角色[UI.girl]) girlView(st); else { UI.view = 'her'; herView(st); } }
     else if (UI.view === 'bag') bagView(st);
     else if (UI.view === 'biz') bizDetailView(st);
     else if (UI.view === 'house') houseView(st);
@@ -5907,6 +6083,7 @@ PHONE_UI_JS = r"""
     else if (UI.view === 'smsset') smsSetView();
     else if (UI.view === 'backup') backupView(st);
     else if (UI.view === 'update') updateView();
+    else if (UI.view === 'roster') rosterView(st);
     else if (UI.view === 'cheat') cheatView(st);
     else homeView(st);
 

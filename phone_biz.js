@@ -89,7 +89,7 @@ const bizAPI = (() => {
     for (const entry of st.日程 || []) {
       if (!entry.done && entry.day === day && E.slotBucket(entry.slot) === slot) busy.add(entry.who);
     }
-    const pool = E.CHARS_DEF.map(c => c[0]).filter(n => !busy.has(n));
+    const pool = E.CHARS_DEF.map(c => c[0]).filter(n => st.角色[n] && !busy.has(n));
     const local = E.MAP_DEF.find(a => a.id === slots[shop.slotId].area).subs.flatMap(s => s.chars || []);
     const prior = d.visitors[id] || [], picks = prior.filter(n => pool.includes(n));
     const choose = (preferred, salt) => {

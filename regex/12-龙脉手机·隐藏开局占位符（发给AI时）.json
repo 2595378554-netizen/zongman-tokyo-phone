@@ -1,0 +1,17 @@
+{
+    "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0012",
+    "scriptName": "龙脉手机·隐藏开局占位符（发给AI时）",
+    "disabled": false,
+    "runOnEdit": true,
+    "findRegex": "/^\\s*\\{zm_start\\}\\s*$/",
+    "trimStrings": [],
+    "replaceString": "（系统已加载龙脉自定义开局终端，请等待并严格遵循玩家随后的开局档案指令开启第一幕。）",
+    "placement": [
+        2
+    ],
+    "substituteRegex": 0,
+    "minDepth": null,
+    "maxDepth": null,
+    "markdownOnly": false,
+    "promptOnly": true
+}

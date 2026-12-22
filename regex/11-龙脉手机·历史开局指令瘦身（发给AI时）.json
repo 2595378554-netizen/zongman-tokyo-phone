@@ -1,0 +1,18 @@
+{
+    "id": "a101e510-2077-4d8a-9f3c-7a1e5b6d0011",
+    "scriptName": "龙脉手机·历史开局指令瘦身（发给AI时）",
+    "disabled": false,
+    "runOnEdit": true,
+    "findRegex": "/\\[龙脉开局｜([^｜\\]]+)｜([^｜\\]]+)｜[^\\]]+\\][\\s\\S]*?\\[\\/龙脉开局\\]/g",
+    "trimStrings": [],
+    "replaceString": "【本局开局锚点：地点=$1｜主角档案=$2】",
+    "placement": [
+        1,
+        2
+    ],
+    "substituteRegex": 0,
+    "minDepth": 4,
+    "maxDepth": null,
+    "markdownOnly": false,
+    "promptOnly": true
+}

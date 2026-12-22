@@ -82,6 +82,8 @@ const ZM_ENGINE = (function () {
   const PORTRAIT_BASES = __PORTRAIT_BASES_JSON__;
   const PORTRAIT_MAP = __PORTRAIT_MAP_JSON__;
   const ART_REVISION = __ART_REVISION_JSON__;
+  const GAME_SERIES = __GAME_SERIES_JSON__;
+  const WB_ENTRY_TO_CHAR = __WB_ENTRY_TO_CHAR_JSON__;
 
   const START_WALLET = 6000;
   const LV_XP = [0, 150, 450, 950, 1800];
@@ -468,6 +470,7 @@ const ZM_ENGINE = (function () {
     const eligible = BREAKING_NEWS_POOL.filter(x => {
       if (exclude.has(x.id)) return false;
       if ((x.reqLv || 1) > lv + 1) return false;
+      if (x.partner && CHAR_MAP[x.partner] && !(st && st.角色 && st.角色[x.partner])) return false;
       if (x.needKnown && !known.length && !fallbackWho.length) return false;
       return true;
     });
@@ -531,7 +534,8 @@ const ZM_ENGINE = (function () {
     for (const [name, date] of Object.entries(CHAR_BIRTHDAYS)) {
       if (date !== key.slice(5)) continue;
       const c = st.角色?.[name];
-      (c?.已认识 || (c?.好感 || 0) >= 10 ? out.known : out.unknown).push(name);
+      if (!c) continue;
+      (c.已认识 || (c.好感 || 0) >= 10 ? out.known : out.unknown).push(name);
     }
     return out;
   }
@@ -726,18 +730,34 @@ const ZM_ENGINE = (function () {
       };
     });
     const cap = (opts && typeof opts.favCap === 'number') ? opts.favCap : DEFAULT_FAV_CAP;
+    const prof = (opts && opts.profile && typeof opts.profile === 'object') ? opts.profile : null;
+    const startDateKey = (prof && prof.date && calendarDateKey(prof.date)) || START_DATE_KEY;
+    const startDateLabel = calendarLabel(startDateKey) || '2077年4月12日（周二）';
+    const startSlot = (prof && T(prof.slot)) || '下午 15:30';
+    const startPlace = (prof && T(prof.place)) || '天枢联合学园·天朝国际部';
+    const startWeather = (prof && T(prof.weather)) || '';
+    const startWallet = (prof && Number.isFinite(Number(prof.initMoney)) && Number(prof.initMoney) >= 0)
+      ? Math.round(Number(prof.initMoney))
+      : START_WALLET;
+    const startLv = (prof && Number.isFinite(Number(prof.initLv)))
+      ? Math.min(5, Math.max(1, Math.round(Number(prof.initLv))))
+      : 1;
+    const startXp = LV_XP[startLv - 1] || 0;
+    const initShop = (prof && prof.initShop && prof.initShop.mode === 'pending')
+      ? { name: T(prof.initShop.name) || '星汉不夜城·临街新店', typeId: '', areaId: T(prof.initShop.areaId || prof.initShop.area) || 'chinatown' }
+      : null;
     return {
-      日期: '2077年4月12日（周二）',
-      calendarDate: START_DATE_KEY,
-      天气: '',
-      时刻: '下午 15:30',
-      地点: '天枢联合学园·天朝国际部',
-      钱包: START_WALLET,
-      收支: [{ d: START_WALLET, why: '天朝户籍初始生活津贴' }],
-      经验: 0,
-      等级: 1,
-      称号: LV_NAME[0],
-      下一级: LV_XP[1],
+      日期: startDateLabel,
+      calendarDate: startDateKey,
+      天气: startWeather,
+      时刻: startSlot,
+      地点: startPlace,
+      钱包: startWallet,
+      收支: [{ d: startWallet, why: prof ? '开局初始资金' : '天朝户籍初始生活津贴' }],
+      经验: startXp,
+      等级: startLv,
+      称号: LV_NAME[startLv - 1] || LV_NAME[0],
+      下一级: LV_XP[startLv] || 0,
       刚升级: 0,
       好感上限: cap,
       无视卡点: !!(opts && opts.skipGate),
@@ -749,7 +769,7 @@ const ZM_ENGINE = (function () {
       背包: [],
       奇物: [],
       剧情物品: [],
-      开局商铺: null,
+      开局商铺: initShop,
       自定义不动产: [],
       日程: [],
       纪念日: [],
@@ -766,6 +786,81 @@ const ZM_ENGINE = (function () {
       最近: [],
       角色
     };
+  }
+
+  function charRosterGroups() {
+    const gameSet = new Set(GAME_SERIES || []);
+    const bySeries = {};
+    const anime = [];
+    CHARS_DEF.forEach(x => {
+      const name = x[0], series = x[3], tier = x[2], loc = x[1];
+      if (gameSet.has(series)) {
+        (bySeries[series] = bySeries[series] || []).push({ name, series, tier, loc });
+      } else {
+        anime.push({ name, series, tier, loc });
+      }
+    });
+    const games = (GAME_SERIES || [])
+      .filter(s => bySeries[s] && bySeries[s].length)
+      .map(s => ({ id: s, name: s, members: bySeries[s] }));
+    return { games, anime: { id: 'anime_all', name: '番剧角色', members: anime } };
+  }
+
+  function wbEntryCharName(entry) {
+    if (!entry || typeof entry !== 'object') return '';
+    const raw = T(entry.name || entry.comment || '');
+    if (!raw || raw.startsWith('[')) return '';
+    if (CHAR_MAP[raw]) return raw;
+    if (WB_ENTRY_TO_CHAR && WB_ENTRY_TO_CHAR[raw] && CHAR_MAP[WB_ENTRY_TO_CHAR[raw]]) {
+      return WB_ENTRY_TO_CHAR[raw];
+    }
+    return '';
+  }
+
+  function normalizeDisabled(list) {
+    if (!Array.isArray(list) || !list.length) return [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of list) {
+      const s = T(raw);
+      const hit = CHAR_MAP[s] ? s : ((WB_ENTRY_TO_CHAR && WB_ENTRY_TO_CHAR[s]) || (NAME_ALIAS && NAME_ALIAS[s]) || '');
+      if (hit && CHAR_MAP[hit] && !seen.has(hit)) {
+        seen.add(hit);
+        out.push(hit);
+      }
+    }
+    return out;
+  }
+
+  function applyDisabled(st, disabledList, profile) {
+    if (!st) return st;
+    const clean = normalizeDisabled(disabledList);
+    st.disabledChars = clean;
+    if (profile && typeof profile === 'object') st.profile = profile;
+    if (!clean.length) return st;
+    const dis = new Set(clean);
+    for (const n of dis) delete st.角色[n];
+    if (Array.isArray(st.同行)) st.同行 = st.同行.filter(n => !dis.has(n));
+    if (Array.isArray(st.学伴)) st.学伴 = st.学伴.filter(n => !dis.has(n));
+    if (Array.isArray(st.日程)) st.日程 = st.日程.filter(x => !x || !dis.has(x.who));
+    return st;
+  }
+
+  function formatDisabledSummary(disabledList) {
+    const clean = normalizeDisabled(disabledList);
+    if (!clean.length) return '';
+    const dis = new Set(clean);
+    const { games, anime } = charRosterGroups();
+    const parts = [];
+    for (const g of games) {
+      const off = g.members.filter(m => dis.has(m.name));
+      if (off.length === g.members.length) parts.push(`${g.name}全员(${off.length}人)`);
+      else if (off.length) parts.push(`${g.name}：${off.map(m => m.name).join('、')}`);
+    }
+    const aOff = anime.members.filter(m => dis.has(m.name));
+    if (aOff.length === anime.members.length) parts.push(`番剧角色全员(${aOff.length}人)`);
+    else if (aOff.length) parts.push(`番剧：${aOff.map(m => m.name).join('、')}`);
+    return parts.join('；');
   }
 
   function ensureChar(st, n) {
@@ -1650,7 +1745,8 @@ const ZM_ENGINE = (function () {
   function replay(msgs, upto, extra) {
     const st = initial({
       favCap: (extra && typeof extra.favCap === 'number') ? extra.favCap : DEFAULT_FAV_CAP,
-      skipGate: !!(extra && extra.skipGate)
+      skipGate: !!(extra && extra.skipGate),
+      profile: (extra && extra.profile) || null
     });
     const limit = typeof upto === 'number' ? Math.min(upto, (msgs || []).length) : (msgs || []).length;
     const ledger = (extra && Array.isArray(extra.ledger)) ? extra.ledger : [];
@@ -1801,6 +1897,19 @@ const ZM_ENGINE = (function () {
       `· 同行女伴：${st.同行.length ? st.同行.join('、') : '独行'}｜专属学伴：${st.学伴.length ? st.学伴.join('、') : '暂无'}`,
       `· 随身物品：${allItems.length ? allItems.join('、') : '空'}${st.优惠券.length ? `｜特权券：${itemStacks(st.优惠券).map(x => x.label).join('、')}` : ''}`
     ];
+    if (st.profile && typeof st.profile === 'object') {
+      const p = st.profile;
+      const pParts = [];
+      if (T(p.identity)) pParts.push(T(p.identity));
+      if (T(p.age)) pParts.push('年龄:' + T(p.age));
+      if (T(p.aura)) pParts.push('气质:' + T(p.aura));
+      if (T(p.callPref)) pParts.push('私下称呼偏好:' + T(p.callPref));
+      if (pParts.length) lines.splice(1, 0, `· 主角档案：${pParts.join('｜')}`);
+    }
+    const disSum = formatDisabledSummary(st.disabledChars);
+    if (disSum) {
+      lines.push(`· 本局已关闭角色（对应世界书已关闭，严禁在正文安排登场或提及）：${disSum}`);
+    }
 
     // 手机购置的房产和载具保存在聊天资产中，剧情登记由当前楼层回放得出。
     const homes = presetHomes(assets);
@@ -1879,7 +1988,8 @@ const ZM_ENGINE = (function () {
     KNOWN_XP, APPT_XP, TURN_XP, SIGN_XP, BIZ_SHOP_XP, BIZ_DAILY_XP_CAP, DEFAULT_FAV_CAP, DEFAULT_SMS_FAV_CAP,
     SETTLE_CASH, SETTLE_HIDDEN_CASH,
     SALON_DAILY_CAP, PAYDAY_STIPEND, HOUSE_RENT_RATE,
-    TIERS, STAGE_LABEL, GATES, GATE_INFO,
+    TIERS, STAGE_LABEL, GATES, GATE_INFO, GAME_SERIES, WB_ENTRY_TO_CHAR,
+    charRosterGroups, wbEntryCharName, normalizeDisabled, applyDisabled, formatDisabledSummary,
     levelOf, canonName, initial, replay, toText, itemStacks, pendingGate, gateCapOf, isVowFree,
     lastUserIndex, extractBlock, dayKey, calendarDateKey, START_DATE_KEY, appointmentKey,
     CHAR_BIRTHDAYS, CAL_WEEK, calendarLabel, diffDays, addDays, lunarMonthDay, calendarHolidays,
@@ -1894,7 +2004,7 @@ HOST_JS = r"""
 /* ===== 综漫东京2077 · 龙脉密约手机 v3.7 酒馆助手宿主页桥接 ===== */
 (function () {
   const BTN = '📱 龙脉手机';
-  const ZM_VER = '3.9.16';
+  const ZM_VER = '3.10.0';
   const ZM_BUILD = __BUILD_HASH_JSON__;
   const ZM_ID = Math.random().toString(36).slice(2);
   let ZM_STOPPED = false, beat = null, timer = 0, lastSig = '', repairWarned = '', repairBusy = false;
@@ -1912,7 +2022,8 @@ HOST_JS = r"""
   const FAV_BACKUPS = 'zm_fav_backups_v1';
   const SMS_KEY = 'zm_sms_v2', SMS_SET = 'zm_sms_cfg_v2', LEDGER_KEY = 'zm_ledger_v2',
         GRP_KEY = 'zm_groups_v2', MOM_KEY = 'zm_moments_v1', FORUM_KEY = 'zm_forum_v1', CHEAT_KEY = 'zm_cheat_v2', SIGN_KEY = 'zm_signin_v2',
-        TWIST_SET = 'zm_twist_cfg_v1', NEWS_KEY = 'zm_breaking_news_v1';
+        TWIST_SET = 'zm_twist_cfg_v1', NEWS_KEY = 'zm_breaking_news_v1',
+        DISABLED_KEY = 'zm_disabled_chars', PROFILE_KEY = 'zm_profile';
   const momBusy = { refresh: false, postId: '' };
   const forumBusy = { refresh: false, postId: '' };
   const memoBusy = {};
@@ -1988,6 +2099,11 @@ HOST_JS = r"""
   ].join('\n');
 
   function cheatCfg(v = getV()) { return Object.assign({ infMoney: false, maxLv: false, unlockAll: false, unlockAllMenu: false, favCap: ZM_ENGINE.DEFAULT_FAV_CAP, skipGate: false }, v[CHEAT_KEY] || {}); }
+  function getDisabledChars(v = getV()) { return ZM_ENGINE.normalizeDisabled(v && v[DISABLED_KEY]); }
+  function getProfile(v = getV()) {
+    const p = v && v[PROFILE_KEY];
+    return p && typeof p === 'object' && !Array.isArray(p) ? p : null;
+  }
   function smsCfg() {
     const g = getG()[SMS_SET] || {};
     const every = typeof g.autoEvery === 'string' ? Number(g.autoEvery) : g.autoEvery;
@@ -2131,7 +2247,11 @@ HOST_JS = r"""
     const v = current || {};
     if (v['zm_status'] && v['zm_status'].角色) return v['zm_status'];
     const ch = cheatCfg(v);
-    return ZM_ENGINE.replay(msgs || readMsgs(), null, { ledger: v[LEDGER_KEY] || [], assets: v.zm_assets, favCap: ch.favCap, skipGate: ch.skipGate });
+    const prof = getProfile(v);
+    const st = ZM_ENGINE.replay(msgs || readMsgs(), null, { ledger: v[LEDGER_KEY] || [], assets: v.zm_assets, favCap: ch.favCap, skipGate: ch.skipGate, profile: prof });
+    applyCheats(st, ch);
+    ZM_ENGINE.applyDisabled(st, getDisabledChars(v), prof);
+    return st;
   }
 
   function appendLedger(v, lines, snapshot) {
@@ -2398,7 +2518,7 @@ HOST_JS = r"""
     const allDmNames = Array.from(new Set([
       ...Object.keys(d.threads || {}).filter(n => Array.isArray(d.threads[n]) && d.threads[n].length),
       ...Object.keys(d.memos || {}).filter(n => d.memos[n] && (d.memos[n].text || d.memos[n].pin))
-    ]));
+    ])).filter(n => st && st.角色 && st.角色[n]);
 
     // 1. 构建“正文当前强相关角色”集合（同行 / 订单 / 待赴日程 / 最新1楼正文提及）
     const relSet = new Set();
@@ -2453,7 +2573,7 @@ HOST_JS = r"""
     }
 
     if (smsCfg().syncSocial !== false) {
-      const posts = (momData().posts || []);
+      const posts = (momData().posts || []).filter(p => p && (p.isMe || (st && st.角色 && st.角色[p.author])));
       const picked = [];
       posts.forEach(p => {
         if (picked.length >= 2) return;
@@ -2510,6 +2630,204 @@ HOST_JS = r"""
   }
 
   let wbCache = { ts: 0, entries: [] };
+  let wbSyncQueue = Promise.resolve();
+  let customLaunchBusy = false;
+  function hostApi(name) {
+    try {
+      if (name === 'triggerSlash' && typeof triggerSlash === 'function') return triggerSlash;
+      if (name === 'getWorldbook' && typeof getWorldbook === 'function') return getWorldbook;
+      if (name === 'updateWorldbookWith' && typeof updateWorldbookWith === 'function') return updateWorldbookWith;
+      if (name === 'replaceWorldbook' && typeof replaceWorldbook === 'function') return replaceWorldbook;
+      if (name === 'getCharWorldbookNames' && typeof getCharWorldbookNames === 'function') return getCharWorldbookNames;
+      if (name === 'getChatWorldbookName' && typeof getChatWorldbookName === 'function') return getChatWorldbookName;
+      if (typeof globalThis !== 'undefined' && typeof globalThis[name] === 'function') return globalThis[name];
+      if (typeof window !== 'undefined' && window.TavernHelper && typeof window.TavernHelper[name] === 'function') {
+        return window.TavernHelper[name].bind(window.TavernHelper);
+      }
+      if (P && P.TavernHelper && typeof P.TavernHelper[name] === 'function') {
+        return P.TavernHelper[name].bind(P.TavernHelper);
+      }
+    } catch (e) { }
+    return null;
+  }
+  async function collectBoundWorldbooks() {
+    const names = [];
+    const getCharWbs = hostApi('getCharWorldbookNames');
+    if (getCharWbs) {
+      try {
+        const cn = await Promise.resolve(getCharWbs('current'));
+        if (typeof cn === 'string') names.push(cn);
+        else if (Array.isArray(cn)) names.push(...cn);
+        else if (cn && typeof cn === 'object') {
+          if (cn.primary) names.push(cn.primary);
+          if (Array.isArray(cn.additional)) names.push(...cn.additional);
+        }
+      } catch (e) { }
+    }
+    const getChatWb = hostApi('getChatWorldbookName');
+    if (getChatWb) {
+      try {
+        const chatWb = await Promise.resolve(getChatWb('current'));
+        if (typeof chatWb === 'string' && chatWb) names.push(chatWb);
+      } catch (e) { }
+    }
+    return Array.from(new Set(names.filter(Boolean)));
+  }
+  function applyDisabledToWorldbookEntries(entries, disabledSet) {
+    if (!Array.isArray(entries)) return { changed: false, entries };
+    let changed = false;
+    const next = entries.map(entry => {
+      const charName = ZM_ENGINE.wbEntryCharName(entry);
+      if (!charName) return entry;
+      const want = !disabledSet.has(charName);
+      const hasEnabled = typeof entry.enabled === 'boolean';
+      const hasDisable = typeof entry.disable === 'boolean';
+      const cur = hasEnabled ? entry.enabled : (hasDisable ? !entry.disable : true);
+      if (cur === want) return entry;
+      changed = true;
+      const updated = Object.assign({}, entry);
+      if (hasEnabled || !hasDisable) updated.enabled = want;
+      if (hasDisable) updated.disable = !want;
+      return updated;
+    });
+    return { changed, entries: next };
+  }
+  async function runSyncDisabledWorldbook(forcedList) {
+    const list = Array.isArray(forcedList) ? ZM_ENGINE.normalizeDisabled(forcedList) : getDisabledChars();
+    const disabledSet = new Set(list);
+    const getWb = hostApi('getWorldbook');
+    const updateWb = hostApi('updateWorldbookWith');
+    const replaceWb = hostApi('replaceWorldbook');
+    if (!updateWb && !(getWb && replaceWb)) return { ok: false, touched: false, books: 0 };
+    const bookNames = await collectBoundWorldbooks();
+    let touched = false;
+    for (const bookName of bookNames) {
+      try {
+        if (getWb) {
+          const current = await Promise.resolve(getWb(bookName));
+          const preview = applyDisabledToWorldbookEntries(current, disabledSet);
+          if (!preview.changed) continue;
+          if (updateWb) {
+            await Promise.resolve(updateWb(bookName, rows => applyDisabledToWorldbookEntries(rows, disabledSet).entries));
+          } else {
+            await Promise.resolve(replaceWb(bookName, preview.entries));
+          }
+          touched = true;
+        } else if (updateWb) {
+          await Promise.resolve(updateWb(bookName, rows => {
+            const res = applyDisabledToWorldbookEntries(rows, disabledSet);
+            if (res.changed) touched = true;
+            return res.changed ? res.entries : rows;
+          }));
+        }
+      } catch (e) { }
+    }
+    if (touched) wbCache = { ts: 0, entries: [] };
+    return { ok: true, touched, books: bookNames.length };
+  }
+  function syncDisabledWorldbook(forcedList) {
+    const run = () => runSyncDisabledWorldbook(forcedList);
+    wbSyncQueue = wbSyncQueue.then(run, run);
+    return wbSyncQueue;
+  }
+  async function setDisabledCharsAndSync(list) {
+    const clean = ZM_ENGINE.normalizeDisabled(list);
+    const saved = saveV(v => { v[DISABLED_KEY] = clean; });
+    if (!saved) return { ok: false, err: '保存当前聊天角色池配置失败，请稍后重试' };
+    const wbRes = await syncDisabledWorldbook(clean);
+    lastSig = '';
+    recompute();
+    return {
+      ok: true,
+      disabled: clean,
+      disabledCount: clean.length,
+      enabledCount: ZM_ENGINE.CHARS_DEF.length - clean.length,
+      wbTouched: !!(wbRes && wbRes.touched)
+    };
+  }
+  function saveProfile(patch) {
+    if (!patch || typeof patch !== 'object') return false;
+    const saved = saveV(v => {
+      v[PROFILE_KEY] = Object.assign({}, getProfile(v) || {}, patch);
+    });
+    if (saved) { lastSig = ''; recompute(); }
+    return saved;
+  }
+  async function handleCustomLaunch(ev) {
+    const d = ev && ev.data;
+    if (!d || d.type !== 'zm-custom-launch' || !d.prompt) return;
+    if (ZM_STOPPED || customLaunchBusy) return;
+    customLaunchBusy = true;
+    const ack = (ok, msg) => {
+      try { if (ev.source && typeof ev.source.postMessage === 'function') ev.source.postMessage({ type: 'zm-custom-launch-ack', ok, msg }, '*'); } catch (e) { }
+    };
+    try {
+      const cleanDis = ZM_ENGINE.normalizeDisabled(d.disabledChars || []);
+      const rawProf = (d.profile && typeof d.profile === 'object') ? d.profile : {};
+      const cleanProf = {
+        identity: String(rawProf.identity || '').trim(),
+        age: String(rawProf.age || '').trim(),
+        aura: String(rawProf.aura || '').trim(),
+        callPref: String(rawProf.callPref || '').trim(),
+        area: String(rawProf.area || '').trim(),
+        place: String(rawProf.place || '').trim(),
+        date: String(rawProf.date || '').trim(),
+        slot: String(rawProf.slot || '').trim(),
+        weather: String(rawProf.weather || '').trim(),
+        hook: String(rawProf.hook || '').trim(),
+        note: String(rawProf.note || '').trim(),
+        initMoney: Number.isFinite(Number(rawProf.initMoney)) && Number(rawProf.initMoney) >= 0 ? Math.round(Number(rawProf.initMoney)) : ZM_ENGINE.START_WALLET,
+        initInfMoney: !!rawProf.initInfMoney,
+        initLv: Math.min(5, Math.max(1, Math.round(Number(rawProf.initLv) || 1))),
+        initShop: rawProf.initShop && typeof rawProf.initShop === 'object' ? rawProf.initShop : null
+      };
+      const saved = saveV(v => {
+        v[DISABLED_KEY] = cleanDis;
+        v[PROFILE_KEY] = cleanProf;
+        if (cleanProf.initInfMoney) {
+          v[CHEAT_KEY] = Object.assign({}, cheatCfg(v), { infMoney: true });
+        }
+        if (cleanProf.initShop && cleanProf.initShop.mode === 'direct') {
+          const tId = String(cleanProf.initShop.typeId || '').trim();
+          const bType = (ZM_ENGINE.BIZ_TYPES || []).find(t => t.id === tId);
+          const slot = (ZM_ENGINE.BIZ_SLOTS || []).find(s => s.id === cleanProf.initShop.slotId && s.typeIds.includes(tId))
+            || (ZM_ENGINE.BIZ_SLOTS || []).find(s => s.typeIds.includes(tId));
+          if (bType && slot) {
+            const b = v[BIZ_KEY] && typeof v[BIZ_KEY] === 'object' ? JSON.parse(JSON.stringify(v[BIZ_KEY])) : { shops: [], daily: { day: '', visitors: {}, hosted: {}, events: {}, eventResolved: {} }, logs: [] };
+            if (!Array.isArray(b.shops)) b.shops = [];
+            if (!b.shops.some(s => s.slotId === slot.id)) {
+              const nm = String(cleanProf.initShop.name || '').trim() || bType.name;
+              const freeMenu = (ZM_ENGINE.BIZ_MENUS || []).find(m => m.typeId === bType.id && !m.cost);
+              b.shops.push({
+                id: slot.id, slotId: slot.id, typeId: bType.id, name: nm,
+                lv: 1, reputation: bType.baseRep || 15, staff: [],
+                menus: freeMenu ? [freeMenu.id] : [], showcase: [],
+                daysOpen: 0, totalProfit: 0, settledDays: {}
+              });
+              v[BIZ_KEY] = b;
+            }
+          }
+        }
+      });
+      if (!saved) throw new Error('写入当前聊天开局配置失败');
+      await syncDisabledWorldbook(cleanDis);
+      lastSig = '';
+      await Promise.resolve(recompute());
+      const safeMsg = String(d.prompt || '').replace(/\|/g, '｜');
+      const slash = hostApi('triggerSlash');
+      if (slash) {
+        await Promise.resolve(slash('/send ' + safeMsg));
+        await Promise.resolve(slash('/trigger'));
+        ack(true, `✅ 已同步 ${ZM_ENGINE.CHARS_DEF.length - cleanDis.length}/${ZM_ENGINE.CHARS_DEF.length} 位角色与世界书，正在开启第一幕！`);
+      } else {
+        ack(false, '未检测到 triggerSlash，请展开下方复制纯文字开局指令发送');
+      }
+    } catch (e) {
+      ack(false, (e && e.message) || '开局启动失败');
+    } finally {
+      setTimeout(() => { customLaunchBusy = false; }, 2200);
+    }
+  }
   function wbEntryEnabled(e) {
     if (!e || typeof e !== 'object') return false;
     if (typeof e.enabled === 'boolean') return e.enabled;
@@ -2895,11 +3213,14 @@ HOST_JS = r"""
     const msgs = v && readHistory(v);
     if (!msgs) return retry();
     const ch = cheatCfg(v);
+    const prof = getProfile(v);
+    const disList = getDisabledChars(v);
     const extra = {
       ledger: Array.isArray(v[LEDGER_KEY]) ? v[LEDGER_KEY] : [],
       assets: v.zm_assets,
       favCap: typeof ch.favCap === 'number' ? ch.favCap : ZM_ENGINE.DEFAULT_FAV_CAP,
-      skipGate: !!ch.skipGate
+      skipGate: !!ch.skipGate,
+      profile: prof
     };
     const receipts = new Map();
     const full = ZM_ENGINE.replay(msgs, null, { ...extra, onTurn(id, lines) {
@@ -2915,7 +3236,11 @@ HOST_JS = r"""
     const promptMsgs = replacing ? msgs.slice(0, -1) : msgs;
     const forPrompt = replacing ? ZM_ENGINE.replay(promptMsgs, null, extra) : full;
     applyCheats(full, ch);
-    if (replacing) applyCheats(forPrompt, ch);
+    ZM_ENGINE.applyDisabled(full, disList, prof);
+    if (replacing) {
+      applyCheats(forPrompt, ch);
+      ZM_ENGINE.applyDisabled(forPrompt, disList, prof);
+    }
 
     let text = ZM_ENGINE.toText(forPrompt, v.zm_assets);
     const shops = bizAPI.zmBiz().shops;
@@ -4441,6 +4766,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     const ctx = [
       aiCtxBrief(st),
       `玩家权限：Lv${lv}·${st.称号 || '龙脉初醒'}｜已完成委托数：${st.悬赏完成数 || 0}`,
+      ZM_ENGINE.formatDisabledSummary(st.disabledChars) ? `本局已关闭角色（严禁提及或安排为涉案/联络人）：${ZM_ENGINE.formatDisabledSummary(st.disabledChars)}` : '',
       doneTitles.length ? `近期已完成委托（勿重复）：${doneTitles.join('、')}` : '',
       story ? `【近期剧情参考】\n${story.slice(0, 1400)}` : ''
     ].filter(Boolean).join('\n');
@@ -5396,6 +5722,7 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
       Object.assign(v, clean);
     });
     if (!ok) return { ok: false, err: '写入酒馆聊天变量失败，请检查酒馆助手状态。' };
+    syncDisabledWorldbook();
     lastSig = '';
     const pending = recompute() === false;
     return { ok: true, keyCount, pending, ...backupMeta() };
@@ -5498,7 +5825,12 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     zmFavBackups: () => favBackups(),
     zmRestoreFav: restoreFav,
     zmExportSave: () => exportPhoneSave(),
-    zmImportSave: raw => importPhoneSave(raw)
+    zmImportSave: raw => importPhoneSave(raw),
+    zmDisabledChars: () => getDisabledChars(),
+    zmSetDisabledChars: list => setDisabledCharsAndSync(list),
+    zmProfile: () => getProfile(),
+    zmSaveProfile: patch => saveProfile(patch),
+    zmSyncWorldbook: list => syncDisabledWorldbook(list)
   };
 
   const T_EV = typeof tavern_events !== 'undefined' ? tavern_events : {};
@@ -5517,12 +5849,13 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     turnReceipts.clear();
     renderTurnReceipts();
     destroy();
-    setTimeout(() => { recompute(); bubble(); wand(); }, 300);
+    setTimeout(() => { syncDisabledWorldbook(); recompute(); bubble(); wand(); }, 300);
   });
   [T_EV.GENERATION_STARTED, T_EV.GENERATION_AFTER_COMMANDS].filter(Boolean).forEach(ev => eventOn(ev, (type, opts, dryRun) => {
     if (dryRun) return;
     clearTimeout(timer); // MESSAGE_SWIPED 的延迟刷新不能覆盖重抽用的状态。
     lastSig = '';
+    syncDisabledWorldbook();
     return recompute(type);
   }));
   [T_EV.GENERATION_ENDED, T_EV.GENERATION_STOPPED].filter(Boolean).forEach(ev => eventOn(ev, () => {
@@ -5548,11 +5881,15 @@ ${isSynth ? `本次为【三合一炼成合成】：请把旧素材「${synthFro
     clearTimeout(timer);
     clearTimeout(retryTimer);
     clearInterval(beat);
+    try { P.removeEventListener && P.removeEventListener('message', handleCustomLaunch); } catch (e) { }
+    try { if (P !== window) window.removeEventListener('message', handleCustomLaunch); } catch (e) { }
   }
   P.__ZM_INSTANCE = { ver: ZM_VER, build: ZM_BUILD, id: ZM_ID, stop };
 
+  try { P.addEventListener && P.addEventListener('message', handleCustomLaunch); } catch (e) { }
+  try { if (P !== window) window.addEventListener('message', handleCustomLaunch); } catch (e) { }
   window.addEventListener('pagehide', () => { if (!ZM_STOPPED) { stop(); destroy(); } });
-  recompute(); bubble(); wand(); setTimeout(wand, 2500);
+  syncDisabledWorldbook(); recompute(); bubble(); wand(); setTimeout(wand, 2500);
   beat = setInterval(() => { try { if (!D.getElementById('zm-bubble')) bubble(); else clampBubble(); wand(); } catch (e) { } }, 4000);
   try { P.addEventListener('resize', clampBubble); P.addEventListener('orientationchange', () => setTimeout(clampBubble, 300)); } catch (e) { }
 
@@ -5918,6 +6255,8 @@ def main():
         .replace("__PORTRAIT_BASES_JSON__", js_json(portrait_bases))
         .replace("__PORTRAIT_MAP_JSON__", js_json(portrait_map))
         .replace("__ART_REVISION_JSON__", js_json(revision.hexdigest()[:12]))
+        .replace("__GAME_SERIES_JSON__", js_json(td.GAME_SERIES))
+        .replace("__WB_ENTRY_TO_CHAR_JSON__", js_json(td.WB_ENTRY_TO_CHAR))
     )
     phone_html = build_phone_html()
     with open(os.path.join(HERE, "phone_biz.js"), encoding="utf-8") as f:
