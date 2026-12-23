@@ -3015,7 +3015,7 @@ PHONE_UI_JS = r"""
       const houseHtml = (ef === 'all' || ef === 'house') ? `<div class="vgh">🏠 全域私宅房产（已拥 ${totalHouses} 处 · 预设 ${A.houses.length}/${E.HOUSES_DEF.length}${custProps.length ? ' + 自置 ' + custProps.length : ''}）</div>` + custPropCards + E.HOUSES_DEF.map(h => {
         const own = A.houses.includes(h.id);
         const rent = Math.round(h.price * (E.HOUSE_RENT_RATE || 0.04));
-        return `<div class="acard ${own ? 'owned' : ''}"><div class="ahd"><div class="anm">${h.icon} ${esc(h.id)} <small class="mu">可住${h.cap}人</small></div><div class="aprice">${own ? '✅ 已拥有' : '¥' + fmtMoney(h.price)}</div></div>
+        return `<div class="acard ${own ? 'owned' : ''}"><div class="ahd"><div class="anm">${h.icon} ${esc(h.id)} <small class="mu">${h.cap > 0 ? '可住' + h.cap + '人' : '不限人数'}</small></div><div class="aprice">${own ? '✅ 已拥有' : '¥' + fmtMoney(h.price)}</div></div>
           <div class="tags" style="margin-top:4px"><span class="tag">${esc(h.district || '')}</span><span class="tag">💰 月租分红 ¥${fmtMoney(rent)}</span><span class="tag">${esc(h.tag)}</span></div><div class="adesc">${esc(h.desc)}</div>
           ${own ? `<div class="ops"><button class="btn main sm" data-openhouse="${esc(h.id)}">🏠 进入私宅互动</button></div>` : `<button class="btn main sm" data-buyhouse="${esc(h.id)}">购置私宅</button>`}</div>`;
       }).join('') : '';
